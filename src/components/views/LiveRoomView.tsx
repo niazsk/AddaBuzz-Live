@@ -5,7 +5,6 @@ import {
   Camera,
   Check,
   Cherry,
-  Coins,
   Eye,
   Flag,
   Flower2,
@@ -26,6 +25,7 @@ import {
   SlidersHorizontal,
   Smile,
   Sparkles,
+  SwitchCamera,
   Trash2,
   Unlock,
   UserCheck,
@@ -79,7 +79,6 @@ import {
   LUCKY_GIFTS,
   LuckyGiftBox,
   LuckyRoll,
-  luckyTier,
   rollLucky,
 } from '../../data/luckyGifts';
 import { FruitManorLiveBoard } from '../games/FruitManorLiveBoard';
@@ -337,7 +336,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       name: string;
       username: string;
       avatarColor?: string;
+      avatarUrl?: string;
       isHost: boolean;
+      seatNumber?: number;
     }> = [];
 
     if (host.uid !== currentUser?.uid) {
@@ -346,6 +347,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         name: host.displayName,
         username: host.username,
         avatarColor: host.avatarColor,
+        avatarUrl: host.avatarUrl,
         isHost: true,
       });
     }
@@ -364,6 +366,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           username: seat.occupantUsername ?? 'guest',
           avatarColor: seat.occupantAvatarColor,
           isHost: false,
+          seatNumber: seat.seatNumber,
         });
       }
     });
@@ -493,7 +496,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
   useEffect(() => {
     const el = chatScrollRef.current;
-    if (el) el.scrollTop = 0;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [comments.length]);
 
   const spawnLikeHearts = (count: number) => {    if (count <= 0) return;
@@ -1115,6 +1118,474 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     />
   );
 
+  // Same compact option strip in both chat and game mode so the controls never change shape.
+  const renderOptionStrip = () => (
+    <div className="flex items-center justify-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {canPublishLocalMedia && (
+        <>
+          <button
+            type="button"
+            onClick={handleToggleMic}
+            aria-label={!mediaActive ? 'Start microphone' : micMuted ? 'Unmute microphone' : 'Mute microphone'}
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 backdrop-blur transition-colors ${
+              micInactive
+                ? 'bg-rose-500/90 text-white ring-rose-300/40'
+                : 'bg-white/[0.06] text-white/85 ring-white/10 hover:bg-white/[0.12]'
+            }`}
+          >
+            {micInactive ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+          </button>
+          {room.mode !== 'AUDIO' && (
+            <>
+              <button
+                type="button"
+                onClick={handleToggleCamera}
+                aria-label={!mediaActive ? 'Start camera' : cameraOff ? 'Turn camera on' : 'Turn camera off'}
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 backdrop-blur transition-colors ${
+                  cameraInactive
+                    ? 'bg-rose-500/90 text-white ring-rose-300/40'
+                    : 'bg-white/[0.06] text-white/85 ring-white/10 hover:bg-white/[0.12]'
+                }`}
+              >
+                {cameraInactive ? <VideoOff className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}
+              </button>
+              {mediaActive && (
+                <button
+                  type="button"
+                  onClick={handleSwitchCamera}
+                  aria-label="Switch camera"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-white/85 ring-1 ring-white/10 backdrop-blur transition-colors hover:bg-white/[0.12]"
+                >
+                  <SwitchCamera className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </>
+          )}
+          <span className="mx-0.5 h-5 w-px shrink-0 bg-white/10" aria-hidden="true" />
+        </>
+      )}
+      <button
+        type="button"
+        onClick={focusChat}
+        aria-label="Live chat"
+        aria-pressed={boardTab === 'chat'}
+        className={`flex h-8 items-center gap-1 rounded-xl px-2.5 text-[10px] font-semibold ring-1 backdrop-blur transition-colors ${
+          boardTab === 'chat'
+            ? 'bg-cyan-500/20 text-cyan-100 ring-cyan-300/40'
+            : 'bg-white/[0.06] text-white ring-white/10 hover:bg-white/[0.12]'
+        }`}
+      >
+        <MessagesSquare className="w-3.5 h-3.5" />
+        Chat
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          if (!currentUser) {
+            onOpenAuth();
+            return;
+          }
+          if (!giftsAllowed || giftTargets.length === 0) return;
+          setGiftTargetUid((uid) =>
+            giftTargets.some((t) => t.uid === uid) ? uid : giftTargets[0]?.uid ?? ''
+          );
+          setShowGiftTray((tray) => !tray);
+        }}
+        disabled={
+          isOfflineSimulated ||
+          !giftsAllowed ||
+          (currentUser !== null && giftTargets.length === 0)
+        }
+        aria-label="Send gift"
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 disabled:opacity-40 ${
+          showGiftTray
+            ? 'bg-gradient-to-br from-amber-400 to-orange-500 text-[#1A1206]'
+            : 'bg-gradient-to-br from-pink-500 to-amber-400 text-white'
+        }`}
+      >
+        <Gift className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={handleLike}
+        aria-label="Like this live"
+        className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-pink-500 to-rose-500 text-white active:scale-90"
+      >
+        <Heart className="w-3.5 h-3.5 fill-current" />
+        {likeTotal > 0 && (
+          <span className="absolute -top-1 -right-1 min-w-[16px] h-4 rounded-full bg-white text-pink-600 text-[9px] font-bold flex items-center justify-center px-1 tabular-nums">
+            {likeTotal > 9999 ? `${Math.floor(likeTotal / 1000)}k` : likeTotal}
+          </span>
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={() => setShowGamesModal(true)}
+        aria-label="Mini games"
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-violet-100 ring-1 transition-all active:scale-95 ${
+          boardTab !== 'chat'
+            ? 'bg-gradient-to-br from-violet-500 to-indigo-600 ring-violet-300/50'
+            : 'bg-gradient-to-br from-violet-600 to-indigo-600 ring-transparent'
+        }`}
+      >
+        <Gamepad2 className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={handleReconnect}
+        aria-label="Reconnect stream"
+        title={canPublishLocalMedia ? 'Restart camera & broadcast' : 'Reconnect to stream'}
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-white/85 ring-1 ring-white/10 backdrop-blur transition-colors hover:bg-white/[0.12]"
+      >
+        <RefreshCw className="w-3.5 h-3.5" />
+      </button>
+      {canModerateSeats && (
+        <button
+          type="button"
+          onClick={() => setViewersOpen(true)}
+          aria-label="Invite viewers"
+          title="Invite viewers"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-cyan-300 ring-1 ring-white/10 backdrop-blur transition-colors hover:bg-white/[0.12]"
+        >
+          <UserPlus className="w-3.5 h-3.5" />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => setSettingsOpen(true)}
+        aria-label="Live settings"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-white/85 ring-1 ring-white/10 backdrop-blur transition-colors hover:bg-white/[0.12]"
+      >
+        <SlidersHorizontal className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+
+  // Gift / Lucky tray body — rendered as a compact floating board (same idea as the mini games board).
+  const giftTrayContent = (
+    <>
+      <div className="flex shrink-0 items-center gap-1.5 px-2 pt-1.5 pb-1">
+        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-amber-300 to-orange-500 text-[#1A1206]">
+          <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+        </span>
+        <div className="flex h-6 w-[112px] shrink-0 items-center rounded-lg border border-white/[0.08] bg-white/[0.04] p-0.5">
+          <button
+            type="button"
+            onClick={() => setGiftTab('all')}
+            aria-pressed={giftTab !== 'lucky'}
+            className={`flex h-full flex-1 items-center justify-center gap-1 rounded-md text-[9px] font-bold transition-all ${
+              giftTab !== 'lucky'
+                ? 'bg-white/[0.12] text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Gift className="h-2.5 w-2.5" aria-hidden="true" />
+            Gift
+          </button>
+          <button
+            type="button"
+            onClick={() => setGiftTab('lucky')}
+            aria-pressed={giftTab === 'lucky'}
+            className={`flex h-full flex-1 items-center justify-center gap-1 rounded-md text-[9px] font-black transition-all ${
+              giftTab === 'lucky'
+                ? 'bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 text-[#1A1206]'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+            Lucky
+          </button>
+        </div>
+        <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-amber-300/25 bg-amber-400/10 px-2 py-0.5">
+          <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-br from-amber-300 to-orange-500" />
+          <span className="font-mono text-[10px] font-bold leading-none text-amber-200 tabular-nums">
+            {coinBalance.toLocaleString()}
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={() => setShowGiftTray(false)}
+          aria-label="Close gift tray"
+          className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/[0.07] text-slate-300 hover:bg-white/[0.14]"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1 overflow-x-auto px-2 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <span className="shrink-0 pr-0.5 text-[8px] font-bold uppercase tracking-wider text-slate-500">
+          To
+        </span>
+        {giftTargets.length === 0 ? (
+          <span className="text-[9px] text-slate-400">No one else is on stage yet</span>
+        ) : (
+          giftTargets.map((target) => {
+            const active = selectedGiftTarget?.uid === target.uid;
+            const earned = giftEarnings.get(target.uid) ?? 0;
+            return (
+              <button
+                key={target.uid}
+                type="button"
+                disabled={luckyBusy}
+                onClick={() => setGiftTargetUid(target.uid)}
+                aria-pressed={active}
+                className={`flex h-8 shrink-0 items-center gap-1 rounded-lg border py-0.5 pl-1 pr-1.5 transition-all disabled:opacity-60 ${
+                  active
+                    ? 'border-amber-300/50 bg-[linear-gradient(120deg,rgba(251,191,36,0.16),rgba(236,72,153,0.10))]'
+                    : 'border-white/[0.07] bg-white/[0.03] hover:bg-white/[0.06]'
+                }`}
+              >
+                <Avatar
+                  name={target.name}
+                  color={target.avatarColor}
+                  avatarUrl={target.avatarUrl}
+                  size="xs"
+                  className="h-6! w-6! text-[8px]"
+                />
+                <span className="flex flex-col items-start leading-none">
+                  <span className="max-w-[56px] truncate text-[9px] font-bold text-white">
+                    {target.name}
+                  </span>
+                  <span className="mt-0.5 flex items-center gap-1 text-[6.5px] font-black tracking-wide">
+                    <span className={target.isHost ? 'text-amber-300' : 'text-sky-300'}>
+                      {target.isHost ? 'HOST' : `SEAT ${target.seatNumber ?? ''}`}
+                    </span>
+                    {earned > 0 && (
+                      <span className="font-bold text-cyan-300/80 tabular-nums">
+                        💎{earned.toLocaleString()}
+                      </span>
+                    )}
+                  </span>
+                </span>
+              </button>
+            );
+          })
+        )}
+      </div>
+
+      {giftTab === 'lucky' ? (
+        <>
+          <div className="flex min-h-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {LUCKY_GIFTS.map((box) => {
+              const selected = box.giftId === luckyBoxId;
+              const affordable = box.price <= coinBalance;
+              return (
+                <button
+                  key={box.giftId}
+                  type="button"
+                  disabled={luckyBusy}
+                  onClick={() => setLuckyBoxId(box.giftId)}
+                  aria-label={`Select ${box.name}, ${box.price} coins`}
+                  className={`relative flex w-[58px] shrink-0 flex-col items-center gap-0.5 rounded-xl border px-1 py-1 transition-all disabled:opacity-60 ${
+                    selected
+                      ? 'border-amber-300/60 bg-[linear-gradient(180deg,rgba(251,191,36,0.16),rgba(236,72,153,0.07))] shadow-[0_0_12px_rgba(251,191,36,0.20)]'
+                      : 'border-white/[0.06] bg-white/[0.03] hover:bg-white/[0.06]'
+                  }`}
+                >
+                  {selected && (
+                    <span className="absolute right-1 top-1 h-1 w-1 rounded-full bg-amber-300 shadow-[0_0_5px_rgba(251,191,36,0.9)]" />
+                  )}
+                  <GiftArtwork
+                    src={box.imageUrl}
+                    alt={box.name}
+                    size={24}
+                    className={affordable ? '' : 'opacity-40 saturate-50'}
+                  />
+                  <p className="w-full truncate text-center text-[8px] font-bold leading-tight text-white">
+                    {box.name}
+                  </p>
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/10 px-1 py-px font-mono text-[7px] font-bold leading-none tabular-nums text-amber-200">
+                    <span className="h-0.5 w-0.5 rounded-full bg-gradient-to-br from-amber-300 to-yellow-600" />
+                    {box.price.toLocaleString()}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5 border-t border-white/[0.08] px-2 py-1.5">
+            <div className="flex h-7 shrink-0 items-center rounded-lg border border-white/[0.08] bg-white/[0.04] p-0.5">
+              {([1, 5, 10] as const).map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  disabled={luckyBusy}
+                  onClick={() => setLuckyQty(q)}
+                  className={`h-full rounded-md px-2 font-mono text-[10px] font-bold tabular-nums transition-colors ${
+                    luckyQty === q
+                      ? 'bg-amber-400/90 text-[#1A1206]'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  ×{q}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={
+                !currentUser ||
+                luckyBusy ||
+                isOfflineSimulated ||
+                !selectedGiftTarget ||
+                coinBalance < luckyBox.price * luckyQty
+              }
+              onClick={() => void openLucky()}
+              title={
+                luckyDraws[0]
+                  ? `Last open: ×${luckyDraws[0].multiplier} · +${luckyDraws[0].value.toLocaleString()} coins`
+                  : 'Open a lucky box'
+              }
+              className="inline-flex h-7 flex-1 items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 text-[10px] font-extrabold text-[#1A1206] shadow-[0_3px_12px_rgba(249,115,22,0.35)] transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Sparkles className="h-3 w-3" aria-hidden="true" />
+              {luckyBusy
+                ? 'Opening…'
+                : `Open ×${luckyQty} · ${(luckyBox.price * luckyQty).toLocaleString()}`}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex shrink-0 items-center gap-1 overflow-x-auto px-2 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {(['all', 'classic', 'premium', 'luxury'] as const).map((key) => {
+              const active = giftTab === key;
+              const label = key === 'all' ? 'All' : key[0].toUpperCase() + key.slice(1);
+              const count =
+                key === 'all' ? gifts.length : gifts.filter((g) => giftTier(g.price) === key).length;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setGiftTab(key)}
+                  aria-label={`Show ${label} gifts`}
+                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[8px] font-bold leading-none transition-all ${
+                    active
+                      ? 'border-amber-300/45 bg-[linear-gradient(120deg,rgba(251,191,36,0.20),rgba(236,72,153,0.14))] text-white'
+                      : 'border-white/[0.06] bg-white/[0.02] text-slate-400 hover:bg-white/[0.05] hover:text-slate-200'
+                  }`}
+                >
+                  {label}
+                  <span className={`ml-1 font-mono text-[7px] tabular-nums ${active ? 'text-amber-200' : 'opacity-50'}`}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex min-h-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {visibleGifts.map((gift) => {
+              const selected = gift.giftId === selectedGiftId;
+              const affordable = gift.price <= coinBalance;
+              const luxury = giftTier(gift.price) === 'luxury';
+              return (
+                <button
+                  key={gift.giftId}
+                  type="button"
+                  disabled={isOfflineSimulated}
+                  onClick={() => setSelectedGiftId(gift.giftId)}
+                  aria-label={`Select ${gift.name}, ${gift.price} coins`}
+                  title={gift.name}
+                  className={`relative flex w-[58px] shrink-0 flex-col items-center gap-0.5 rounded-xl border px-1 py-1 transition-all duration-150 disabled:opacity-45 ${
+                    selected ? '' : 'border-white/[0.06] bg-white/[0.03] hover:bg-white/[0.06]'
+                  }`}
+                  style={
+                    selected
+                      ? {
+                          borderColor: `${gift.accentHex}99`,
+                          background: `linear-gradient(180deg, ${gift.accentHex}1A, rgba(255,255,255,0.03))`,
+                          boxShadow: `0 0 0 1px ${gift.accentHex}55, 0 6px 16px ${gift.accentHex}26`,
+                        }
+                      : undefined
+                  }
+                >
+                  {luxury && (
+                    <span className="absolute right-0.5 top-0.5 rounded-sm bg-gradient-to-r from-amber-400 to-pink-500 px-0.5 text-[5px] font-black leading-[8px] tracking-wider text-[#1A1206]">
+                      LUX
+                    </span>
+                  )}
+                  <GiftArtwork
+                    src={gift.imageUrl}
+                    alt={gift.name}
+                    size={24}
+                    className={affordable ? '' : 'opacity-40 saturate-50'}
+                  />
+                  <p className="w-full truncate text-center text-[8px] font-bold leading-tight text-white">
+                    {gift.name}
+                  </p>
+                  <span
+                    className={`inline-flex items-center gap-0.5 rounded-full px-1 py-px font-mono text-[7px] font-bold leading-none tabular-nums ${
+                      affordable ? 'bg-amber-400/10 text-amber-200' : 'bg-rose-500/10 text-rose-300/80'
+                    }`}
+                  >
+                    <span className="h-0.5 w-0.5 rounded-full bg-gradient-to-br from-amber-300 to-yellow-600" />
+                    {gift.price.toLocaleString()}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5 border-t border-white/[0.08] px-2 py-1.5">
+            {selectedGift ? (
+              <>
+                <span
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border"
+                  style={{
+                    borderColor: `${selectedGift.accentHex}66`,
+                    background: `radial-gradient(circle at 50% 40%, ${selectedGift.accentHex}33, rgba(10,13,22,0.7))`,
+                  }}
+                >
+                  <GiftArtwork src={selectedGift.imageUrl} alt={selectedGift.name} size={24} />
+                </span>
+                <div className="min-w-0 flex-1 leading-tight">
+                  <p className="truncate text-[10px] font-bold text-white">{selectedGift.name}</p>
+                  <p className="truncate text-[8px] text-slate-400">
+                    {selectedGiftTarget
+                      ? `to ${selectedGiftTarget.name}${
+                          selectedGiftTarget.isHost
+                            ? ' · Host'
+                            : selectedGiftTarget.seatNumber
+                              ? ` · Seat ${selectedGiftTarget.seatNumber}`
+                              : ''
+                        }`
+                      : 'Pick a recipient'}
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 font-mono text-[9px] tabular-nums ${
+                    coinBalance < selectedGift.price ? 'text-rose-300' : 'text-amber-300'
+                  }`}
+                >
+                  {selectedGift.price.toLocaleString()}
+                </span>
+                <button
+                  type="button"
+                  disabled={!currentUser || isOfflineSimulated || coinBalance < selectedGift.price}
+                  onClick={() => {
+                    if (!selectedGiftTarget) return;
+                    onSendGift(room.roomId, selectedGift, selectedGiftTarget.uid);
+                  }}
+                  className="relative inline-flex h-8 shrink-0 items-center gap-1 overflow-hidden rounded-lg bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 px-3 text-[10px] font-extrabold text-[#1A1206] shadow-[0_3px_12px_rgba(249,115,22,0.35)] transition-all hover:brightness-110 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Send className="h-3 w-3" aria-hidden="true" />
+                  Send
+                  <span
+                    className="gfx-shine-loop pointer-events-none absolute inset-0"
+                    style={{
+                      background:
+                        'linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.35) 50%, transparent 60%)',
+                    }}
+                  />
+                </button>
+              </>
+            ) : (
+              <p className="py-1 text-[10px] text-slate-400">Pick a gift to send.</p>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+
   return (
     <div className={`theme-dark-stage fixed inset-0 bg-[#07080D] text-white overflow-hidden ${isSolo ? '' : 'flex flex-col'}`}>
       {/* Stage background: solo = full-screen host feed; multi-guest = ambient gradient (host lives in Seat 1) */}
@@ -1188,7 +1659,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             ) : null}
           </>
         ) : (
-          <div className="absolute inset-0" style={{ background: room.fallbackGradient }}>
+          <div className="absolute inset-0 overflow-hidden" style={{ background: room.fallbackGradient }}>
             <div className="absolute inset-0 bg-[#07080D]/55" />
             <div className="absolute -top-28 -left-24 h-96 w-96 rounded-full bg-violet-600/30 blur-[110px]" />
             <div className="absolute -bottom-32 -right-20 h-[420px] w-[420px] rounded-full bg-sky-500/20 blur-[120px]" />
@@ -1219,9 +1690,14 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
       {/* Multi-guest stage: host in Seat 1 + guest seats in an adaptive tile grid */}
       {!isSolo && (
-        <div ref={stageRef} className="relative order-2 flex-1 min-h-0 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div
+          ref={stageRef}
+          className={`relative order-2 flex-1 min-h-0 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+            boardTab === 'chat' ? 'pb-[calc(clamp(64px,12vh,120px)+1rem)]' : ''
+          }`}
+        >
           {(
-          <div className="flex min-h-full w-full items-center justify-center">
+          <div className="flex min-h-full w-full items-start justify-center">
             <div
               className="grid w-full"
               style={{
@@ -1633,8 +2109,14 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             </div>
           </div>
           )}
+          {/* Gift / Lucky opens in the same compact floating board as the mini games. */}
+          {showGiftTray && (
+            <div className="gfx-sheet pointer-events-auto absolute inset-x-3 bottom-3 z-30 mx-auto flex max-h-[55%] max-w-[420px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
+              {giftTrayContent}
+            </div>
+          )}
           {/* Games open in a small mini board; the seats stay exactly as they are. */}
-          {boardTab !== 'chat' && (
+          {boardTab !== 'chat' && !showGiftTray && (
             <div className="pointer-events-auto absolute inset-x-3 bottom-3 z-30 mx-auto w-full max-w-[420px]">
               <div className="max-h-[55%] overflow-y-auto rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {gameBoardContent}
@@ -1869,15 +2351,16 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           </div>
         )}
 
-        {boardTab === 'chat' ? (
+        {(boardTab === 'chat' || !isSolo) && !showGiftTray ? (
         <div
           ref={chatScrollRef}
-          className={`overflow-y-auto space-y-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          className={`overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
             isSolo
               ? 'max-h-60 max-w-[85%] sm:max-w-md'
-              : 'pointer-events-none max-h-40 w-full [mask-image:linear-gradient(to_top,#000_72%,transparent)] [&>*]:pointer-events-auto'
+              : 'absolute inset-x-3 bottom-full z-20 mb-2 h-[clamp(64px,12vh,120px)] w-auto sm:inset-x-4 [mask-image:linear-gradient(to_top,#000_85%,transparent)]'
           }`}
         >
+          <div className={isSolo ? 'space-y-1.5' : 'flex min-h-full flex-col justify-end gap-1.5'}>
           {visibleComments.length === 0 ? (
             <p className="inline-block rounded-2xl bg-white/[0.04] px-3 py-1.5 text-xs text-slate-400 ring-1 ring-white/[0.07] backdrop-blur-md">
               No messages yet. Say hello!
@@ -1892,9 +2375,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               const canFlagUser =
                 !comment.isGiftEvent && Boolean(currentUser) && !isOwnMessage;
               const menuOpen = messageMenuId === comment.id;
-              const isLuckyGift = Boolean(
-                comment.isGiftEvent && comment.giftId && LUCKY_BY_ID.has(comment.giftId)
-              );
               return (
                 <div key={comment.id} className="flex flex-col items-start gap-1">
                   <div
@@ -1905,22 +2385,14 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                               ? 'bg-gradient-to-r from-amber-500/70 to-orange-600/60 border border-amber-300/30'
                               : 'bg-black/55'
                           }`
-                        : `inline-block max-w-full rounded-2xl px-3 py-1.5 text-xs leading-relaxed backdrop-blur-md ring-1 ${
-                            comment.isGiftEvent
-                              ? isLuckyGift
-                                ? 'bg-gradient-to-r from-fuchsia-600/70 via-violet-600/60 to-sky-600/60 ring-fuchsia-300/40 shadow-[0_8px_24px_-12px_rgba(217,70,239,0.7)]'
-                                : 'bg-gradient-to-r from-amber-500/70 to-orange-600/60 ring-amber-300/30'
-                              : 'bg-white/[0.06] ring-white/[0.08]'
-                          }`
+                        : 'inline-block max-w-full rounded-2xl bg-white/[0.06] px-3 py-1.5 text-xs leading-relaxed backdrop-blur-md ring-1 ring-white/[0.08]'
                     }
                   >
                     <span
                       className={
                         isSolo
                           ? 'text-sm font-bold text-cyan-300 mr-2'
-                          : `mr-1.5 align-middle text-[10px] font-bold ${
-                              comment.isGiftEvent ? 'text-white' : 'text-amber-300'
-                            }`
+                          : 'mr-1.5 align-middle text-[10px] font-bold text-amber-300'
                       }
                     >
                       {comment.displayName}
@@ -1960,7 +2432,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     >
                       {comment.timestampLabel}
                     </span>
-                    {(canDeleteMessage || canFlagUser) && (
+                    {isSolo && (canDeleteMessage || canFlagUser) && (
                       <button
                         type="button"
                         onClick={() => setMessageMenuId(menuOpen ? null : comment.id)}
@@ -1972,7 +2444,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       </button>
                     )}
                   </div>
-                  {menuOpen && (
+                  {isSolo && menuOpen && (
                     <div className="flex flex-wrap items-center gap-1 rounded-xl bg-black/70 backdrop-blur-md border border-white/10 px-1.5 py-1">
                       {canDeleteMessage && (
                         <button
@@ -2019,8 +2491,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               );
             })
           )}
+          </div>
         </div>
-        ) : isSolo ? (
+        ) : isSolo && !showGiftTray ? (
           <div className="w-full max-w-md max-h-[50vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#0B0D16]/90 shadow-2xl backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {!currentUser ? (
               <button
@@ -2051,100 +2524,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           </div>
         ) : null}
 
-        {/* Publisher media controls (multi-guest chat mode; game mode uses the compact row) */}
-        {canPublishLocalMedia && !isSolo && boardTab === 'chat' && (
-          <div className="flex items-center justify-end gap-2">
-            {mediaActive && (
-              <div className="mr-auto inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-2.5 py-1.5 text-[10px] text-emerald-300 ring-1 ring-white/[0.08] backdrop-blur-xl">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <div className="w-12 h-1 rounded-full bg-white/15 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all duration-75"
-                    style={{ width: `${micMuted ? 0 : audioLevel}%` }}
-                  />
-                </div>
-              </div>
-            )}
-            <div className="flex items-center gap-1 rounded-full border border-white/10 bg-black/35 p-1 shadow-[0_16px_40px_-18px_rgba(0,0,0,0.9)] backdrop-blur-xl">
-              {!mediaActive ? (
-                <button
-                  type="button"
-                  disabled={isOfflineSimulated}
-                  onClick={() => {
-                    void startOrRestartMedia(cameraFacing);
-                  }}
-                  aria-label={
-                    room.mode === 'AUDIO'
-                      ? 'Enable microphone'
-                      : 'Enable camera and microphone'
-                  }
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white transition-all hover:from-emerald-400 hover:to-teal-500 disabled:opacity-45"
-                >
-                  {room.mode === 'AUDIO' ? (
-                    <Mic className="w-4 h-4" />
-                  ) : (
-                    <Video className="w-4 h-4" />
-                  )}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={stopLocalMedia}
-                  aria-label="Stop preview"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-amber-300 backdrop-blur-xl transition-colors hover:bg-white/[0.12]"
-                >
-                  {room.mode === 'AUDIO' ? (
-                    <MicOff className="w-4 h-4" />
-                  ) : (
-                    <VideoOff className="w-4 h-4" />
-                  )}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleToggleMic}
-                aria-label={!mediaActive ? 'Start microphone' : micMuted ? 'Unmute microphone' : 'Mute microphone'}
-                className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
-                  micInactive
-                    ? 'bg-rose-500/90 text-white shadow-[0_6px_18px_-8px_rgba(244,63,94,0.9)]'
-                    : 'text-white/85 hover:bg-white/[0.08]'
-                }`}
-              >
-                {micInactive ? (
-                  <MicOff className="w-4 h-4" />
-                ) : (
-                  <Mic className="w-4 h-4" />
-                )}
-              </button>
-              {room.mode !== 'AUDIO' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleToggleCamera}
-                    aria-label={!mediaActive ? 'Start camera' : cameraOff ? 'Turn camera on' : 'Turn camera off'}
-                    className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
-                      cameraInactive
-                        ? 'bg-rose-500/90 text-white shadow-[0_6px_18px_-8px_rgba(244,63,94,0.9)]'
-                        : 'text-white/85 hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    {cameraInactive ? (
-                      <VideoOff className="w-4 h-4" />
-                    ) : (
-                      <Video className="w-4 h-4" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSwitchCamera}
-                    aria-label="Switch camera"
-                    className="flex h-9 w-9 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/[0.08]"
-                  >
-                    <RefreshCw className="w-4 h-4" />
-                  </button>
-                </>
-              )}
-            </div>
+        {/* Gift / Lucky tray (solo rooms; compact in-flow panel) */}
+        {isSolo && showGiftTray && (
+          <div className="gfx-sheet flex max-h-[46vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
+            {giftTrayContent}
           </div>
         )}
 
@@ -2230,6 +2613,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             </div>
           )}
 
+          {isSolo ? (
           <div className="mx-auto flex w-fit max-w-full items-center gap-2 overflow-x-auto rounded-2xl border border-white/[0.08] bg-black/30 p-1.5 backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {isSolo && canPublishLocalMedia && room.mode !== 'AUDIO' && (
               <button
@@ -2393,500 +2777,16 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               <SlidersHorizontal className="w-4.5 h-4.5" />
             </button>
           </div>
+          ) : (
+            renderOptionStrip()
+          )}
         </form>
         )}
 
-        {/* Game mode: tiny option strip so the board keeps the space */}
-        {!isSolo && boardTab !== 'chat' && (
-          <div className="flex items-center justify-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {canPublishLocalMedia && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleToggleMic}
-                  aria-label={!mediaActive ? 'Start microphone' : micMuted ? 'Unmute microphone' : 'Mute microphone'}
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 backdrop-blur transition-colors ${
-                    micInactive
-                      ? 'bg-rose-500/90 text-white ring-rose-300/40'
-                      : 'bg-white/[0.06] text-white/85 ring-white/10 hover:bg-white/[0.12]'
-                  }`}
-                >
-                  {micInactive ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                </button>
-                {room.mode !== 'AUDIO' && (
-                  <button
-                    type="button"
-                    onClick={handleToggleCamera}
-                    aria-label={!mediaActive ? 'Start camera' : cameraOff ? 'Turn camera on' : 'Turn camera off'}
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 backdrop-blur transition-colors ${
-                      cameraInactive
-                        ? 'bg-rose-500/90 text-white ring-rose-300/40'
-                        : 'bg-white/[0.06] text-white/85 ring-white/10 hover:bg-white/[0.12]'
-                    }`}
-                  >
-                    {cameraInactive ? <VideoOff className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}
-                  </button>
-                )}
-                <span className="mx-0.5 h-5 w-px shrink-0 bg-white/10" aria-hidden="true" />
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => setBoardTab('chat')}
-              aria-label="Back to chat"
-              className="flex h-8 items-center gap-1 rounded-xl bg-white/[0.06] px-2.5 text-[10px] font-semibold text-white ring-1 ring-white/10 backdrop-blur transition-colors hover:bg-white/[0.12]"
-            >
-              <MessagesSquare className="w-3.5 h-3.5" />
-              Chat
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!currentUser) {
-                  onOpenAuth();
-                  return;
-                }
-                if (!giftsAllowed || giftTargets.length === 0) return;
-                setGiftTargetUid((uid) =>
-                  giftTargets.some((t) => t.uid === uid) ? uid : giftTargets[0]?.uid ?? ''
-                );
-                setShowGiftTray((tray) => !tray);
-              }}
-              disabled={
-                isOfflineSimulated ||
-                !giftsAllowed ||
-                (currentUser !== null && giftTargets.length === 0)
-              }
-              aria-label="Send gift"
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 disabled:opacity-40 ${
-                showGiftTray
-                  ? 'bg-gradient-to-br from-amber-400 to-orange-500 text-[#1A1206]'
-                  : 'bg-gradient-to-br from-pink-500 to-amber-400 text-white'
-              }`}
-            >
-              <Gift className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleLike}
-              aria-label="Like this live"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-pink-500 to-rose-500 text-white active:scale-90"
-            >
-              <Heart className="w-3.5 h-3.5 fill-current" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowGamesModal(true)}
-              aria-label="Mini games"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 text-violet-100 active:scale-95"
-            >
-              <Gamepad2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="Live settings"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-white/85 ring-1 ring-white/10 backdrop-blur hover:bg-white/[0.12]"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
+        {/* Game mode keeps the same compact option strip as chat mode */}
+        {!isSolo && boardTab !== 'chat' && renderOptionStrip()}
       </div>
 
-      {/* Gift tray bottom sheet */}
-      {showGiftTray && (
-        <div className="gfx-sheet absolute inset-x-0 bottom-0 z-30 rounded-t-2xl bg-[#0b0e17]/95 backdrop-blur-2xl border-t border-white/10 flex flex-col max-h-[56vh]">
-          <span
-            className="absolute inset-x-0 top-0 h-px rounded-t-2xl"
-            style={{
-              background:
-                'linear-gradient(90deg, transparent, #FBBF24 22%, #EC4899 52%, #22D3EE 80%, transparent)',
-            }}
-          />
-          <span className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-white/15" />
-          <div className="flex items-center justify-between gap-2 px-3 pt-1.5 pb-1.5">
-            <h3 className="flex items-center gap-1.5 font-display text-xs font-bold text-white tracking-wide">
-              <Coins className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-              Gifts
-            </h3>
-            <div className="flex items-center gap-1.5">
-              <span className="flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-2.5 py-1">
-                <span className="h-2 w-2 rounded-full bg-gradient-to-br from-amber-300 to-orange-500" />
-                <span className="font-mono text-[11px] font-bold text-amber-200 tabular-nums">
-                  {coinBalance.toLocaleString()}
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowGiftTray(false)}
-                aria-label="Close gift tray"
-                className="w-7 h-7 rounded-full bg-white/[0.07] hover:bg-white/[0.14] flex items-center justify-center text-slate-300"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto px-3 pb-2">
-            <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              Send to
-            </span>
-            {giftTargets.length === 0 ? (
-              <span className="text-[10px] text-slate-400">
-                No one else is on stage yet — invite a guest to send gifts.
-              </span>
-            ) : (
-              giftTargets.map((target) => {
-              const active = selectedGiftTarget?.uid === target.uid;
-              return (
-                <button
-                  key={target.uid}
-                  type="button"
-                  onClick={() => setGiftTargetUid(target.uid)}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1 text-[10px] font-semibold transition-colors ${
-                    active
-                      ? 'border-fuchsia-400/60 bg-fuchsia-500/20 text-white'
-                      : 'border-white/[0.08] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
-                  }`}
-                >
-                  <Avatar
-                    name={target.name}
-                    color={target.avatarColor}
-                    size="xs"
-                  />
-                  <span className="max-w-[92px] truncate">{target.name}</span>
-                  {target.isHost ? (
-                    <span className="rounded bg-amber-400/20 px-1 text-[8px] font-bold text-amber-200">
-                      HOST
-                    </span>
-                  ) : (
-                    <span className="rounded bg-sky-400/15 px-1 text-[8px] font-bold text-sky-200">
-                      GUEST
-                    </span>
-                  )}
-                  {(giftEarnings.get(target.uid) ?? 0) > 0 && (
-                    <span className="text-[8px] font-bold text-cyan-200 tabular-nums">
-                      💎{(giftEarnings.get(target.uid) ?? 0).toLocaleString()}
-                    </span>
-                  )}
-                </button>
-              );
-              })
-            )}
-          </div>
-
-          <div className="gift-tabs flex items-center gap-1 px-3 pb-2 overflow-x-auto">
-            {(
-              [
-                ['all', 'All'],
-                ['classic', 'Classic'],
-                ['premium', 'Premium'],
-                ['luxury', 'Luxury'],
-                ['lucky', 'Lucky'],
-              ] as const
-            ).map(([key, label]) => {
-              const active = giftTab === key;
-              const count =
-                key === 'all'
-                  ? gifts.length
-                  : key === 'lucky'
-                    ? LUCKY_GIFTS.length
-                    : gifts.filter((g) => giftTier(g.price) === key).length;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setGiftTab(key)}
-                  aria-label={`Show ${label} gifts`}
-                  className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold transition-all ${
-                    active
-                      ? key === 'luxury' || key === 'lucky'
-                        ? 'bg-gradient-to-r from-amber-400 to-pink-500 text-[#1A1206] shadow-[0_0_12px_rgba(236,72,153,0.45)]'
-                        : 'bg-white/[0.12] text-white border border-white/20'
-                      : key === 'lucky'
-                        ? 'bg-fuchsia-500/10 text-fuchsia-200 border border-fuchsia-300/30 hover:bg-fuchsia-500/20'
-                        : 'bg-white/[0.04] text-slate-400 border border-white/[0.06] hover:bg-white/[0.08] hover:text-slate-200'
-                  }`}
-                >
-                  {key === 'lucky' && (
-                    <Sparkles className="mr-0.5 inline h-2.5 w-2.5 align-[-1px]" aria-hidden="true" />
-                  )}
-                  {label}
-                  <span className={`ml-0.5 font-mono text-[9px] tabular-nums ${active ? 'opacity-70' : 'opacity-50'}`}>
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex-1 overflow-y-auto px-3 pb-2">
-            {giftTab === 'lucky' ? (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300/25 bg-[linear-gradient(120deg,rgba(251,191,36,0.14),rgba(236,72,153,0.10)_55%,rgba(34,211,238,0.10))] px-2.5 py-1.5">
-                  <p className="text-[10px] font-semibold text-amber-100/90">
-                    Open a box — a random gift pops out, up to ×520 value.
-                  </p>
-                  <span className="shrink-0 text-[9px] font-bold text-fuchsia-200">
-                    {selectedGiftTarget ? `to ${selectedGiftTarget.name}` : 'pick a target'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  {LUCKY_GIFTS.map((box) => {
-                    const selected = box.giftId === luckyBoxId;
-                    const affordable = box.price <= coinBalance;
-                    return (
-                      <button
-                        key={box.giftId}
-                        type="button"
-                        disabled={luckyBusy}
-                        onClick={() => setLuckyBoxId(box.giftId)}
-                        aria-label={`Select ${box.name}, ${box.price} coins`}
-                        className={`group relative flex flex-col items-center rounded-xl border p-2 transition-all disabled:opacity-60 ${
-                          selected
-                            ? 'border-amber-300/70 bg-white/[0.08] shadow-[0_0_14px_rgba(251,191,36,0.35)]'
-                            : 'border-white/[0.06] bg-white/[0.03] hover:bg-white/[0.07]'
-                        }`}
-                      >
-                        <GiftArtwork
-                          src={box.imageUrl}
-                          alt={box.name}
-                          size={42}
-                          className={`transition-transform duration-150 group-hover:scale-110 ${
-                            affordable ? '' : 'opacity-40 saturate-50'
-                          }`}
-                        />
-                        <p className="mt-1.5 w-full truncate text-center text-[10px] font-bold text-white">
-                          {box.name}
-                        </p>
-                        <p className="flex items-center gap-1 font-mono text-[9px] font-bold tabular-nums text-amber-200">
-                          <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-br from-amber-300 to-yellow-600" />
-                          {box.price.toLocaleString()}
-                        </p>
-                        <span className="mt-0.5 rounded-full bg-fuchsia-500/15 px-1.5 text-[8px] font-black tracking-wide text-fuchsia-200">
-                          {box.tagline}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  {([1, 5, 10] as const).map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      disabled={luckyBusy}
-                      onClick={() => setLuckyQty(q)}
-                      className={`h-9 w-10 shrink-0 rounded-lg border font-mono text-[11px] font-bold tabular-nums transition-colors ${
-                        luckyQty === q
-                          ? 'border-amber-300/60 bg-amber-400/20 text-amber-100'
-                          : 'border-white/[0.08] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
-                      }`}
-                    >
-                      ×{q}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    disabled={
-                      !currentUser ||
-                      luckyBusy ||
-                      isOfflineSimulated ||
-                      !selectedGiftTarget ||
-                      coinBalance < luckyBox.price * luckyQty
-                    }
-                    onClick={() => void openLucky()}
-                    className="relative h-9 flex-1 overflow-hidden rounded-lg bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 text-xs font-extrabold text-[#1A1206] shadow-[0_4px_16px_rgba(249,115,22,0.4)] transition-all hover:brightness-110 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    {luckyBusy
-                      ? 'Opening…'
-                      : `Open ×${luckyQty} · ${(luckyBox.price * luckyQty).toLocaleString()}`}
-                  </button>
-                </div>
-
-                {coinBalance < luckyBox.price * luckyQty && (
-                  <p className="text-[10px] text-rose-300">
-                    Need {(luckyBox.price * luckyQty - coinBalance).toLocaleString()} more coins
-                    for this open.
-                  </p>
-                )}
-
-                {luckyDraws.length > 0 && (
-                  <div className="space-y-1">
-                    {luckyDraws.slice(0, 6).map((d) => {
-                      const tier = luckyTier(d.multiplier);
-                      return (
-                        <div
-                          key={d.key}
-                          className={`flex items-center justify-between rounded-lg border px-2.5 py-1 text-[10px] ${
-                            tier === 'jackpot' || tier === 'mega'
-                              ? 'border-amber-300/50 bg-gradient-to-r from-amber-400/20 to-pink-500/15 text-amber-100'
-                              : tier === 'big'
-                                ? 'border-fuchsia-300/40 bg-fuchsia-500/10 text-fuchsia-100'
-                                : tier === 'nice'
-                                  ? 'border-emerald-300/30 bg-emerald-500/10 text-emerald-100'
-                                  : 'border-white/[0.06] bg-white/[0.03] text-slate-300'
-                          }`}
-                        >
-                          <span className="font-mono font-black tabular-nums">
-                            ×{d.multiplier}
-                            {tier === 'jackpot' && (
-                              <span className="ml-1 rounded bg-gradient-to-r from-amber-400 to-pink-500 px-1 text-[7px] font-black tracking-wider text-[#1A1206]">
-                                JACKPOT
-                              </span>
-                            )}
-                          </span>
-                          <span className="font-mono tabular-nums">
-                            {d.value.toLocaleString()} gift · +{d.diamonds.toLocaleString()} Diamonds
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            ) : (
-            <div className="grid grid-cols-5 sm:grid-cols-7 lg:grid-cols-10 gap-1.5">
-              {visibleGifts.map((gift) => {
-                const selected = gift.giftId === selectedGiftId;
-                const affordable = gift.price <= coinBalance;
-                const luxury = giftTier(gift.price) === 'luxury';
-                return (
-                  <button
-                    key={gift.giftId}
-                    type="button"
-                    disabled={isOfflineSimulated}
-                    onClick={() => setSelectedGiftId(gift.giftId)}
-                    aria-label={`Select ${gift.name}, ${gift.price} coins`}
-                    title={gift.name}
-                    className={`group relative rounded-xl border p-1.5 pb-1 flex flex-col items-center transition-all duration-150 disabled:opacity-45 hover:-translate-y-px ${
-                      selected
-                        ? 'bg-white/[0.08]'
-                        : 'bg-white/[0.03] border-white/[0.06] hover:bg-white/[0.07]'
-                    }`}
-                    style={
-                      selected
-                        ? {
-                            borderColor: gift.accentHex,
-                            boxShadow: `0 0 0 1px ${gift.accentHex}, 0 4px 14px ${gift.accentHex}45`,
-                          }
-                        : undefined
-                    }
-                  >
-                    <span
-                      className={`pointer-events-none absolute inset-x-2 top-1 h-9 rounded-full blur-lg transition-opacity ${
-                        selected ? 'opacity-55' : 'opacity-0 group-hover:opacity-30'
-                      }`}
-                      style={{ background: gift.accentHex }}
-                    />
-                    <span className="relative grid place-items-center">
-                      <GiftArtwork
-                        src={gift.imageUrl}
-                        alt={gift.name}
-                        size={38}
-                        className={`relative transition-transform duration-150 group-hover:scale-110 ${
-                          affordable ? '' : 'opacity-40 saturate-50'
-                        }`}
-                      />
-                      <span
-                        className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 flex items-center gap-0.5 rounded-full bg-black/65 backdrop-blur px-1.5 py-px text-[9px] font-mono tabular-nums whitespace-nowrap ${
-                          affordable ? 'text-amber-200' : 'text-rose-300/80'
-                        }`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-gradient-to-br from-amber-300 to-yellow-600" />
-                        {gift.price.toLocaleString()}
-                      </span>
-                    </span>
-                    <p className="mt-2 w-full truncate text-center text-[9px] font-medium text-slate-300">
-                      {gift.name}
-                    </p>
-                    {luxury && (
-                      <span className="absolute top-0.5 right-0.5 grid h-3 place-items-center rounded-full bg-gradient-to-r from-amber-400 to-pink-500 px-1 text-[7px] font-black tracking-wider text-[#1A1206]">
-                        LUX
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            )}
-          </div>
-
-          {giftTab !== 'lucky' && selectedGift && coinBalance < selectedGift.price && (
-            <p className="px-3 pb-1 text-[10px] text-rose-300">
-              Need {(selectedGift.price - coinBalance).toLocaleString()} more coins for this gift.
-            </p>
-          )}
-
-          {giftTab !== 'lucky' && (
-          <div className="border-t border-white/[0.08] p-2.5 flex items-center gap-2.5 bg-[#080a12]/90">
-            {selectedGift ? (
-              <>
-                <span
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border"
-                  style={{
-                    borderColor: `${selectedGift.accentHex}66`,
-                    background: `radial-gradient(circle at 50% 40%, ${selectedGift.accentHex}33, rgba(10,13,22,0.7))`,
-                  }}
-                >
-                  <GiftArtwork src={selectedGift.imageUrl} alt={selectedGift.name} size={32} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-white truncate">{selectedGift.name}</p>
-                  {selectedGiftTarget && (
-                    <p className="truncate text-[9px] text-slate-400">
-                      to {selectedGiftTarget.name}
-                      {selectedGiftTarget.isHost ? ' · Host' : ' · Guest'}
-                    </p>
-                  )}
-                  <p className="flex items-center gap-1.5 text-[10px] font-mono text-amber-300 tabular-nums">
-                    {selectedGift.price.toLocaleString()} coins
-                    <span
-                      className={`rounded-full px-1 text-[8px] font-sans font-bold tracking-wider ${
-                        giftTier(selectedGift.price) === 'luxury'
-                          ? 'bg-gradient-to-r from-amber-400/25 to-pink-500/25 text-amber-200 border border-amber-300/30'
-                          : giftTier(selectedGift.price) === 'premium'
-                            ? 'bg-cyan-400/15 text-cyan-200 border border-cyan-300/25'
-                            : 'bg-white/[0.07] text-slate-300 border border-white/10'
-                      }`}
-                    >
-                      {giftTier(selectedGift.price).toUpperCase()}
-                    </span>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={!currentUser || isOfflineSimulated || coinBalance < selectedGift.price}
-                  onClick={() => {
-                    if (!selectedGiftTarget) return;
-                    onSendGift(room.roomId, selectedGift, selectedGiftTarget.uid);
-                  }}
-                  className="relative overflow-hidden h-9 px-4 rounded-lg bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-extrabold text-[#1A1206] inline-flex items-center gap-1.5 transition-all active:scale-[0.97] shadow-[0_4px_16px_rgba(249,115,22,0.4)]"
-                >
-                  <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Send</span>
-                  <span
-                    className="gfx-shine-loop pointer-events-none absolute inset-0"
-                    style={{
-                      background:
-                        'linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.35) 50%, transparent 60%)',
-                    }}
-                  />
-                </button>
-              </>
-            ) : (
-              <p className="text-xs text-slate-400 py-1.5">Pick a gift to send.</p>
-            )}
-          </div>
-          )}
-        </div>
-      )}
-
-      {/* Viewers bottom sheet (real connected viewers) */}
       {viewersOpen && (
         <div className="gfx-sheet absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-[#0F111D]/95 backdrop-blur-2xl border-t border-white/15 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] max-h-[65vh] overflow-y-auto space-y-3">
           <div className="flex items-center justify-between gap-2">

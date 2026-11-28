@@ -1673,10 +1673,10 @@ export async function sendVirtualGiftTransaction(
 }
 
 /**
- * Poppo-style Lucky open: the sender pays the box price, and the recipient
- * receives 70% of the randomly revealed value as Diamonds. The revealed
- * value/multiplier ride along on the gift receipt so the security rules can
- * bound them (value <= price x 520, diamonds = 70% of the revealed value).
+ * Poppo-style Lucky open: the sender pays the box price and wins back the
+ * randomly revealed value as Coins; the recipient keeps 2% of it as
+ * Diamonds. The revealed value/multiplier ride along on the gift receipt so
+ * the security rules can bound them (value <= price x 520, diamonds = value / 50).
  */
 export async function sendLuckyGiftTransaction(
   context: GiftContext,
@@ -1731,12 +1731,14 @@ async function sendGiftTransactionCore(
       ? doc(db, 'conversations', context.id)
       : null;
 
-  // Recipient keeps 70% of the gift value as Diamonds. A Lucky open pays 70%
-  // of the revealed value instead of the box price.
+  // Recipient keeps 70% of the gift value as Diamonds. A Lucky open pays 2%
+  // of the revealed value instead (the sender wins the rest back as Coins).
   const recipientDiamonds = lucky
-    ? Math.floor((lucky.luckyValue * 7) / 10)
+    ? Math.floor(lucky.luckyValue / 50)
     : Math.floor(gift.price * 0.70);
-  const giftMessage = `Sent ${gift.name} to @${recipient.username} (+${recipientDiamonds.toLocaleString()} Diamonds)`;
+  const giftMessage = lucky
+    ? `Opened ${gift.name} · won ${lucky.luckyValue.toLocaleString()} Coins · @${recipient.username} +${recipientDiamonds.toLocaleString()} Diamonds`
+    : `Sent ${gift.name} to @${recipient.username} (+${recipientDiamonds.toLocaleString()} Diamonds)`;
 
   try {
     await runTransaction(db, async (tx) => {
@@ -1794,15 +1796,16 @@ async function sendGiftTransactionCore(
         }
       }
 
-      // 1. Debit the sender, then return any Lucky winnings as Coins.
-      // Lucky opens pay `gift.price`; the revealed `luckyValue` is credited
-      // back to the sender's Coin balance (net = luckyValue - price).
-      const luckyCoinCredit = lucky ? Math.floor(lucky.luckyValue) : 0;
+      // 1. Debit the sender. A Lucky open spends the box price and credits
+      // the revealed win straight back as Coins, so the wallet nets
+      // luckyValue - price. The receipt id tags the update for the rules.
+      const luckyWinCoins = lucky ? lucky.luckyValue : 0;
       const senderCoinBalance =
-        (gift.currency === 'COIN' ? coins - gift.price : coins) + luckyCoinCredit;
+        gift.currency === 'COIN' ? coins - gift.price + luckyWinCoins : coins;
       tx.update(senderWalletRef, {
         coinBalance: senderCoinBalance,
         diamondBalance: gift.currency === 'DIAMOND' ? diamonds - gift.price : diamonds,
+        ...(lucky ? { lastGiftEventId: eventId } : {}),
         updatedAt: serverTimestamp(),
       });
 
@@ -1817,6 +1820,20 @@ async function sendGiftTransactionCore(
         idempotencyKey: eventId,
         createdAt: serverTimestamp(),
       });
+
+      if (lucky) {
+        const winTxId = `tx_w_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        tx.set(doc(db, 'wallets', sender.uid, 'transactions', winTxId), {
+          transactionId: winTxId,
+          uid: sender.uid,
+          currency: 'COIN',
+          direction: 'CREDIT',
+          amount: lucky.luckyValue,
+          reason: clampStr(`Lucky win: ${gift.name}`, 160),
+          idempotencyKey: eventId,
+          createdAt: serverTimestamp(),
+        });
+      }
 
       // 2. Credit the recipient with Diamonds.
       const recipientWalletData = recipientWalletSnap.data();
