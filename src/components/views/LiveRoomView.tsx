@@ -520,18 +520,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     }
     return map;
   }, [visibleComments]);
-
-  // Chat feed filter tabs (All / Room / Chat) docked on the left edge.
-  const [chatFilter, setChatFilter] = useState<'all' | 'room' | 'chat'>('all');
-  const filteredComments = useMemo(() => {
-    if (chatFilter === 'all') return visibleComments;
-    if (chatFilter === 'room') {
-      return visibleComments.filter(
-        (c) => c.isGiftEvent || c.kind === 'join' || c.kind === 'system'
-      );
-    }
-    return visibleComments.filter((c) => !c.isGiftEvent && (!c.kind || c.kind === 'chat'));
-  }, [visibleComments, chatFilter]);
   const canComment = allowViewerComments || canModerate;
   const giftsAllowed = allowGifts || isOwnerHost || isAdminUser;
 
@@ -983,18 +971,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     }
   };
 
-  const handleReconnect = () => {
-    if (canPublishLocalMedia) {
-      void startOrRestartMedia(cameraFacing);
-      return;
-    }
-    retryAttemptsRef.current = 0;
-    setBroadcastState('connecting');
-    setReconnectTick((t) => t + 1);
-  };
-
+  // Multi-guest: the chat input stays hidden until the Chat option is tapped.
+  const [chatInputOpen, setChatInputOpen] = useState(false);
   const focusChat = () => {
     if (boardTab !== 'chat') setBoardTab('chat');
+    if (!isSolo) setChatInputOpen((open) => !open);
     window.setTimeout(() => chatInputRef.current?.focus(), 60);
   };
 
@@ -1355,19 +1336,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       </button>
       <button
         type="button"
-        onClick={handleLike}
-        aria-label="Like this live"
-        className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-pink-500 to-rose-500 text-white active:scale-90"
-      >
-        <Heart className="w-3.5 h-3.5 fill-current" />
-        {likeTotal > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[16px] h-4 rounded-full bg-white text-pink-600 text-[9px] font-bold flex items-center justify-center px-1 tabular-nums">
-            {likeTotal > 9999 ? `${Math.floor(likeTotal / 1000)}k` : likeTotal}
-          </span>
-        )}
-      </button>
-      <button
-        type="button"
         onClick={() => setShowGamesModal(true)}
         aria-label="Mini games"
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-violet-100 ring-1 transition-all active:scale-95 ${
@@ -1391,15 +1359,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             {viewerProfiles.length > 99 ? '99+' : viewerProfiles.length}
           </span>
         )}
-      </button>
-      <button
-        type="button"
-        onClick={handleReconnect}
-        aria-label="Reconnect stream"
-        title={canPublishLocalMedia ? 'Restart camera & broadcast' : 'Reconnect to stream'}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-white/85 ring-1 ring-white/10 backdrop-blur transition-colors hover:bg-white/[0.12]"
-      >
-        <RefreshCw className="w-3.5 h-3.5" />
       </button>
       {canModerateSeats && (
         <button
@@ -2432,24 +2391,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         )}
       </div>
 
-      {/* Media error with retry */}
-      {mediaError && (
-        <div className="absolute top-16 inset-x-0 z-20 flex justify-center px-4">
-          <div className="flex max-w-[94%] items-center gap-2 rounded-2xl border border-rose-400/25 bg-[#0B0E17]/85 py-1.5 pl-3 pr-1.5 text-[11px] text-rose-100 shadow-[0_14px_34px_-14px_rgba(244,63,94,0.5)] backdrop-blur-xl">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400" aria-hidden="true" />
-            <span className="truncate">{mediaError}</span>
-            <button
-              type="button"
-              onClick={() => void startOrRestartMedia(cameraFacing)}
-              className="shrink-0 inline-flex items-center gap-1 rounded-full bg-rose-500/90 px-2.5 py-1 text-[10px] font-bold text-white transition-colors hover:bg-rose-400"
-            >
-              <RefreshCw className="w-3 h-3" />
-              Retry
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Sound toggle + connection status */}
       {isParticipant && (remoteStream || Object.keys(guestStreams).length > 0) && (
         <div className="absolute top-16 inset-x-0 z-20 flex justify-center px-4">
@@ -2546,12 +2487,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             className="max-h-60 max-w-[85%] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:max-w-md"
           >
             <div className="space-y-1.5">
-            {visibleComments.length === 0 ? (
-              <p className="inline-block rounded-2xl bg-white/[0.04] px-3 py-1.5 text-xs text-slate-400 ring-1 ring-white/[0.07] backdrop-blur-md">
-                No messages yet. Say hello!
-              </p>
-            ) : (
-              visibleComments.map((comment) => {
+            {visibleComments.map((comment) => {
                 const isOwnMessage = Boolean(
                   currentUser && comment.uid === currentUser.uid
                 );
@@ -2657,58 +2593,16 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     )}
                   </div>
                 );
-              })
-            )}
+              })}
             </div>
           </div>
         ) : (
           <div
-            className="absolute inset-x-3 bottom-full z-20 mb-2 flex items-stretch gap-1.5 sm:inset-x-4"
-            style={{ height: 'min(32vh, 320px)' }}
+            ref={chatScrollRef}
+            className="absolute inset-x-3 bottom-full z-20 mb-2 h-[min(32vh,320px)] w-auto overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:inset-x-4 [mask-image:linear-gradient(to_bottom,transparent,black_15%)]"
           >
-            <div className="flex flex-col justify-end gap-1.5">
-              {(
-                [
-                  { key: 'all', label: 'All' },
-                  { key: 'room', label: 'Room' },
-                  { key: 'chat', label: 'Chat' },
-                ] as const
-              ).map((t) => {
-                const active = chatFilter === t.key;
-                return (
-                  <button
-                    key={t.key}
-                    type="button"
-                    onClick={() => setChatFilter(t.key)}
-                    aria-pressed={active}
-                    className={`rounded-full px-1 py-2.5 text-[10px] font-bold leading-none transition-all ${
-                      active
-                        ? 'text-white shadow-[0_2px_8px_rgba(99,102,241,0.55)]'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                    style={{
-                      writingMode: 'vertical-rl',
-                      background: active
-                        ? 'linear-gradient(180deg, #818CF8, #6366F1)'
-                        : 'rgba(0, 0, 0, 0.45)',
-                    }}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
-            </div>
-            <div
-              ref={chatScrollRef}
-              className="min-w-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_bottom,transparent,black_15%)]"
-            >
               <div className="flex min-h-full flex-col justify-end gap-1.5">
-                {filteredComments.length === 0 ? (
-                  <p className="inline-block w-fit rounded-2xl bg-white/[0.04] px-3 py-1.5 text-xs text-slate-400 ring-1 ring-white/[0.07] backdrop-blur-md">
-                    No messages yet. Say hello!
-                  </p>
-                ) : (
-                  filteredComments.map((comment) => {
+                {visibleComments.map((comment) => {
                     if (comment.isGiftEvent) {
                       return (
                         <div
@@ -2743,10 +2637,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       );
                     }
                     return <RoomChatMessage key={comment.id} comment={comment} compact />;
-                  })
-                )}
+                })}
               </div>
-            </div>
           </div>
         )
         ) : isSolo && !showGiftTray ? (
@@ -2814,6 +2706,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         {/* Bottom input + live toolbar (chat mode; game mode uses the compact row below) */}
         {(isSolo || boardTab === 'chat') && (
         <form onSubmit={handleSubmitChat} className="flex flex-col gap-2">
+          {(isSolo || chatInputOpen) && (
+          <>
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
               <input
@@ -2892,6 +2786,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               ))}
             </div>
           )}
+          </>
+          )}
 
           {isSolo ? (
           <div className="mx-auto flex w-fit max-w-full items-center gap-2 overflow-x-auto rounded-2xl border border-white/[0.08] bg-black/30 p-1.5 backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -2914,16 +2810,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 )}
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={handleReconnect}
-              aria-label="Reconnect stream"
-              title={canPublishLocalMedia ? 'Restart camera & broadcast' : 'Reconnect to stream'}
-              className="relative w-11 h-11 shrink-0 rounded-2xl bg-white/[0.05] ring-1 ring-white/[0.08] backdrop-blur-xl hover:bg-white/[0.1] flex items-center justify-center text-white transition-all active:scale-95"
-            >
-              <RefreshCw className="w-4.5 h-4.5" />
-            </button>
 
             {isSolo && canPublishLocalMedia && (
               <button
@@ -2993,21 +2879,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               }`}
             >
               <Gift className="w-4.5 h-4.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLike}
-              aria-label="Like this live"
-              title="Like"
-              className="relative w-11 h-11 shrink-0 rounded-2xl bg-gradient-to-br from-pink-500 to-rose-500 hover:from-pink-400 hover:to-rose-400 flex items-center justify-center text-white transition-all active:scale-90"
-            >
-              <Heart className="w-4.5 h-4.5 fill-current" />
-              {likeTotal > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-white text-pink-600 text-[10px] font-bold flex items-center justify-center px-1 tabular-nums">
-                  {likeTotal > 9999 ? `${Math.floor(likeTotal / 1000)}k` : likeTotal}
-                </span>
-              )}
             </button>
 
             <button
