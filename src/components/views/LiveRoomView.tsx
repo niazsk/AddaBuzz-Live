@@ -2599,7 +2599,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         ) : (
           <div
             ref={chatScrollRef}
-            className="h-[min(32vh,320px)] shrink-0 w-auto overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_bottom,transparent,black_15%)]"
+            className="min-h-0 w-auto flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_bottom,transparent,black_15%)]"
           >
               <div className="flex min-h-full flex-col justify-end gap-1.5">
                 {visibleComments.map((comment) => {
@@ -2707,13 +2707,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         {(isSolo || boardTab === 'chat') && (
         <form onSubmit={handleSubmitChat} className="flex flex-col gap-2">
           {(isSolo || chatInputOpen) && (
-          <div
-            className={
-              isSolo
-                ? ''
-                : 'absolute inset-x-3 bottom-full z-30 mb-2 flex flex-col gap-2 rounded-2xl bg-[#0B0D16]/95 p-2 shadow-2xl backdrop-blur-2xl'
-            }
-          >
+          <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
               <input
