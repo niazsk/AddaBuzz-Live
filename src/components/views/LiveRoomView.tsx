@@ -2459,8 +2459,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         </div>
       )}
 
-      {/* Bottom stack: chat, controls, input */}
-      <div className={`${isSolo ? 'absolute inset-x-0 bottom-0' : 'relative order-3 shrink-0 h-[calc(min(32vh,320px)+5rem)]'} z-10 flex flex-col gap-2.5 px-3 sm:px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]`}>
+      {/* Bottom stack: chat, controls, input — content anchors to the bottom so
+          controls never drift down when the chat input opens (it overlays). */}
+      <div className={`${isSolo ? 'absolute inset-x-0 bottom-0' : 'relative order-3 shrink-0 h-[calc(min(32vh,320px)+5rem)]'} z-10 flex flex-col justify-end gap-2.5 px-3 sm:px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]`}>
         {/* Live game board header (solo rooms; multi-guest shows the seat strip instead) */}
         {boardTab !== 'chat' && isSolo && (
           <div className="flex items-center justify-between pb-1">
@@ -2706,7 +2707,13 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         {(isSolo || boardTab === 'chat') && (
         <form onSubmit={handleSubmitChat} className="flex flex-col gap-2">
           {(isSolo || chatInputOpen) && (
-          <>
+          <div
+            className={
+              isSolo
+                ? ''
+                : 'absolute inset-x-3 bottom-full z-30 mb-2 flex flex-col gap-2 rounded-2xl bg-[#0B0D16]/95 p-2 shadow-2xl backdrop-blur-2xl'
+            }
+          >
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
               <input
@@ -2785,7 +2792,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               ))}
             </div>
           )}
-          </>
+          </div>
           )}
 
           {isSolo ? (
