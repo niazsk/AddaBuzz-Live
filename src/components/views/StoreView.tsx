@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Coins, Gem, ReceiptText, ShoppingBag, Sparkles, Image, Check } from 'lucide-react';
+import { ArrowLeft, Coins, Gem, ReceiptText, ShoppingBag, Sparkles, Image, Check, Crown } from 'lucide-react';
 import { WalletTransaction } from '../../types/app';
 import {
   PROFILE_FRAMES,
@@ -11,7 +11,27 @@ import {
   setEquippedFrame,
 } from '../../data/profileFrames';
 import { gameCoinDebit } from '../../lib/firestoreService';
+import { FRAME_DESIGNS } from '../../data/generatedFrames';
+import {
+  PROFILE_NAME_FRAMES,
+  NAME_FRAME_CHANGE_EVENT,
+  addOwnedNameFrame,
+  getEquippedNameFrame,
+  getNameFramesOwned,
+  isNameFrameOwned,
+  setEquippedNameFrame,
+} from '../../data/profileNameFrames';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
+import { ProfileNamePlate } from '../ui/ProfileNamePlate';
+
+const NAME_DESIGN_FILTERS = Array.from(
+  new Map(
+    PROFILE_NAME_FRAMES.filter((f) => f.id.endsWith('_1')).map((f) => {
+      const key = f.id.slice(6, -2);
+      return [key, { key, name: f.name.replace(/\s+I$/, ''), accent: f.accent }];
+    })
+  ).values()
+);
 
 interface StoreViewProps {
   coinBalance: number;
@@ -31,23 +51,51 @@ export const StoreView: React.FC<StoreViewProps> = ({
   onToast,
 }) => {
   const uid = currentUser?.uid ?? 'guest';
-  const [tab, setTab] = useState<'ORDERS' | 'FRAMES'>('FRAMES');
+  const [tab, setTab] = useState<'ORDERS' | 'FRAMES' | 'NAMES'>('FRAMES');
   const [owned, setOwned] = useState<string[]>(() => getOwnedFrames(uid));
   const [equipped, setEquipped] = useState<string>(() => getEquippedFrame(uid));
+  const [nameOwned, setNameOwned] = useState<string[]>(() => getNameFramesOwned(uid));
+  const [nameEquipped, setNameEquipped] = useState<string>(() => getEquippedNameFrame(uid));
   const [busy, setBusy] = useState<string | null>(null);
+  const [frameFilter, setFrameFilter] = useState<string>('all');
+  const [nameFilter, setNameFilter] = useState<string>('all');
+
+  const visibleFrames =
+    frameFilter === 'all'
+      ? PROFILE_FRAMES
+      : PROFILE_FRAMES.filter((f) => f.id.startsWith(`art_${frameFilter}_`));
+
+  const visibleNameFrames =
+    nameFilter === 'all'
+      ? PROFILE_NAME_FRAMES
+      : PROFILE_NAME_FRAMES.filter((f) => f.id.startsWith(`plate_${nameFilter}_`));
+
+  const nameCards =
+    nameFilter === 'all'
+      ? [
+          { id: 'none', name: 'No Name Frame', price: 0, image: '', accent: '#64748B', filter: undefined },
+          ...visibleNameFrames,
+        ]
+      : visibleNameFrames;
 
   const orders = transactions.filter((tx) => tx.direction === 'DEBIT');
 
   const refresh = useCallback(() => {
     setOwned(getOwnedFrames(uid));
     setEquipped(getEquippedFrame(uid));
+    setNameOwned(getNameFramesOwned(uid));
+    setNameEquipped(getEquippedNameFrame(uid));
   }, [uid]);
 
   useEffect(() => {
     refresh();
     const handler = () => refresh();
     window.addEventListener(FRAME_CHANGE_EVENT, handler);
-    return () => window.removeEventListener(FRAME_CHANGE_EVENT, handler);
+    window.addEventListener(NAME_FRAME_CHANGE_EVENT, handler);
+    return () => {
+      window.removeEventListener(FRAME_CHANGE_EVENT, handler);
+      window.removeEventListener(NAME_FRAME_CHANGE_EVENT, handler);
+    };
   }, [refresh]);
 
   const equip = (frameId: string) => {
@@ -79,6 +127,40 @@ export const StoreView: React.FC<StoreViewProps> = ({
       onToast?.('Frame purchased', `${name} unlocked and applied to your profile.`, 'success');
     } catch (err) {
       onToast?.('Purchase failed', err instanceof Error ? err.message : 'Unable to buy frame.', 'warning');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const equipName = (frameId: string) => {
+    setEquippedNameFrame(uid, frameId);
+    setNameEquipped(frameId);
+    onToast?.('Name frame applied', 'Your profile name plate has been updated.', 'success');
+  };
+
+  const buyNameFrame = async (frameId: string, price: number, name: string) => {
+    if (!currentUser) {
+      onToast?.('Sign in required', 'Sign in to buy name frames.', 'warning');
+      return;
+    }
+    if (isNameFrameOwned(uid, frameId)) {
+      equipName(frameId);
+      return;
+    }
+    if (coinBalance < price) {
+      onToast?.('Not enough Coins', `You need ${price.toLocaleString()} Coins for ${name}.`, 'warning');
+      return;
+    }
+    setBusy(frameId);
+    try {
+      await gameCoinDebit(uid, price, `Profile name frame: ${name}`, `nameframe_${frameId}_${uid}`);
+      addOwnedNameFrame(uid, frameId);
+      setEquippedNameFrame(uid, frameId);
+      setNameOwned(getNameFramesOwned(uid));
+      setNameEquipped(frameId);
+      onToast?.('Name frame purchased', `${name} unlocked and applied to your profile name.`, 'success');
+    } catch (err) {
+      onToast?.('Purchase failed', err instanceof Error ? err.message : 'Unable to buy name frame.', 'warning');
     } finally {
       setBusy(null);
     }
@@ -138,6 +220,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
         {(
           [
             { id: 'FRAMES', label: 'Profile Frames', icon: Image },
+            { id: 'NAMES', label: 'Name Frames', icon: Crown },
             { id: 'ORDERS', label: 'Purchase History', icon: ReceiptText },
           ] as const
         ).map((item) => {
@@ -188,69 +271,259 @@ export const StoreView: React.FC<StoreViewProps> = ({
       )}
 
       {tab === 'FRAMES' && (
-        <section className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-          {PROFILE_FRAMES.map((frame) => {
-            const ownedFrame = isFrameOwned(uid, frame.id);
-            const isEquipped = equipped === frame.id;
-            const affordable = coinBalance >= frame.price;
-            const isBusy = busy === frame.id;
-            return (
-              <div
-                key={frame.id}
-                className={`group relative rounded-2xl bg-gradient-to-b from-[#141827] to-[#0E111A] border p-4 flex flex-col items-center gap-3 transition-all ${
-                  isEquipped ? 'border-amber-400 ring-2 ring-amber-400/30' : 'border-white/[0.08] hover:border-amber-400/35'
-                }`}
-              >
-                {/* Preview avatar with frame */}
-                <div className="relative flex items-center justify-center p-1.5">
-                  <span className="relative inline-flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-violet-600 text-xl font-bold text-white">
-                    {(currentUser?.displayName ?? 'A').charAt(0).toUpperCase()}
-                  </span>
-                  <ProfileFrameOverlay frameId={frame.id} />
-                </div>
-
-                <div className="w-full text-center">
-                  <p className="text-xs font-semibold text-white truncate">{frame.name}</p>
-                  <p className="text-[10px] text-slate-500 truncate">{frame.description}</p>
-                  <div className="flex items-center justify-center gap-1 mt-1">
-                    <Coins className="w-3 h-3 text-amber-400" />
-                    <span className="font-mono text-xs font-bold text-amber-300">
-                      {frame.price === 0 ? 'Free' : frame.price.toLocaleString()}
+        <section className="space-y-3">
+          <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {[{ key: 'all', name: 'All', accent: '#F59E0B' }, ...FRAME_DESIGNS].map((palette) => {
+              const active = frameFilter === palette.key;
+              return (
+                <button
+                  key={palette.key}
+                  type="button"
+                  onClick={() => setFrameFilter(palette.key)}
+                  aria-pressed={active}
+                  className={`flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold transition-all ${
+                    active
+                      ? 'border-transparent text-[#0B0D14]'
+                      : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                  }`}
+                  style={active ? { background: palette.accent } : undefined}
+                >
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ background: active ? '#0B0D14' : palette.accent }}
+                  />
+                  {palette.name}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between px-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+              {visibleFrames.length} frames
+            </p>
+            <p className="text-[10px] text-slate-500">Tap a frame to preview</p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            {visibleFrames.map((frame) => {
+              const ownedFrame = isFrameOwned(uid, frame.id);
+              const isEquipped = equipped === frame.id;
+              const affordable = coinBalance >= frame.price;
+              const isBusy = busy === frame.id;
+              const accent =
+                frame.id === 'none'
+                  ? '#64748B'
+                  : frame.glow ??
+                    frame.ring.match(/#[0-9A-Fa-f]{6}/g)?.slice(-1)[0] ??
+                    '#8B5CF6';
+              return (
+                <div
+                  key={frame.id}
+                  className={`group relative overflow-hidden rounded-2xl border bg-[linear-gradient(160deg,#151A2B_0%,#0D1018_100%)] p-2.5 transition-all ${
+                    isEquipped
+                      ? 'border-amber-400/70 shadow-[0_0_0_1px_rgba(251,191,36,0.35),0_18px_40px_-24px_rgba(251,191,36,0.55)]'
+                      : 'border-white/[0.07] hover:-translate-y-0.5 hover:border-white/20'
+                  }`}
+                >
+                  <span
+                    className="pointer-events-none absolute -top-10 left-1/2 h-24 w-24 -translate-x-1/2 rounded-full opacity-30 blur-2xl transition-opacity duration-300 group-hover:opacity-60"
+                    style={{ background: accent }}
+                    aria-hidden="true"
+                  />
+                  {isEquipped && (
+                    <span className="absolute right-2 top-2 z-10 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-1.5 py-0.5 text-[8px] font-black tracking-wider text-[#1A1206]">
+                      EQUIPPED
                     </span>
-                  </div>
-                </div>
+                  )}
 
-                {frame.id === 'none' ? (
-                  <button
-                    type="button"
-                    onClick={() => equip('none')}
-                    className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-white/[0.06] text-slate-200 ring-1 ring-white/10 hover:bg-white/[0.12] transition-colors"
+                  <div
+                    className="relative grid h-24 place-items-center rounded-xl border bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.08),rgba(255,255,255,0.01)_62%)]"
+                    style={{ borderColor: 'rgba(255,255,255,0.08)' }}
                   >
-                    {isEquipped ? 'Equipped' : 'Use'}
-                  </button>
-                ) : ownedFrame ? (
-                  <button
-                    type="button"
-                    onClick={() => equip(frame.id)}
-                    disabled={isEquipped}
-                    className="w-full inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-amber-500 text-[#0B0D14] hover:bg-amber-400 disabled:opacity-60 transition-colors"
+                    <div className="relative">
+                      <span className="grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-fuchsia-500 to-violet-600 text-base font-bold text-white ring-2 ring-white/15">
+                        {(currentUser?.displayName ?? 'A').charAt(0).toUpperCase()}
+                      </span>
+                      <ProfileFrameOverlay frameId={frame.id} />
+                    </div>
+                  </div>
+
+                  <div className="relative mt-2.5 min-w-0">
+                    <p className="truncate text-[11px] font-bold text-white">{frame.name}</p>
+                    <p className="mt-0.5 flex items-center gap-1 text-[10px] font-mono font-bold text-amber-300">
+                      <Coins className="h-3 w-3 shrink-0 text-amber-400" />
+                      <span className="truncate">
+                        {frame.price === 0 ? 'Free' : frame.price.toLocaleString()}
+                      </span>
+                      {ownedFrame && !isEquipped && frame.id !== 'none' && (
+                        <span className="ml-auto shrink-0 text-[8px] font-sans font-black uppercase tracking-wider text-emerald-300">
+                          Owned
+                        </span>
+                      )}
+                    </p>
+                  </div>
+
+                  {frame.id === 'none' ? (
+                    <button
+                      type="button"
+                      onClick={() => equip('none')}
+                      className="relative mt-2 w-full rounded-xl bg-white/[0.06] px-2.5 py-1.5 text-[10px] font-bold text-slate-200 ring-1 ring-white/10 transition-colors hover:bg-white/[0.12]"
+                    >
+                      {isEquipped ? 'Equipped' : 'Use'}
+                    </button>
+                  ) : ownedFrame ? (
+                    <button
+                      type="button"
+                      onClick={() => equip(frame.id)}
+                      disabled={isEquipped}
+                      className="relative mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl bg-amber-500 px-2.5 py-1.5 text-[10px] font-bold text-[#0B0D14] transition-colors hover:bg-amber-400 disabled:opacity-60"
+                    >
+                      {isEquipped ? (<><Check className="w-3 h-3" />Equipped</>) : 'Apply'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void buyFrame(frame.id, frame.price, frame.name)}
+                      disabled={isBusy || !affordable || !currentUser}
+                      className={`relative mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-[10px] font-bold transition-all ${
+                        affordable && currentUser
+                          ? 'bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white hover:opacity-90'
+                          : 'bg-white/[0.05] text-slate-400 ring-1 ring-white/10'
+                      } disabled:opacity-60`}
+                    >
+                      <Coins className="w-3 h-3" />
+                      {isBusy ? 'Buying…' : affordable ? 'Buy' : 'Not enough'}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {tab === 'NAMES' && (
+        <section className="space-y-3">
+          <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {[{ key: 'all', name: 'All', accent: '#F59E0B' }, ...NAME_DESIGN_FILTERS].map((design) => {
+              const active = nameFilter === design.key;
+              return (
+                <button
+                  key={design.key}
+                  type="button"
+                  onClick={() => setNameFilter(design.key)}
+                  aria-pressed={active}
+                  className={`flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold transition-all ${
+                    active
+                      ? 'border-transparent text-[#0B0D14]'
+                      : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                  }`}
+                  style={active ? { background: design.accent } : undefined}
+                >
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ background: active ? '#0B0D14' : design.accent }}
+                  />
+                  {design.name}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between px-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+              {visibleNameFrames.length} name frames
+            </p>
+            <p className="text-[10px] text-slate-500">Shown behind your profile name</p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            {nameCards.map((frame) => {
+              const isNone = frame.id === 'none';
+              const ownedFrame = isNone || isNameFrameOwned(uid, frame.id);
+              const isEquipped = nameEquipped === frame.id;
+              const affordable = coinBalance >= frame.price;
+              const isBusy = busy === frame.id;
+              const accent = frame.accent;
+              return (
+                <div
+                  key={frame.id}
+                  className={`group relative overflow-hidden rounded-2xl border bg-[linear-gradient(160deg,#151A2B_0%,#0D1018_100%)] p-2.5 transition-all ${
+                    isEquipped
+                      ? 'border-amber-400/70 shadow-[0_0_0_1px_rgba(251,191,36,0.35),0_18px_40px_-24px_rgba(251,191,36,0.55)]'
+                      : 'border-white/[0.07] hover:-translate-y-0.5 hover:border-white/20'
+                  }`}
+                >
+                  <span
+                    className="pointer-events-none absolute -top-10 left-1/2 h-24 w-24 -translate-x-1/2 rounded-full opacity-30 blur-2xl transition-opacity duration-300 group-hover:opacity-60"
+                    style={{ background: accent }}
+                    aria-hidden="true"
+                  />
+                  {isEquipped && (
+                    <span className="absolute right-2 top-2 z-10 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-1.5 py-0.5 text-[8px] font-black tracking-wider text-[#1A1206]">
+                      EQUIPPED
+                    </span>
+                  )}
+
+                  <div
+                    className="relative grid h-24 place-items-center overflow-hidden rounded-xl border bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.08),rgba(255,255,255,0.01)_62%)]"
+                    style={{ borderColor: 'rgba(255,255,255,0.08)' }}
                   >
-                    {isEquipped ? (<><Check className="w-3.5 h-3.5" />Equipped</>) : 'Apply to profile'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => void buyFrame(frame.id, frame.price, frame.name)}
-                    disabled={isBusy || !affordable || !currentUser}
-                    className="w-full inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white hover:opacity-90 disabled:opacity-40 transition-opacity"
-                  >
-                    <Coins className="w-3.5 h-3.5" />
-                    {isBusy ? 'Buying…' : affordable ? `Buy ${frame.price.toLocaleString()}` : 'Not enough'}
-                  </button>
-                )}
-              </div>
-            );
-          })}
+                    <ProfileNamePlate frameId={frame.id} className="w-[94%]">
+                      <span className="truncate text-[15px] font-extrabold tracking-wide text-white">
+                        {isNone ? 'Your Name' : (currentUser?.displayName ?? 'Your Name')}
+                      </span>
+                    </ProfileNamePlate>
+                  </div>
+
+                  <div className="relative mt-2.5 min-w-0">
+                    <p className="truncate text-[11px] font-bold text-white">{frame.name}</p>
+                    <p className="mt-0.5 flex items-center gap-1 text-[10px] font-mono font-bold text-amber-300">
+                      <Coins className="h-3 w-3 shrink-0 text-amber-400" />
+                      <span className="truncate">
+                        {frame.price === 0 ? 'Free' : frame.price.toLocaleString()}
+                      </span>
+                      {ownedFrame && !isEquipped && !isNone && (
+                        <span className="ml-auto shrink-0 text-[8px] font-sans font-black uppercase tracking-wider text-emerald-300">
+                          Owned
+                        </span>
+                      )}
+                    </p>
+                  </div>
+
+                  {isNone ? (
+                    <button
+                      type="button"
+                      onClick={() => equipName('none')}
+                      className="relative mt-2 w-full rounded-xl bg-white/[0.06] px-2.5 py-1.5 text-[10px] font-bold text-slate-200 ring-1 ring-white/10 transition-colors hover:bg-white/[0.12]"
+                    >
+                      {isEquipped ? 'Equipped' : 'Use'}
+                    </button>
+                  ) : ownedFrame ? (
+                    <button
+                      type="button"
+                      onClick={() => equipName(frame.id)}
+                      disabled={isEquipped}
+                      className="relative mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl bg-amber-500 px-2.5 py-1.5 text-[10px] font-bold text-[#0B0D14] transition-colors hover:bg-amber-400 disabled:opacity-60"
+                    >
+                      {isEquipped ? (<><Check className="w-3 h-3" />Equipped</>) : 'Apply'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void buyNameFrame(frame.id, frame.price, frame.name)}
+                      disabled={isBusy || !affordable || !currentUser}
+                      className={`relative mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-[10px] font-bold transition-all ${
+                        affordable && currentUser
+                          ? 'bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white hover:opacity-90'
+                          : 'bg-white/[0.05] text-slate-400 ring-1 ring-white/10'
+                      } disabled:opacity-60`}
+                    >
+                      <Coins className="w-3 h-3" />
+                      {isBusy ? 'Buying…' : affordable ? 'Buy' : 'Not enough'}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </section>
       )}
     </div>

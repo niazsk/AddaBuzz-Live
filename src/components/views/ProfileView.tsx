@@ -31,9 +31,12 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { AppSection, UserProfile } from '../../types/app';
+import { AppSection, UserProfile, WalletTransaction } from '../../types/app';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
+import { ProfileNamePlate } from '../ui/ProfileNamePlate';
 import { FRAME_CHANGE_EVENT, getEquippedFrame } from '../../data/profileFrames';
+import { NAME_FRAME_CHANGE_EVENT, getEquippedNameFrame } from '../../data/profileNameFrames';
+import { computeLevel, trackedGiftedCoins } from '../../lib/honor';
 import { Avatar } from '../ui/Avatar';
 import { ProfileImageKind, compressProfileImage } from '../../lib/profileImages';
 import {
@@ -47,6 +50,7 @@ import { visibleBio } from '../../lib/profileBio';
 interface ProfileViewProps {
   currentUser: UserProfile | null;
   allUsers: UserProfile[];
+  transactions?: WalletTransaction[];
   followingUids: string[];
   followersUids?: string[];
   visitorUids?: string[];
@@ -104,7 +108,7 @@ const CREATOR_TILES: Tile[] = [
   { id: 'reward', label: 'Reward', icon: Gift, tone: 'amber', section: 'reward' },
   { id: 'host-rewards', label: 'Host Reward', icon: Crown, tone: 'rose', section: 'host-rewards' },
   { id: 'rank', label: 'Rank', icon: Trophy, tone: 'gold', section: 'rank' },
-  { id: 'honor', label: 'Honor Level', icon: ShieldCheck, tone: 'violet', section: 'honor' },
+  { id: 'honor', label: 'Level', icon: ShieldCheck, tone: 'violet', section: 'honor' },
   { id: 'games', label: 'Games', icon: Gamepad2, tone: 'emerald', section: 'games' },
   { id: 'invite', label: 'Invite', icon: Send, tone: 'indigo', section: 'invite' },
 ];
@@ -145,6 +149,7 @@ const BD_AGENT_TILES: Tile[] = [
 export const ProfileView: React.FC<ProfileViewProps> = ({
   currentUser,
   allUsers,
+  transactions = [],
   followingUids,
   followersUids = [],
   visitorUids = [],
@@ -185,6 +190,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     window.addEventListener(FRAME_CHANGE_EVENT, handler);
     return () => window.removeEventListener(FRAME_CHANGE_EVENT, handler);
   }, [currentUser?.uid]);
+
+  // VIP name-plate frame chosen in the Store.
+  const [equippedNameFrame, setEquippedNameFrameState] = useState<string>(() => {
+    try { return currentUser ? getEquippedNameFrame(currentUser.uid) : 'none'; } catch { return 'none'; }
+  });
+
+  useEffect(() => {
+    setEquippedNameFrameState(currentUser ? getEquippedNameFrame(currentUser.uid) : 'none');
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ uid?: string; frameId?: string }>).detail;
+      if (!detail || !currentUser || detail.uid === currentUser.uid) {
+        setEquippedNameFrameState(currentUser ? getEquippedNameFrame(currentUser.uid) : 'none');
+      }
+    };
+    window.addEventListener(NAME_FRAME_CHANGE_EVENT, handler);
+    return () => window.removeEventListener(NAME_FRAME_CHANGE_EVENT, handler);
+  }, [currentUser?.uid]);
+  const levelInfo = computeLevel(currentUser ? trackedGiftedCoins(currentUser.uid, transactions) : 0);
+
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
   const [coverImage, setCoverImage] = useState<string | null>(null);
@@ -451,7 +475,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         <div className="relative px-4 pb-4 sm:px-5">
-          <div className="-mt-11">
+          <div className="-mt-11 flex items-center justify-between gap-3">
             <span className="relative inline-flex shrink-0 rounded-full bg-gradient-to-br from-cyan-400 via-violet-500 to-fuchsia-500 p-[2.5px] shadow-[0_22px_48px_-20px_rgba(0,0,0,0.95)]">
               <Avatar
                 name={currentUser.displayName}
@@ -471,16 +495,34 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <Camera className="h-3 w-3" />
               </button>
             </span>
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <h1 className="font-display text-[22px] font-bold leading-tight text-white">
-              {currentUser.displayName}
-            </h1>
-            <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-white/[0.05] px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-slate-200">
+            <span className="inline-flex items-center gap-1 self-center rounded-full border border-white/[0.1] bg-white/[0.05] px-2.5 py-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-slate-200 backdrop-blur">
               <BadgeCheck className="h-3 w-3 text-fuchsia-300" />
               <span>{roleLabel}</span>
             </span>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            {equippedNameFrame !== 'none' ? (
+              <ProfileNamePlate frameId={equippedNameFrame} className="w-[min(90vw,260px)] py-0.5">
+                <h1 className="max-w-full truncate font-display text-[26px] font-bold leading-tight text-white sm:text-[29px]">
+                  {currentUser.displayName}
+                </h1>
+              </ProfileNamePlate>
+            ) : (
+              <h1 className="font-display text-[22px] font-bold leading-tight text-white">
+                {currentUser.displayName}
+              </h1>
+            )}
+            <button
+              type="button"
+              onClick={() => onOpenSection('honor')}
+              title={`${levelInfo.coinsToNextLevel.toLocaleString()} coins to Level ${levelInfo.nextLevel}`}
+              aria-label={`Level ${levelInfo.level}. Open level details`}
+              className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-amber-200 transition-colors hover:bg-amber-500/20"
+            >
+              <Crown className="h-3 w-3 text-amber-300" />
+              <span>Lv {levelInfo.level}</span>
+            </button>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-slate-400">
             <span>@{currentUser.username}</span>

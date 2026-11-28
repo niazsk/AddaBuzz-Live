@@ -2403,6 +2403,7 @@ export default function App() {
             <ProfileView
               currentUser={currentUser}
               allUsers={users}
+              transactions={transactions}
               followingUids={followingUids}
               followersUids={followerUids}
               visitorUids={visitorUids}

@@ -1,81 +1,104 @@
 import { WalletTransaction } from '../types/app';
 
-// Honor Level is derived transparently from data the account already owns:
-// followers, profile visitors, current and lifetime balances. No hidden score
-// is stored, so the level can never disagree with the visible numbers.
+// Level grows only from coins gifted: every 100,000 gifted coins = +5 levels.
+// The gifted total is derived from the wallet ledger (sender debits) and kept
+// in a monotonic localStorage high-water mark so the level never drops when
+// older ledger rows age out of the loaded history.
 
-export interface HonorLevelDefinition {
-  level: number;
-  title: string;
-  minPoints: number;
-}
+export const LEVEL_GIFT_STEP = 100000;
+export const LEVEL_STEP_GAIN = 5;
 
-export const HONOR_LEVELS: HonorLevelDefinition[] = [
-  { level: 1, title: 'Rookie', minPoints: 0 },
-  { level: 2, title: 'Bronze', minPoints: 500 },
-  { level: 3, title: 'Silver', minPoints: 1500 },
-  { level: 4, title: 'Gold', minPoints: 3500 },
-  { level: 5, title: 'Platinum', minPoints: 7500 },
-  { level: 6, title: 'Diamond', minPoints: 15000 },
-  { level: 7, title: 'Elite', minPoints: 30000 },
-  { level: 8, title: 'Legend', minPoints: 60000 },
-  { level: 9, title: 'Icon', minPoints: 120000 },
-  { level: 10, title: 'Crown', minPoints: 250000 },
+export const LEVEL_TITLES = [
+  'Newcomer',
+  'Supporter',
+  'Patron',
+  'Benefactor',
+  'Celebrity',
+  'Magnate',
+  'Sovereign',
+  'Legend',
 ];
 
-export const HONOR_WEIGHTS = {
-  follower: 20,
-  visitor: 5,
-  diamond: 1,
-  coinPerPoint: 100,
-} as const;
+export interface LevelProgress {
+  level: number;
+  title: string;
+  giftedCoins: number;
+  step: number;
+  nextLevel: number;
+  nextTitle: string;
+  coinsToNextLevel: number;
+  progressPercent: number;
+}
+
+export function computeLevel(giftedCoins: number): LevelProgress {
+  const gifted = Math.max(0, Math.floor(giftedCoins));
+  const step = Math.floor(gifted / LEVEL_GIFT_STEP);
+  const within = gifted % LEVEL_GIFT_STEP;
+  const level = 1 + step * LEVEL_STEP_GAIN;
+  return {
+    level,
+    title: LEVEL_TITLES[Math.min(step, LEVEL_TITLES.length - 1)],
+    giftedCoins: gifted,
+    step,
+    nextLevel: level + LEVEL_STEP_GAIN,
+    nextTitle: LEVEL_TITLES[Math.min(step + 1, LEVEL_TITLES.length - 1)],
+    coinsToNextLevel: LEVEL_GIFT_STEP - within,
+    progressPercent: Math.round((within / LEVEL_GIFT_STEP) * 100),
+  };
+}
+
+export interface LevelRung {
+  level: number;
+  title: string;
+  minCoins: number;
+}
+
+/** Level ladder around the current step (always at least 5 rungs). */
+export function levelLadder(step: number, extra = 3): LevelRung[] {
+  const last = Math.max(4, step + extra);
+  return Array.from({ length: last + 1 }, (_, i) => ({
+    level: 1 + i * LEVEL_STEP_GAIN,
+    title: LEVEL_TITLES[Math.min(i, LEVEL_TITLES.length - 1)],
+    minCoins: i * LEVEL_GIFT_STEP,
+  }));
+}
+
+/** Coins actually spent on gifts (sender debits) in the loaded wallet ledger. */
+export function giftedCoins(transactions: WalletTransaction[]): number {
+  return transactions
+    .filter(
+      (tx) =>
+        tx.direction === 'DEBIT' && tx.currency === 'COIN' && tx.reason.startsWith('Sent ')
+    )
+    .reduce((sum, tx) => sum + tx.amount, 0);
+}
+
+const giftedHighWaterKey = (uid: string) => `addabuzz.level.gifted.${uid}`;
+
+export function trackedGiftedCoins(uid: string, transactions: WalletTransaction[]): number {
+  const fromLedger = giftedCoins(transactions);
+  let stored = 0;
+  try {
+    stored = Number(localStorage.getItem(giftedHighWaterKey(uid)) ?? 0) || 0;
+  } catch {
+    /* ignore */
+  }
+  const total = Math.max(stored, fromLedger);
+  if (total > stored) {
+    try {
+      localStorage.setItem(giftedHighWaterKey(uid), String(total));
+    } catch {
+      /* ignore quota */
+    }
+  }
+  return total;
+}
 
 export interface HonorInput {
   followers: number;
   visitors: number;
   diamonds: number;
   coins: number;
-}
-
-export function honorPoints(input: HonorInput): number {
-  return (
-    Math.max(0, Math.floor(input.followers)) * HONOR_WEIGHTS.follower +
-    Math.max(0, Math.floor(input.visitors)) * HONOR_WEIGHTS.visitor +
-    Math.max(0, Math.floor(input.diamonds)) +
-    Math.floor(Math.max(0, Math.floor(input.coins)) / HONOR_WEIGHTS.coinPerPoint)
-  );
-}
-
-export interface HonorProgress {
-  points: number;
-  level: number;
-  title: string;
-  nextLevel: number | null;
-  nextTitle: string | null;
-  pointsToNext: number;
-  progressPercent: number;
-}
-
-export function computeHonor(input: HonorInput): HonorProgress {
-  const points = honorPoints(input);
-  let current = HONOR_LEVELS[0];
-  for (const def of HONOR_LEVELS) {
-    if (points >= def.minPoints) current = def;
-  }
-  const next = HONOR_LEVELS.find((def) => def.level === current.level + 1) ?? null;
-  const span = next ? next.minPoints - current.minPoints : 0;
-  const progressPercent = next
-    ? Math.min(100, Math.round(((points - current.minPoints) / span) * 100))
-    : 100;
-  return {
-    points,
-    level: current.level,
-    title: current.title,
-    nextLevel: next?.level ?? null,
-    nextTitle: next?.title ?? null,
-    pointsToNext: next ? Math.max(0, next.minPoints - points) : 0,
-    progressPercent,
-  };
 }
 
 export interface HonorBadge {
@@ -138,12 +161,9 @@ export function honorBadges(input: HonorInput, isCreator: boolean): HonorBadge[]
   ];
 }
 
-/** Ledger entries that moved diamonds or gift value — the real honor activity. */
-export function honorActivity(transactions: WalletTransaction[]): WalletTransaction[] {
+/** Ledger entries for gifts you sent — the activity that grows the level. */
+export function giftActivity(transactions: WalletTransaction[]): WalletTransaction[] {
   return transactions.filter(
-    (tx) =>
-      tx.reason.startsWith('Received ') ||
-      tx.reason.startsWith('Sent ') ||
-      tx.reason.startsWith('Agency Commission')
+    (tx) => tx.direction === 'DEBIT' && tx.currency === 'COIN' && tx.reason.startsWith('Sent ')
   );
 }

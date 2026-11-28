@@ -1232,6 +1232,20 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       </button>
       <button
         type="button"
+        onClick={() => setViewersOpen(true)}
+        aria-label="Viewer list"
+        title="Viewers"
+        className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-white/85 ring-1 ring-white/10 backdrop-blur transition-colors hover:bg-white/[0.12]"
+      >
+        <Users className="w-3.5 h-3.5" />
+        {viewerProfiles.length > 0 && (
+          <span className="absolute -top-1 -right-1 min-w-[16px] h-4 rounded-full bg-sky-500 text-[9px] font-bold flex items-center justify-center px-1 tabular-nums">
+            {viewerProfiles.length > 99 ? '99+' : viewerProfiles.length}
+          </span>
+        )}
+      </button>
+      <button
+        type="button"
         onClick={handleReconnect}
         aria-label="Reconnect stream"
         title={canPublishLocalMedia ? 'Restart camera & broadcast' : 'Reconnect to stream'}
@@ -2528,6 +2542,30 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         {isSolo && showGiftTray && (
           <div className="gfx-sheet flex max-h-[46vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
             {giftTrayContent}
+          </div>
+        )}
+
+        {/* Publisher media status (multi-guest chat mode) */}
+        {canPublishLocalMedia && !isSolo && boardTab === 'chat' && !showGiftTray && mediaActive && (
+          <div className="flex items-center justify-end gap-2">
+            <div className="mr-auto inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-2.5 py-1.5 text-[10px] text-emerald-300 ring-1 ring-white/[0.08] backdrop-blur-xl">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <div className="w-12 h-1 rounded-full bg-white/15 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all duration-75"
+                  style={{ width: `${micMuted ? 0 : audioLevel}%` }}
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={stopLocalMedia}
+              aria-label="Stop preview"
+              className="flex h-8 items-center gap-1.5 rounded-xl bg-white/[0.06] px-2.5 text-[10px] font-semibold text-amber-300 ring-1 ring-white/10 backdrop-blur transition-colors hover:bg-white/[0.12]"
+            >
+              {room.mode === 'AUDIO' ? <MicOff className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
+              Stop preview
+            </button>
           </div>
         )}
 

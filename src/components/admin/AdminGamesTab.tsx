@@ -74,10 +74,10 @@ export const AdminGamesTab: React.FC<AdminSharedProps> = ({ theme, currentUser, 
         </div>
         <div className={`${t.card} p-4 space-y-2`}>
           <h4 className={`text-sm font-bold flex items-center gap-2 ${t.textPrimary}`}>
-            <Sparkles className="w-4 h-4 text-amber-400" /> Honor Levels & Rankings
+            <Sparkles className="w-4 h-4 text-amber-400" /> Levels & Rankings
           </h4>
           <p className={`text-xs ${t.textSecondary}`}>
-            Honor levels and host/user rankings are computed from verified coin/diamond activity and live room engagement.
+            Levels grow +5 for every 100,000 coins gifted; host/user rankings come from verified coin/diamond activity and live room engagement.
           </p>
         </div>
       </div>
