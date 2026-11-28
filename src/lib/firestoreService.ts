@@ -278,6 +278,14 @@ function profileFromData(d: { [key: string]: any }): UserProfile {
     lastActiveLabel: String(d.lastActiveLabel ?? 'Online'),
     isNewCreator: Boolean(d.isNewCreator ?? false),
     isSuspended: Boolean(d.isSuspended ?? false),
+    frameId: d.frameId ? String(d.frameId) : undefined,
+    nameFrameId: d.nameFrameId ? String(d.nameFrameId) : undefined,
+    ownedFrameIds: Array.isArray(d.ownedFrameIds)
+      ? (d.ownedFrameIds as unknown[]).filter((id): id is string => typeof id === 'string')
+      : undefined,
+    ownedNameFrameIds: Array.isArray(d.ownedNameFrameIds)
+      ? (d.ownedNameFrameIds as unknown[]).filter((id): id is string => typeof id === 'string')
+      : undefined,
   };
 }
 
@@ -673,6 +681,36 @@ export async function updateOwnProfile(
   }
 }
 
+export async function updateUserCosmetics(
+  uid: string,
+  cosmetics: {
+    frameId?: string;
+    nameFrameId?: string;
+    ownedFrameIds?: string[];
+    ownedNameFrameIds?: string[];
+  }
+): Promise<void> {
+  const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  if (cosmetics.frameId !== undefined) payload.frameId = clampStr(cosmetics.frameId, 48);
+  if (cosmetics.nameFrameId !== undefined)
+    payload.nameFrameId = clampStr(cosmetics.nameFrameId, 48);
+  if (cosmetics.ownedFrameIds !== undefined)
+    payload.ownedFrameIds = cosmetics.ownedFrameIds
+      .filter((id) => typeof id === 'string' && id)
+      .slice(0, 200)
+      .map((id) => clampStr(id, 48));
+  if (cosmetics.ownedNameFrameIds !== undefined)
+    payload.ownedNameFrameIds = cosmetics.ownedNameFrameIds
+      .filter((id) => typeof id === 'string' && id)
+      .slice(0, 200)
+      .map((id) => clampStr(id, 48));
+  try {
+    await updateDoc(doc(db, 'users', uid), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+  }
+}
+
 export async function saveCoverImage(uid: string, dataUrl: string): Promise<void> {
   const path = `userCovers/${uid}`;
   try {
@@ -776,6 +814,8 @@ export function subscribePublicUsers(
           lastActiveLabel: String(d.lastActiveLabel ?? 'Active'),
           isNewCreator: Boolean(d.isNewCreator ?? false),
           isSuspended: Boolean(d.isSuspended ?? false),
+          frameId: d.frameId ? String(d.frameId) : undefined,
+          nameFrameId: d.nameFrameId ? String(d.nameFrameId) : undefined,
         };
       });
       onData(list);
@@ -899,6 +939,7 @@ export function subscribeRoomDetails(
           occupantName: d.occupantName,
           occupantUsername: d.occupantUsername,
           occupantAvatarColor: d.occupantAvatarColor,
+          occupantFrameId: d.occupantFrameId,
           isMuted: Boolean(d.isMuted ?? false),
           isSpeaking: Boolean(d.isSpeaking ?? false),
         });
@@ -929,6 +970,7 @@ export function subscribeRoomDetails(
               username: String(d.username),
               displayName: String(d.displayName),
               avatarColor: String(d.avatarColor ?? '#6366F1'),
+              frameId: d.frameId ? String(d.frameId) : undefined,
               preferredSeatNumber:
                 typeof d.preferredSeatNumber === 'number'
                   ? d.preferredSeatNumber
@@ -1250,6 +1292,7 @@ export async function requestRoomSeatDoc(
           occupantName: clampStr(user.displayName, 64),
           occupantUsername: clampStr(user.username, 32),
           occupantAvatarColor: clampStr(user.avatarColor, 24),
+          occupantFrameId: clampStr(user.frameId ?? 'none', 48),
           isMuted: false,
           isSpeaking: true,
           updatedAt: serverTimestamp(),
@@ -1273,6 +1316,7 @@ export async function requestRoomSeatDoc(
           occupantName: clampStr(user.displayName, 64),
           occupantUsername: clampStr(user.username, 32),
           occupantAvatarColor: clampStr(user.avatarColor, 24),
+          occupantFrameId: clampStr(user.frameId ?? 'none', 48),
           isMuted: false,
           isSpeaking: true,
           updatedAt: serverTimestamp(),
@@ -1291,6 +1335,7 @@ export async function requestRoomSeatDoc(
         username: clampStr(user.username, 32),
         displayName: clampStr(user.displayName, 64),
         avatarColor: clampStr(user.avatarColor, 24),
+        frameId: clampStr(user.frameId ?? 'none', 48),
         preferredSeatNumber: seatNumber,
         createdAt: serverTimestamp(),
       });
@@ -1378,6 +1423,7 @@ export async function approveJoinRequestDoc(
         occupantName: clampStr(request.displayName, 64),
         occupantUsername: clampStr(request.username, 32),
         occupantAvatarColor: clampStr(request.avatarColor, 24),
+        occupantFrameId: clampStr(request.frameId ?? 'none', 48),
         isMuted: false,
         isSpeaking: true,
         updatedAt: serverTimestamp(),
@@ -1579,6 +1625,7 @@ export async function updateSeatStateDoc(
     occupantName: string;
     occupantUsername: string;
     occupantAvatarColor: string;
+    occupantFrameId: string;
     isSpeaking: boolean;
   }>
 ): Promise<void> {
@@ -3759,6 +3806,14 @@ function mapUserDoc(d: DocumentData): UserProfile {
     lastActiveLabel: String(d.lastActiveLabel ?? 'Active'),
     isNewCreator: Boolean(d.isNewCreator ?? false),
     isSuspended: Boolean(d.isSuspended ?? false),
+    frameId: d.frameId ? String(d.frameId) : undefined,
+    nameFrameId: d.nameFrameId ? String(d.nameFrameId) : undefined,
+    ownedFrameIds: Array.isArray(d.ownedFrameIds)
+      ? (d.ownedFrameIds as unknown[]).filter((id): id is string => typeof id === 'string')
+      : undefined,
+    ownedNameFrameIds: Array.isArray(d.ownedNameFrameIds)
+      ? (d.ownedNameFrameIds as unknown[]).filter((id): id is string => typeof id === 'string')
+      : undefined,
   };
 }
 

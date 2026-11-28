@@ -1,4 +1,5 @@
 import { GENERATED_FRAMES } from './generatedFrames';
+import { INDIVIDUAL_FRAMES } from './individualFrames';
 
 export interface ProfileFrame {
   id: string;
@@ -14,13 +15,23 @@ export interface ProfileFrame {
   description: string;
 }
 
-// Stylish profile frames purchasable with Coins in the Store (10k Coins+).
+// Frames sold in the Store today.
 export const PROFILE_FRAMES: ProfileFrame[] = [
   { id: 'none', name: 'No Frame', price: 0, ring: 'transparent', description: 'Default, no frame' },
   ...GENERATED_FRAMES,
 ];
 
-export const PROFILE_FRAME_BY_ID = new Map(PROFILE_FRAMES.map((f) => [f.id, f]));
+// Artwork frames sold earlier. Kept only so purchases made back then stay
+// owned and keep rendering forever — they are not re-listed for sale.
+export const LEGACY_FRAMES: ProfileFrame[] = INDIVIDUAL_FRAMES;
+
+export const ALL_PROFILE_FRAMES: ProfileFrame[] = [...PROFILE_FRAMES, ...LEGACY_FRAMES];
+
+export const PROFILE_FRAME_BY_ID = new Map(ALL_PROFILE_FRAMES.map((f) => [f.id, f]));
+
+export function getFrameById(frameId: string): ProfileFrame | undefined {
+  return PROFILE_FRAME_BY_ID.get(frameId);
+}
 
 export const FRAME_CHANGE_EVENT = 'addabuzz:profile-frame-changed';
 
@@ -76,3 +87,44 @@ export function setEquippedFrame(uid: string, frameId: string): void {
     /* ignore */
   }
 }
+
+/** Replace the owned list (server copy) while always keeping the free default. */
+export function setOwnedFrames(uid: string, frameIds: string[]): void {
+  const merged = Array.from(new Set(['none', ...getOwnedFrames(uid), ...frameIds]));
+  try {
+    localStorage.setItem(ownedKey(uid), JSON.stringify(merged));
+  } catch {
+    /* ignore quota */
+  }
+}
+
+/** Merge server-owned ids into local state; returns the merged list. */
+export function mergeOwnedFrames(uid: string, frameIds: string[]): string[] {
+  setOwnedFrames(uid, frameIds);
+  return getOwnedFrames(uid);
+}
+
+/**
+ * Hydrate local ownership/equipped state from the user's Firestore profile.
+ * Purchases are permanent: once a frame id is on the profile it stays owned
+ * across reinstall/device changes and never has to be bought again.
+ */
+export function syncFrameStateFromServer(
+  uid: string,
+  server: { frameId?: string | null; ownedFrameIds?: string[] | null }
+): void {
+  if (Array.isArray(server.ownedFrameIds) && server.ownedFrameIds.length > 0) {
+    mergeOwnedFrames(uid, server.ownedFrameIds.filter((id) => typeof id === 'string' && id));
+  }
+  const serverEquipped = typeof server.frameId === 'string' ? server.frameId : '';
+  const localEquipped = getEquippedFrame(uid);
+  const localValid = localEquipped === 'none' || PROFILE_FRAME_BY_ID.has(localEquipped);
+  if (serverEquipped && PROFILE_FRAME_BY_ID.has(serverEquipped) && !localValid) {
+    try {
+      localStorage.setItem(equippedKey(uid), serverEquipped);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+

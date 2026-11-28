@@ -27,6 +27,14 @@ import {
   WalletTransaction,
 } from './types/app';
 import { GIFT_CATALOG } from './data/gifts';
+import {
+  FRAME_CHANGE_EVENT,
+  syncFrameStateFromServer,
+} from './data/profileFrames';
+import {
+  NAME_FRAME_CHANGE_EVENT,
+  syncNameFrameStateFromServer,
+} from './data/profileNameFrames';
 import type { LuckyGiftBox, LuckyRoll } from './data/luckyGifts';
 import { auth } from './lib/firebase';
 import {
@@ -359,6 +367,28 @@ export default function App() {
   };
 
   // 2. Public liveRooms & users subscriptions
+  // Purchased frames are permanent: hydrate local state from the profile so a
+  // reinstall / new device restores every owned frame without a re-purchase.
+  useEffect(() => {
+    if (!currentUser?.uid) return;
+    syncFrameStateFromServer(currentUser.uid, {
+      frameId: currentUser.frameId,
+      ownedFrameIds: currentUser.ownedFrameIds,
+    });
+    syncNameFrameStateFromServer(currentUser.uid, {
+      nameFrameId: currentUser.nameFrameId,
+      ownedNameFrameIds: currentUser.ownedNameFrameIds,
+    });
+    try {
+      window.dispatchEvent(new CustomEvent(FRAME_CHANGE_EVENT, { detail: { uid: currentUser.uid } }));
+      window.dispatchEvent(
+        new CustomEvent(NAME_FRAME_CHANGE_EVENT, { detail: { uid: currentUser.uid } })
+      );
+    } catch {
+      /* ignore */
+    }
+  }, [currentUser]);
+
   useEffect(() => {
     const unsubUsers = subscribePublicUsers(
       (list) => {

@@ -86,6 +86,10 @@ export interface UserProfile {
   isHost?: boolean;
   superAgentUid?: string;
   hostAgencyUid?: string;
+  frameId?: string;
+  nameFrameId?: string;
+  ownedFrameIds?: string[];
+  ownedNameFrameIds?: string[];
 }
 
 export interface GuestSeat {
@@ -95,6 +99,7 @@ export interface GuestSeat {
   occupantName?: string;
   occupantUsername?: string;
   occupantAvatarColor?: string;
+  occupantFrameId?: string;
   isMuted?: boolean;
   isSpeaking?: boolean;
 }
@@ -105,6 +110,7 @@ export interface JoinRequest {
   username: string;
   displayName: string;
   avatarColor: string;
+  frameId?: string;
   preferredSeatNumber?: number;
   createdAtLabel: string;
 }

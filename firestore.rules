@@ -128,7 +128,7 @@ service cloud.firestore {
           'avatarUrl', 'coverUrl',
           'followersCount', 'followingCount', 'visitorsCount', 'isOnline', 'showPresence',
           'lastActiveLabel', 'isNewCreator', 'isSuspended', 'isHost',
-          'superAgentUid', 'hostAgencyUid', 'createdAt', 'updatedAt'
+          'superAgentUid', 'hostAgencyUid', 'frameId', 'nameFrameId', 'createdAt', 'updatedAt'
         ]) &&
         data.uid == uid &&
         isValidId(data.uid) &&
@@ -154,6 +154,8 @@ service cloud.firestore {
         (!('isHost' in data) || data.isHost is bool) &&
         (!('superAgentUid' in data) || (data.superAgentUid is string && data.superAgentUid.size() <= 128 && (data.superAgentUid == '' || isValidId(data.superAgentUid)))) &&
         (!('hostAgencyUid' in data) || (data.hostAgencyUid is string && data.hostAgencyUid.size() <= 128 && (data.hostAgencyUid == '' || isValidId(data.hostAgencyUid)))) &&
+        (!('frameId' in data) || (data.frameId is string && data.frameId.size() <= 48)) &&
+        (!('nameFrameId' in data) || (data.nameFrameId is string && data.nameFrameId.size() <= 48)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -314,7 +316,7 @@ service cloud.firestore {
         data.keys().hasAll(['seatNumber', 'status', 'updatedAt']) &&
         data.keys().hasOnly([
           'seatNumber', 'status', 'occupantUid', 'occupantName',
-          'occupantUsername', 'occupantAvatarColor', 'isMuted', 'isSpeaking', 'updatedAt'
+          'occupantUsername', 'occupantAvatarColor', 'occupantFrameId', 'isMuted', 'isSpeaking', 'updatedAt'
         ]) &&
         data.seatNumber is int && data.seatNumber >= 1 && data.seatNumber <= 24 &&
         data.status in ['AVAILABLE', 'REQUESTED', 'OCCUPIED', 'LOCKED'] &&
@@ -322,6 +324,7 @@ service cloud.firestore {
         (!('occupantName' in data) || (data.occupantName is string && data.occupantName.size() <= 64)) &&
         (!('occupantUsername' in data) || (data.occupantUsername is string && data.occupantUsername.size() <= 32)) &&
         (!('occupantAvatarColor' in data) || (data.occupantAvatarColor is string && data.occupantAvatarColor.size() <= 24)) &&
+        (!('occupantFrameId' in data) || (data.occupantFrameId is string && data.occupantFrameId.size() <= 48)) &&
         (!('isMuted' in data) || data.isMuted is bool) &&
         (!('isSpeaking' in data) || data.isSpeaking is bool) &&
         data.updatedAt == request.time;
@@ -348,7 +351,7 @@ service cloud.firestore {
 
     function isValidJoinRequest(data, requestId, roomId) {
       return data.keys().hasAll(['requestId', 'roomId', 'uid', 'username', 'displayName', 'createdAt']) &&
-        data.keys().hasOnly(['requestId', 'roomId', 'uid', 'username', 'displayName', 'avatarColor', 'preferredSeatNumber', 'createdAt']) &&
+        data.keys().hasOnly(['requestId', 'roomId', 'uid', 'username', 'displayName', 'avatarColor', 'frameId', 'preferredSeatNumber', 'createdAt']) &&
         data.requestId == requestId &&
         isValidId(data.requestId) &&
         data.roomId == roomId &&
@@ -357,6 +360,7 @@ service cloud.firestore {
         data.username is string && data.username.size() >= 1 && data.username.size() <= 32 &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64 &&
         (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 24)) &&
+        (!('frameId' in data) || (data.frameId is string && data.frameId.size() <= 48)) &&
         (!('preferredSeatNumber' in data) || (data.preferredSeatNumber is int && data.preferredSeatNumber >= 1 && data.preferredSeatNumber <= 24)) &&
         data.createdAt == request.time;
     }
@@ -799,7 +803,8 @@ service cloud.firestore {
               'avatarColor', 'coverGradient', 'avatarUrl', 'coverUrl',
               'isOnline', 'showPresence',
               'lastActiveLabel', 'followingCount', 'updatedAt',
-              'superAgentUid', 'hostAgencyUid'
+              'superAgentUid', 'hostAgencyUid', 'frameId', 'nameFrameId',
+              'ownedFrameIds', 'ownedNameFrameIds'
             ]) &&
             (
               !incoming().diff(existing()).affectedKeys().hasAny(['superAgentUid', 'hostAgencyUid']) ||
@@ -1255,13 +1260,13 @@ service cloud.firestore {
               canViewRoom(roomId) &&
               get(/databases/$(database)/documents/liveRooms/$(roomId)).data.allowGuestRequests != false &&
               get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostApprovalForGuests == false &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'occupantUid', 'occupantName', 'occupantUsername', 'occupantAvatarColor', 'isMuted', 'isSpeaking', 'updatedAt'])
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'occupantUid', 'occupantName', 'occupantUsername', 'occupantAvatarColor', 'occupantFrameId', 'isMuted', 'isSpeaking', 'updatedAt'])
             ) ||
             (
               existing().status == 'OCCUPIED' &&
               existing().occupantUid == request.auth.uid &&
               incoming().status == 'AVAILABLE' &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'occupantUid', 'occupantName', 'occupantUsername', 'occupantAvatarColor', 'isMuted', 'isSpeaking', 'updatedAt'])
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'occupantUid', 'occupantName', 'occupantUsername', 'occupantAvatarColor', 'occupantFrameId', 'isMuted', 'isSpeaking', 'updatedAt'])
             )
           );
       }

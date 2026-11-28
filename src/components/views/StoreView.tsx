@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Coins, Gem, ReceiptText, ShoppingBag, Sparkles, Image, Check, Crown } from 'lucide-react';
 import { WalletTransaction } from '../../types/app';
 import {
   PROFILE_FRAMES,
+  LEGACY_FRAMES,
   FRAME_CHANGE_EVENT,
   addOwnedFrame,
   getEquippedFrame,
@@ -10,7 +11,7 @@ import {
   isFrameOwned,
   setEquippedFrame,
 } from '../../data/profileFrames';
-import { gameCoinDebit } from '../../lib/firestoreService';
+import { gameCoinDebit, updateUserCosmetics } from '../../lib/firestoreService';
 import { FRAME_DESIGNS } from '../../data/generatedFrames';
 import {
   PROFILE_NAME_FRAMES,
@@ -37,10 +38,22 @@ interface StoreViewProps {
   coinBalance: number;
   diamondBalance: number;
   transactions?: WalletTransaction[];
-  currentUser?: { uid: string; displayName?: string; avatarColor?: string; avatarUrl?: string } | null;
+  currentUser?: {
+    uid: string;
+    displayName?: string;
+    avatarColor?: string;
+    avatarUrl?: string;
+    frameId?: string;
+    nameFrameId?: string;
+    ownedFrameIds?: string[];
+    ownedNameFrameIds?: string[];
+  } | null;
   onBack: () => void;
   onToast?: (title: string, desc?: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
 }
+
+const FRAME_REASON_PREFIX = 'Profile frame: ';
+const NAME_FRAME_REASON_PREFIX = 'Profile name frame: ';
 
 export const StoreView: React.FC<StoreViewProps> = ({
   coinBalance,
@@ -60,10 +73,16 @@ export const StoreView: React.FC<StoreViewProps> = ({
   const [frameFilter, setFrameFilter] = useState<string>('all');
   const [nameFilter, setNameFilter] = useState<string>('all');
 
+  // Frames bought before the current catalog may no longer be on sale, but they
+  // stay owned (and equipped) forever.
+  const ownedLegacyFrames = LEGACY_FRAMES.filter((f) => owned.includes(f.id));
+
   const visibleFrames =
-    frameFilter === 'all'
-      ? PROFILE_FRAMES
-      : PROFILE_FRAMES.filter((f) => f.id.startsWith(`art_${frameFilter}_`));
+    frameFilter === 'owned'
+      ? [...PROFILE_FRAMES, ...ownedLegacyFrames].filter((f) => owned.includes(f.id))
+      : frameFilter === 'all'
+        ? [...PROFILE_FRAMES, ...ownedLegacyFrames]
+        : PROFILE_FRAMES.filter((f) => f.id.startsWith(`art_${frameFilter}_`));
 
   const visibleNameFrames =
     nameFilter === 'all'
@@ -98,9 +117,63 @@ export const StoreView: React.FC<StoreViewProps> = ({
     };
   }, [refresh]);
 
+  // Re-grant frames the user already paid for by reading the wallet ledger.
+  // This recovers purchases made before ownership was stored on the profile.
+  const reconcilePurchases = useCallback(() => {
+    if (!currentUser) return;
+    let changed = false;
+    transactions.forEach((tx) => {
+      if (tx.direction !== 'DEBIT') return;
+      const reason = typeof tx.reason === 'string' ? tx.reason : '';
+      if (reason.startsWith(FRAME_REASON_PREFIX)) {
+        const name = reason.slice(FRAME_REASON_PREFIX.length).trim();
+        const frame = [...PROFILE_FRAMES, ...LEGACY_FRAMES].find((f) => f.name === name);
+        if (frame && !isFrameOwned(uid, frame.id)) {
+          addOwnedFrame(uid, frame.id);
+          changed = true;
+        }
+        return;
+      }
+      if (reason.startsWith(NAME_FRAME_REASON_PREFIX)) {
+        const name = reason.slice(NAME_FRAME_REASON_PREFIX.length).trim();
+        const frame = PROFILE_NAME_FRAMES.find((f) => f.name === name);
+        if (frame && !isNameFrameOwned(uid, frame.id)) {
+          addOwnedNameFrame(uid, frame.id);
+          changed = true;
+        }
+      }
+    });
+    if (changed) refresh();
+  }, [currentUser, transactions, uid, refresh]);
+
+  useEffect(() => {
+    reconcilePurchases();
+  }, [reconcilePurchases]);
+
+  // One-time migration: push local ownership/equipped state to the profile so
+  // it survives reinstall. Firestore is now the permanent copy.
+  const persistedRef = useRef(false);
+  useEffect(() => {
+    if (!currentUser || persistedRef.current) return;
+    persistedRef.current = true;
+    void updateUserCosmetics(uid, {
+      ownedFrameIds: getOwnedFrames(uid),
+      ownedNameFrameIds: getNameFramesOwned(uid),
+      frameId: getEquippedFrame(uid),
+      nameFrameId: getEquippedNameFrame(uid),
+    }).catch(() => {
+      persistedRef.current = false;
+    });
+  }, [currentUser, uid]);
+
   const equip = (frameId: string) => {
     setEquippedFrame(uid, frameId);
     setEquipped(frameId);
+    if (currentUser) {
+      void updateUserCosmetics(uid, { frameId }).catch(() => {
+        /* local equip still applies */
+      });
+    }
     onToast?.('Frame applied', 'Your profile frame has been updated.', 'success');
   };
 
@@ -119,11 +192,17 @@ export const StoreView: React.FC<StoreViewProps> = ({
     }
     setBusy(frameId);
     try {
-      await gameCoinDebit(uid, price, `Profile frame: ${name}`, `frame_${frameId}_${uid}`);
+      await gameCoinDebit(uid, price, `${FRAME_REASON_PREFIX}${name}`, `frame_${frameId}_${uid}`);
       addOwnedFrame(uid, frameId);
       setEquippedFrame(uid, frameId);
       setOwned(getOwnedFrames(uid));
       setEquipped(frameId);
+      void updateUserCosmetics(uid, {
+        frameId,
+        ownedFrameIds: getOwnedFrames(uid),
+      }).catch(() => {
+        /* local purchase still valid; retried on next Store open */
+      });
       onToast?.('Frame purchased', `${name} unlocked and applied to your profile.`, 'success');
     } catch (err) {
       onToast?.('Purchase failed', err instanceof Error ? err.message : 'Unable to buy frame.', 'warning');
@@ -135,6 +214,11 @@ export const StoreView: React.FC<StoreViewProps> = ({
   const equipName = (frameId: string) => {
     setEquippedNameFrame(uid, frameId);
     setNameEquipped(frameId);
+    if (currentUser) {
+      void updateUserCosmetics(uid, { nameFrameId: frameId }).catch(() => {
+        /* local equip still applies */
+      });
+    }
     onToast?.('Name frame applied', 'Your profile name plate has been updated.', 'success');
   };
 
@@ -153,11 +237,17 @@ export const StoreView: React.FC<StoreViewProps> = ({
     }
     setBusy(frameId);
     try {
-      await gameCoinDebit(uid, price, `Profile name frame: ${name}`, `nameframe_${frameId}_${uid}`);
+      await gameCoinDebit(uid, price, `${NAME_FRAME_REASON_PREFIX}${name}`, `nameframe_${frameId}_${uid}`);
       addOwnedNameFrame(uid, frameId);
       setEquippedNameFrame(uid, frameId);
       setNameOwned(getNameFramesOwned(uid));
       setNameEquipped(frameId);
+      void updateUserCosmetics(uid, {
+        nameFrameId: frameId,
+        ownedNameFrameIds: getNameFramesOwned(uid),
+      }).catch(() => {
+        /* local purchase still valid; retried on next Store open */
+      });
       onToast?.('Name frame purchased', `${name} unlocked and applied to your profile name.`, 'success');
     } catch (err) {
       onToast?.('Purchase failed', err instanceof Error ? err.message : 'Unable to buy name frame.', 'warning');
@@ -273,7 +363,11 @@ export const StoreView: React.FC<StoreViewProps> = ({
       {tab === 'FRAMES' && (
         <section className="space-y-3">
           <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {[{ key: 'all', name: 'All', accent: '#F59E0B' }, ...FRAME_DESIGNS].map((palette) => {
+            {[
+              { key: 'all', name: 'All', accent: '#F59E0B' },
+              { key: 'owned', name: 'My Frames', accent: '#22C55E' },
+              ...FRAME_DESIGNS,
+            ].map((palette) => {
               const active = frameFilter === palette.key;
               return (
                 <button
@@ -303,6 +397,21 @@ export const StoreView: React.FC<StoreViewProps> = ({
             </p>
             <p className="text-[10px] text-slate-500">Tap a frame to preview</p>
           </div>
+          {ownedLegacyFrames.length > 0 && frameFilter !== 'owned' && (
+            <button
+              type="button"
+              onClick={() => setFrameFilter('owned')}
+              className="flex w-full items-center justify-between gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-left transition-colors hover:bg-emerald-500/15"
+            >
+              <span className="text-[11px] font-semibold text-emerald-200">
+                You own {ownedLegacyFrames.length} earlier frame
+                {ownedLegacyFrames.length === 1 ? '' : 's'} — they stay yours, no re-purchase needed.
+              </span>
+              <span className="shrink-0 text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                View
+              </span>
+            </button>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {visibleFrames.map((frame) => {
               const ownedFrame = isFrameOwned(uid, frame.id);

@@ -104,3 +104,38 @@ export function setEquippedNameFrame(uid: string, frameId: string): void {
     /* ignore */
   }
 }
+
+/** Replace the owned list (server copy) while always keeping the free default. */
+export function setOwnedNameFrames(uid: string, frameIds: string[]): void {
+  const merged = Array.from(new Set(['none', ...getNameFramesOwned(uid), ...frameIds]));
+  try {
+    localStorage.setItem(ownedKey(uid), JSON.stringify(merged));
+  } catch {
+    /* ignore quota */
+  }
+}
+
+export function mergeOwnedNameFrames(uid: string, frameIds: string[]): string[] {
+  setOwnedNameFrames(uid, frameIds);
+  return getNameFramesOwned(uid);
+}
+
+/** Hydrate local name-frame state from the user's Firestore profile. */
+export function syncNameFrameStateFromServer(
+  uid: string,
+  server: { nameFrameId?: string | null; ownedNameFrameIds?: string[] | null }
+): void {
+  if (Array.isArray(server.ownedNameFrameIds) && server.ownedNameFrameIds.length > 0) {
+    mergeOwnedNameFrames(uid, server.ownedNameFrameIds.filter((id) => typeof id === 'string' && id));
+  }
+  const serverEquipped = typeof server.nameFrameId === 'string' ? server.nameFrameId : '';
+  const localEquipped = getEquippedNameFrame(uid);
+  const localValid = localEquipped === 'none' || PROFILE_NAME_FRAME_BY_ID.has(localEquipped);
+  if (serverEquipped && PROFILE_NAME_FRAME_BY_ID.has(serverEquipped) && !localValid) {
+    try {
+      localStorage.setItem(equippedKey(uid), serverEquipped);
+    } catch {
+      /* ignore */
+    }
+  }
+}
