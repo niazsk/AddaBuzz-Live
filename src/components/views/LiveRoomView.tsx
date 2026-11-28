@@ -1810,12 +1810,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       )}
 
       {/* Multi-guest stage: host in Seat 1 + guest seats in an adaptive tile grid */}
+      {/* Fixed size — nothing that opens below may resize or cover the seats. */}
       {!isSolo && (
         <div
           ref={stageRef}
-          className={`relative order-2 flex-1 min-h-0 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-            boardTab === 'chat' ? 'pb-[calc(clamp(64px,12vh,120px)+1rem)]' : ''
-          }`}
+          className="relative order-2 flex-1 min-h-0 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {(
           <div className="flex min-h-full w-full items-start justify-center">
@@ -2461,7 +2460,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       )}
 
       {/* Bottom stack: chat, controls, input */}
-      <div className={`${isSolo ? 'absolute inset-x-0 bottom-0' : 'relative order-3 shrink-0'} z-10 flex flex-col gap-2.5 px-3 sm:px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]`}>
+      <div className={`${isSolo ? 'absolute inset-x-0 bottom-0' : 'relative order-3 shrink-0 h-[calc(min(32vh,320px)+5rem)]'} z-10 flex flex-col gap-2.5 px-3 sm:px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]`}>
         {/* Live game board header (solo rooms; multi-guest shows the seat strip instead) */}
         {boardTab !== 'chat' && isSolo && (
           <div className="flex items-center justify-between pb-1">
@@ -2599,7 +2598,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         ) : (
           <div
             ref={chatScrollRef}
-            className="absolute inset-x-3 bottom-full z-20 mb-2 h-[min(32vh,320px)] w-auto overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:inset-x-4 [mask-image:linear-gradient(to_bottom,transparent,black_15%)]"
+            className="h-[min(32vh,320px)] shrink-0 w-auto overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_bottom,transparent,black_15%)]"
           >
               <div className="flex min-h-full flex-col justify-end gap-1.5">
                 {visibleComments.map((comment) => {
