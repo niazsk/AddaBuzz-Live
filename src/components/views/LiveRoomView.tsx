@@ -5,6 +5,7 @@ import {
   Camera,
   Check,
   Cherry,
+  Crown,
   Eye,
   Flag,
   Flower2,
@@ -64,15 +65,19 @@ import {
   startHostBroadcast,
 } from '../../lib/webrtcBroadcast';
 import {
+  postRoomMessageDoc,
   sendRoomLikesDoc,
   subscribeRoomLikes,
   subscribeRoomModerators,
   subscribeRoomPresence,
 } from '../../lib/firestoreService';
+import { formatCompact } from '../../lib/compactNumber';
 import { Avatar } from '../ui/Avatar';
 import { MediaImage } from '../ui/MediaImage';
 import { GiftArtwork } from '../ui/GiftArtwork';
 import { GiftEffectsOverlay, GiftFx } from '../ui/GiftEffectsOverlay';
+import { RoomChatMessage } from '../ui/RoomChatMessage';
+import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { GIFT_BY_ID, giftTier, GiftTier } from '../../data/gifts';
 import {
   LUCKY_BY_ID,
@@ -126,13 +131,117 @@ const CHAT_EMOJIS = ['❤️', '🔥', '👏', '😂', '😮', '💎', '🎉', '
 
 type FloatingLike = { id: string; offset: number; rotate: number };
 
+const NAME_TEXT_SHADOW = '0 1px 2px rgba(0, 0, 0, 0.85)';
+
+/**
+ * Reference-design seat avatar: circular photo/initials (48-54px) wrapped in an
+ * ornate gold/purple/magenta metallic ring with a crown motif for the host and
+ * a glowing pulse ring while the occupant is speaking. A purchased profile
+ * frame replaces the default metallic ring.
+ */
+const SeatAvatar: React.FC<{
+  name: string;
+  color?: string;
+  avatarUrl?: string;
+  sizePx: number;
+  speaking?: boolean;
+  frameId?: string;
+  showCrown?: boolean;
+}> = ({ name, color = '#6366F1', avatarUrl, sizePx, speaking, frameId, showCrown }) => {
+  const initials = name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
+  const hasPurchasedFrame = Boolean(frameId && frameId !== 'none');
+  return (
+    <div className="relative shrink-0" style={{ width: sizePx, height: sizePx }}>
+      {speaking && (
+        <span className="pointer-events-none absolute -inset-1.5 animate-pulse rounded-full bg-sky-400/25" />
+      )}
+      {!hasPurchasedFrame && (
+        <span
+          className="pointer-events-none absolute -inset-[3px] rounded-full"
+          style={{
+            padding: 2.5,
+            background:
+              'conic-gradient(from 210deg, #FDE68A, #F59E0B, #EC4899, #A855F7, #F59E0B, #FDE68A)',
+            WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+            WebkitMaskComposite: 'xor',
+            maskComposite: 'exclude',
+            boxShadow: speaking
+              ? '0 0 16px rgba(56, 189, 248, 0.8)'
+              : '0 0 10px rgba(245, 158, 11, 0.35)',
+          }}
+        />
+      )}
+      {hasPurchasedFrame && <ProfileFrameOverlay frameId={frameId} />}
+      <div
+        className="h-full w-full overflow-hidden rounded-full border border-white/25"
+        style={{ background: `linear-gradient(145deg, ${color}, #0F172A)` }}
+      >
+        {avatarUrl ? (
+          <img src={avatarUrl} alt={name} className="h-full w-full object-cover" />
+        ) : (
+          <span
+            className="flex h-full w-full items-center justify-center font-display font-semibold text-white select-none"
+            style={{ fontSize: Math.max(11, sizePx * 0.34) }}
+          >
+            {initials || 'AB'}
+          </span>
+        )}
+      </div>
+      {showCrown && (
+        <span className="absolute -top-2 left-1/2 z-10 grid h-3.5 w-3.5 -translate-x-1/2 place-items-center rounded-full bg-amber-400 shadow-[0_1px_4px_rgba(0,0,0,0.6)] ring-1 ring-amber-200/70">
+          <Crown className="h-2 w-2 text-[#1A1206]" strokeWidth={2.75} />
+        </span>
+      )}
+    </div>
+  );
+};
+
+/** Seat name row: optional host/admin badge + truncated bold white username. */
+const SeatNameRow: React.FC<{ name: string; showHostBadge?: boolean; compact?: boolean }> = ({
+  name,
+  showHostBadge = false,
+  compact = false,
+}) => (
+  <div className="flex max-w-full items-center justify-center gap-1">
+    {showHostBadge && (
+      <span className="grid h-3 w-3 shrink-0 place-items-center rounded-full bg-emerald-500 ring-1 ring-emerald-300/60">
+        <Crown className="h-2 w-2 text-white" strokeWidth={2.75} />
+      </span>
+    )}
+    <p
+      className={`truncate font-semibold text-white ${compact ? 'text-[9.5px]' : 'text-[10.5px]'}`}
+      style={{ textShadow: NAME_TEXT_SHADOW, maxWidth: 65 }}
+    >
+      {name}
+    </p>
+  </div>
+);
+
+/** Seat gift/charm counter: pink gift icon + bold abbreviated white number. */
+const SeatGiftCounter: React.FC<{ count: number; compact?: boolean }> = ({ count, compact = false }) => (
+  <div className="flex items-center justify-center gap-1">
+    <Gift className={`${compact ? 'h-2 w-2' : 'h-2.5 w-2.5'} shrink-0 text-rose-400`} strokeWidth={2.75} />
+    <span
+      className={`font-bold text-white tabular-nums ${compact ? 'text-[9px]' : 'text-[10px]'}`}
+      style={{ textShadow: '0 1px 2px rgba(0, 0, 0, 0.8)' }}
+    >
+      {formatCompact(count)}
+    </span>
+  </div>
+);
+
 const GuestTileMedia: React.FC<{
   stream: MediaStream;
   muted: boolean;
   name: string;
   color?: string;
   speaking?: boolean;
-}> = ({ stream, muted, name, color, speaking }) => {
+}> = ({ stream, muted }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
@@ -151,11 +260,7 @@ const GuestTileMedia: React.FC<{
           muted
           className="absolute inset-0 w-full h-full object-cover"
         />
-      ) : (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <Avatar name={name} color={color} size="md" isSpeaking={speaking} />
-        </div>
-      )}
+      ) : null}
     </>
   );
 };
@@ -202,6 +307,8 @@ interface LiveRoomViewProps {
   onToggleBlock: (uid: string) => void;
   onOpenProfile: (user: UserProfile) => void;
   onOpenAuth: () => void;
+  /** Current viewer's honor level, stamped on chat + join notices. */
+  myLevel?: number;
 }
 
 export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
@@ -241,6 +348,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   onToggleBlock,
   onOpenProfile,
   onOpenAuth,
+  myLevel,
 }) => {
   const isOwnerHost = Boolean(currentUser && room.hostUid === currentUser.uid);
   const [moderators, setModerators] = useState<RoomModerator[]>([]);
@@ -401,6 +509,29 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     () => comments.filter((c) => !blockedUids.includes(c.uid)),
     [comments, blockedUids]
   );
+
+  // Latest spoken line per viewer — drives the yellow speech bubbles on seats.
+  const seatBubbleByUid = useMemo(() => {
+    const map = new Map<string, string>();
+    for (let i = visibleComments.length - 1; i >= 0; i -= 1) {
+      const c = visibleComments[i];
+      if (c.isGiftEvent || c.kind === 'join' || c.kind === 'system') continue;
+      if (!map.has(c.uid)) map.set(c.uid, c.text);
+    }
+    return map;
+  }, [visibleComments]);
+
+  // Chat feed filter tabs (All / Room / Chat) docked on the left edge.
+  const [chatFilter, setChatFilter] = useState<'all' | 'room' | 'chat'>('all');
+  const filteredComments = useMemo(() => {
+    if (chatFilter === 'all') return visibleComments;
+    if (chatFilter === 'room') {
+      return visibleComments.filter(
+        (c) => c.isGiftEvent || c.kind === 'join' || c.kind === 'system'
+      );
+    }
+    return visibleComments.filter((c) => !c.isGiftEvent && (!c.kind || c.kind === 'chat'));
+  }, [visibleComments, chatFilter]);
   const canComment = allowViewerComments || canModerate;
   const giftsAllowed = allowGifts || isOwnerHost || isAdminUser;
 
@@ -498,6 +629,18 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     const el = chatScrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [comments.length]);
+
+  // Room join notification: every signed-in viewer announces themselves once.
+  const joinNoticeRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!currentUser || isOwnerHost || isOfflineSimulated) return;
+    if (joinNoticeRef.current === room.roomId) return;
+    joinNoticeRef.current = room.roomId;
+    void postRoomMessageDoc(room.roomId, currentUser, 'joined', {
+      kind: 'join',
+      level: myLevel,
+    });
+  }, [currentUser, isOwnerHost, isOfflineSimulated, room.roomId, myLevel]);
 
   const spawnLikeHearts = (count: number) => {    if (count <= 0) return;
     const items: FloatingLike[] = Array.from({ length: count }, () => ({
@@ -1018,7 +1161,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       const height = Math.max(0, el.clientHeight - padY - 1);
       if (width < 80 || height < 80) return;
 
-      const gap = width < 420 ? 6 : width < 900 ? 8 : 10;
+      // Reference design: a 5-column grid (5 x 4 = 20 cells for a 16-seat
+      // room with the 2x2 host tile), 10-12px gutters.
+      const gap = width < 900 ? 10 : 12;
       let best = { cols: 4, rowH: 84, tile: 84, gap, score: 0 };
 
       for (let cols = 4; cols <= totalCells; cols += 1) {
@@ -1033,7 +1178,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
         const rowH = Math.min(cellH, cellW * 1.32);
         const ratio = rowH / cellW;
-        const score = cellW * Math.exp(-Math.abs(Math.log(ratio)) * 1.2);
+        // Prefer the 5-column reference layout: divide the area score by how
+        // far the column count sits from 5 (5 cols wins whenever it fits).
+        const score =
+          (cellW * Math.exp(-Math.abs(Math.log(ratio)) * 1.2)) / (1 + Math.abs(cols - 5));
         if (score > best.score) {
           best = {
             cols,
@@ -1760,19 +1908,18 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     />
                   )}
                   <div className="absolute inset-0 flex items-center justify-center">
-                    <Avatar
+                    <SeatAvatar
                       name={host.displayName}
                       color={host.avatarColor}
-                      size="lg"
-                      isSpeaking={hostSpeaking}
+                      avatarUrl={host.avatarUrl}
+                      sizePx={Math.min(60, Math.max(48, Math.round(stageLayout.tile * 1.15)))}
+                      speaking={hostSpeaking}
+                      frameId={host.frameId}
+                      showCrown
                     />
                   </div>
                 </>
               )}
-              <span className="absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-[9px] font-bold tracking-[0.14em] text-white/90 ring-1 ring-white/15 backdrop-blur-md">
-                <span className="h-1.5 w-1.5 rounded-full bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,0.9)]" />
-                HOST
-              </span>
               {!isOwnerHost && giftsAllowed && (
                 <button
                   type="button"
@@ -1791,28 +1938,22 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   <span>Gift</span>
                 </button>
               )}
-              <div className="absolute inset-x-2 bottom-2 flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 ring-1 ring-white/10 backdrop-blur-md">
-                <p className="flex-1 truncate text-[10.5px] font-semibold text-white">
-                  {host.displayName}
-                </p>
-                {(giftCounts.get(host.uid) ?? 0) > 0 && (
-                  <span
-                    title={`${giftCounts.get(host.uid) ?? 0} gifts received`}
-                    className="flex shrink-0 items-center gap-0.5 rounded-full bg-cyan-500/25 px-1.5 py-px text-[9px] font-bold text-cyan-100 tabular-nums"
-                  >
-                    🎁 {giftCounts.get(host.uid) ?? 0}
-                  </span>
-                )}
-                {micMuted && isOwnerHost ? (
-                  <MicOff className="w-3 h-3 text-rose-300 shrink-0" />
-                ) : (
-                  <Mic className="w-3 h-3 text-emerald-300 shrink-0" />
-                )}
+              {/* Host identity: badge + name + gift counter (reference design) */}
+              <div className="absolute inset-x-2 bottom-2 z-10 flex flex-col items-center gap-0.5 rounded-xl bg-black/35 px-2 py-1.5 backdrop-blur-sm">
+                <div className="flex max-w-full items-center gap-1.5">
+                  <SeatNameRow name={host.displayName} showHostBadge />
+                  {micMuted && isOwnerHost ? (
+                    <MicOff className="h-3 w-3 shrink-0 text-rose-300" />
+                  ) : (
+                    <Mic className="h-3 w-3 shrink-0 text-emerald-300" />
+                  )}
+                </div>
+                <SeatGiftCounter count={giftCounts.get(host.uid) ?? 0} />
               </div>
               </div>
             </div>
 
-            {/* Seats 1-8 — guests */}
+            {/* Guest seats — reference design: avatar + ornate frame + name + gift counter */}
             {seats.map((seat) => {
               const isOccupied = seat.status === 'OCCUPIED';
               const isLocked = seat.status === 'LOCKED';
@@ -1820,24 +1961,62 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               const isMySeat = Boolean(
                 currentUser && isOccupied && seat.occupantUid === currentUser.uid
               );
+              const seatOccupant = seat.occupantUid
+                ? users.find((u) => u.uid === seat.occupantUid)
+                : undefined;
+              const seatVideoStream =
+                isMySeat && mediaActive && mediaHandleRef.current
+                  ? mediaHandleRef.current.stream
+                  : seat.occupantUid
+                    ? guestStreams[seat.occupantUid]
+                    : undefined;
+              const seatHasVideo = Boolean(
+                seatVideoStream && seatVideoStream.getVideoTracks().length > 0
+              );
+              const bubbleText = seat.occupantUid
+                ? seatBubbleByUid.get(seat.occupantUid)
+                : undefined;
+              const avatarPx = Math.max(40, Math.min(54, stageLayout.tile - 8));
               return (
-                <div
-                  key={seat.seatNumber}
-                  className={`group relative overflow-hidden rounded-[18px] shadow-[0_18px_40px_-34px_rgba(0,0,0,0.95)] backdrop-blur-md transition-all duration-300 sm:rounded-[22px] ${
-                    isOccupied
-                      ? seat.isSpeaking && !seat.isMuted
-                        ? 'border border-fuchsia-400/60 bg-gradient-to-b from-violet-500/[0.18] to-white/[0.02] shadow-[0_0_0_1px_rgba(217,70,239,0.3),0_18px_36px_-22px_rgba(217,70,239,0.65)]'
-                        : 'border border-white/10 bg-gradient-to-b from-violet-400/[0.12] to-white/[0.02]'
-                      : isLocked
-                        ? compactStage
-                          ? 'border border-white/[0.07] bg-white/[0.035] opacity-90'
-                          : 'border border-white/[0.05] bg-white/[0.02] opacity-60'
-                        : isRequested
-                          ? 'border border-sky-400/40 bg-gradient-to-b from-sky-500/[0.14] to-white/[0.02]'
-                          : 'border border-white/[0.06] bg-gradient-to-b from-white/[0.04] to-white/[0.01] hover:-translate-y-0.5 hover:border-violet-300/40 hover:from-violet-500/[0.1] hover:to-white/[0.02] hover:shadow-[0_18px_38px_-24px_rgba(139,92,246,0.55)]'
-                  }`}
-                >
-                  <span className="pointer-events-none absolute inset-x-5 top-0 z-10 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+                <div key={seat.seatNumber} className="relative">
+                  {/* Speech/action bubble anchored above the speaker's seat */}
+                  {isOccupied && seat.isSpeaking && !seat.isMuted && (
+                    <div className="pointer-events-none absolute -top-1.5 left-1/2 z-30 -translate-x-1/2">
+                      <span className="absolute -left-2.5 -top-2 text-[15px] leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+                        🐤
+                      </span>
+                      <span
+                        className="block max-w-[150px] truncate rounded-full px-2.5 py-1 text-[12px] font-semibold"
+                        style={{
+                          background: '#FDE047',
+                          color: '#713F12',
+                          boxShadow: '0 3px 10px rgba(0, 0, 0, 0.45)',
+                        }}
+                      >
+                        {bubbleText ?? '…'}
+                      </span>
+                    </div>
+                  )}
+                  <div
+                    className={`group relative h-full w-full overflow-hidden rounded-[18px] backdrop-blur-md transition-all duration-300 sm:rounded-[22px] ${
+                      isOccupied
+                        ? seatHasVideo
+                          ? seat.isSpeaking && !seat.isMuted
+                            ? 'border border-fuchsia-400/60 bg-gradient-to-b from-violet-500/[0.18] to-white/[0.02] shadow-[0_0_0_1px_rgba(217,70,239,0.3),0_18px_36px_-22px_rgba(217,70,239,0.65)]'
+                            : 'border border-white/10 bg-gradient-to-b from-violet-400/[0.12] to-white/[0.02]'
+                          : 'border border-transparent bg-transparent shadow-none'
+                        : isLocked
+                          ? compactStage
+                            ? 'border border-white/[0.07] bg-white/[0.035] opacity-90'
+                            : 'border border-white/[0.05] bg-white/[0.02] opacity-60'
+                          : isRequested
+                            ? 'border border-sky-400/40 bg-gradient-to-b from-sky-500/[0.14] to-white/[0.02]'
+                            : 'border border-white/[0.06] bg-gradient-to-b from-white/[0.04] to-white/[0.01] hover:-translate-y-0.5 hover:border-violet-300/40 hover:from-violet-500/[0.1] hover:to-white/[0.02] hover:shadow-[0_18px_38px_-24px_rgba(139,92,246,0.55)]'
+                    }`}
+                  >
+                  {!(isOccupied && !seatHasVideo) && (
+                    <span className="pointer-events-none absolute inset-x-5 top-0 z-10 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+                  )}
                   {compactStage && !isOccupied && (
                     <span className="pointer-events-none absolute left-1.5 top-1 z-10 text-[8px] font-semibold tabular-nums text-white/35">
                       {seat.seatNumber}
@@ -1845,30 +2024,54 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   )}
                   {isOccupied ? (
                     <>
-                      {isMySeat && mediaActive && mediaHandleRef.current ? (
+                      {seatVideoStream ? (
                         <GuestTileMedia
-                          stream={mediaHandleRef.current.stream}
-                          muted
+                          stream={seatVideoStream}
+                          muted={isMySeat || remoteMuted || Boolean(seat.isMuted)}
                           name={seat.occupantName ?? 'Guest'}
                           color={seat.occupantAvatarColor}
                           speaking={seat.isSpeaking && !seat.isMuted}
                         />
-                      ) : seat.occupantUid && guestStreams[seat.occupantUid] ? (
-                        <GuestTileMedia
-                          stream={guestStreams[seat.occupantUid]}
-                          muted={remoteMuted || Boolean(seat.isMuted)}
-                          name={seat.occupantName ?? 'Guest'}
-                          color={seat.occupantAvatarColor}
-                          speaking={seat.isSpeaking && !seat.isMuted}
-                        />
+                      ) : null}
+                      {seatHasVideo ? (
+                        <div className="absolute inset-x-1 bottom-1 z-10 flex flex-col items-center gap-0.5 rounded-xl bg-black/35 px-1.5 py-1 backdrop-blur-sm">
+                          <div className="flex max-w-full items-center gap-1">
+                            <SeatNameRow
+                              name={seat.occupantName ?? 'Guest'}
+                              compact={compactStage}
+                            />
+                            {seat.isMuted && (
+                              <MicOff className="h-2.5 w-2.5 shrink-0 text-rose-300" />
+                            )}
+                          </div>
+                          <SeatGiftCounter
+                            count={seat.occupantUid ? giftCounts.get(seat.occupantUid) ?? 0 : 0}
+                            compact={compactStage}
+                          />
+                        </div>
                       ) : (
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          <Avatar
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-1">
+                          <SeatAvatar
                             name={seat.occupantName ?? 'Guest'}
                             color={seat.occupantAvatarColor}
-                            size={compactStage ? 'sm' : 'md'}
-                            isSpeaking={seat.isSpeaking && !seat.isMuted}
+                            avatarUrl={seatOccupant?.avatarUrl}
+                            sizePx={avatarPx}
+                            speaking={seat.isSpeaking && !seat.isMuted}
+                            frameId={seat.occupantFrameId}
                           />
+                          <SeatNameRow
+                            name={seat.occupantName ?? 'Guest'}
+                            compact={compactStage}
+                          />
+                          <SeatGiftCounter
+                            count={seat.occupantUid ? giftCounts.get(seat.occupantUid) ?? 0 : 0}
+                            compact={compactStage}
+                          />
+                          {seat.isMuted && (
+                            <span className="absolute right-1 top-1 z-10 grid h-3.5 w-3.5 place-items-center rounded-full bg-black/60 ring-1 ring-rose-300/40">
+                              <MicOff className="h-2 w-2 text-rose-300" />
+                            </span>
+                          )}
                         </div>
                       )}
                       <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-black/45 px-2 py-0.5 text-[9px] font-semibold text-white/75 ring-1 ring-white/10 backdrop-blur-sm">
@@ -1934,36 +2137,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           >
                             <LogOut className={compactStage ? 'w-2.5 h-2.5' : 'w-3 h-3'} />
                           </button>
-                        )}
-                      </div>
-                      <div
-                        className={`absolute inset-x-1.5 bottom-1.5 flex items-center gap-1 rounded-full bg-black/45 ring-1 ring-white/10 backdrop-blur-md ${
-                          compactStage ? 'px-1.5 py-px' : 'px-2 py-0.5'
-                        }`}
-                      >
-                        <p
-                          className={`flex-1 truncate font-semibold text-white ${
-                            compactStage ? 'text-[8px]' : 'text-[9.5px]'
-                          }`}
-                        >
-                          {seat.occupantName}
-                        </p>
-                        {seat.occupantUid && (giftCounts.get(seat.occupantUid) ?? 0) > 0 && (
-                          <span
-                            title={`${giftCounts.get(seat.occupantUid) ?? 0} gifts received`}
-                            className="flex shrink-0 items-center gap-0.5 rounded-full bg-cyan-500/25 px-1.5 py-px text-[8px] font-bold text-cyan-100 tabular-nums"
-                          >
-                            🎁 {giftCounts.get(seat.occupantUid) ?? 0}
-                          </span>
-                        )}
-                        {seat.isMuted ? (
-                          <MicOff
-                            className={`shrink-0 text-rose-300 ${compactStage ? 'w-2.5 h-2.5' : 'w-3 h-3'}`}
-                          />
-                        ) : (
-                          <Mic
-                            className={`shrink-0 text-emerald-300 ${compactStage ? 'w-2.5 h-2.5' : 'w-3 h-3'}`}
-                          />
                         )}
                       </div>
                     </>
@@ -2117,6 +2290,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                         ))}
                     </div>
                   )}
+                  </div>
                 </div>
               );
             })}
@@ -2366,147 +2540,215 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         )}
 
         {(boardTab === 'chat' || !isSolo) && !showGiftTray ? (
-        <div
-          ref={chatScrollRef}
-          className={`overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-            isSolo
-              ? 'max-h-60 max-w-[85%] sm:max-w-md'
-              : 'absolute inset-x-3 bottom-full z-20 mb-2 h-[clamp(64px,12vh,120px)] w-auto sm:inset-x-4 [mask-image:linear-gradient(to_top,#000_85%,transparent)]'
-          }`}
-        >
-          <div className={isSolo ? 'space-y-1.5' : 'flex min-h-full flex-col justify-end gap-1.5'}>
-          {visibleComments.length === 0 ? (
-            <p className="inline-block rounded-2xl bg-white/[0.04] px-3 py-1.5 text-xs text-slate-400 ring-1 ring-white/[0.07] backdrop-blur-md">
-              No messages yet. Say hello!
-            </p>
-          ) : (
-            visibleComments.map((comment) => {
-              const isOwnMessage = Boolean(
-                currentUser && comment.uid === currentUser.uid
-              );
-              const canDeleteMessage =
-                !comment.isGiftEvent && (canModerate || isOwnMessage);
-              const canFlagUser =
-                !comment.isGiftEvent && Boolean(currentUser) && !isOwnMessage;
-              const menuOpen = messageMenuId === comment.id;
-              return (
-                <div key={comment.id} className="flex flex-col items-start gap-1">
-                  <div
-                    className={
-                      isSolo
-                        ? `rounded-2xl px-4 py-2.5 backdrop-blur-sm block w-fit max-w-full ${
-                            comment.isGiftEvent
-                              ? 'bg-gradient-to-r from-amber-500/70 to-orange-600/60 border border-amber-300/30'
-                              : 'bg-black/55'
-                          }`
-                        : 'inline-block max-w-full rounded-2xl bg-white/[0.06] px-3 py-1.5 text-xs leading-relaxed backdrop-blur-md ring-1 ring-white/[0.08]'
-                    }
-                  >
-                    <span
-                      className={
-                        isSolo
-                          ? 'text-sm font-bold text-cyan-300 mr-2'
-                          : 'mr-1.5 align-middle text-[10px] font-bold text-amber-300'
-                      }
+        isSolo ? (
+          <div
+            ref={chatScrollRef}
+            className="max-h-60 max-w-[85%] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:max-w-md"
+          >
+            <div className="space-y-1.5">
+            {visibleComments.length === 0 ? (
+              <p className="inline-block rounded-2xl bg-white/[0.04] px-3 py-1.5 text-xs text-slate-400 ring-1 ring-white/[0.07] backdrop-blur-md">
+                No messages yet. Say hello!
+              </p>
+            ) : (
+              visibleComments.map((comment) => {
+                const isOwnMessage = Boolean(
+                  currentUser && comment.uid === currentUser.uid
+                );
+                const canDeleteMessage =
+                  !comment.isGiftEvent && (canModerate || isOwnMessage);
+                const canFlagUser =
+                  !comment.isGiftEvent && Boolean(currentUser) && !isOwnMessage;
+                const menuOpen = messageMenuId === comment.id;
+                return (
+                  <div key={comment.id} className="flex flex-col items-start gap-1">
+                    <div
+                      className={`block w-fit max-w-full rounded-2xl px-4 py-2.5 backdrop-blur-sm ${
+                        comment.isGiftEvent
+                          ? 'border border-amber-300/30 bg-gradient-to-r from-amber-500/70 to-orange-600/60'
+                          : 'bg-black/55'
+                      }`}
                     >
-                      {comment.displayName}
-                    </span>
-                    {comment.isGiftEvent &&
-                      comment.giftId &&
-                      (GIFT_BY_ID.get(comment.giftId) ??
-                        LUCKY_BY_ID.get(comment.giftId)) && (
-                        <GiftArtwork
-                          src={
-                            (GIFT_BY_ID.get(comment.giftId) ??
-                              LUCKY_BY_ID.get(comment.giftId))!.imageUrl
-                          }
-                          size={isSolo ? 22 : 16}
-                          className={
-                            isSolo
-                              ? 'inline-block align-middle mr-1.5'
-                              : 'inline-block align-middle mr-1'
-                          }
-                        />
-                      )}
-                    <span
-                      className={
-                        isSolo
-                          ? 'text-sm text-white leading-relaxed'
-                          : 'text-white align-middle'
-                      }
-                    >
-                      {comment.text}
-                    </span>
-                    <span
-                      className={
-                        isSolo
-                          ? 'ml-2 align-middle text-[10px] tabular-nums text-white/45'
-                          : 'ml-1.5 align-middle text-[9px] tabular-nums text-white/45'
-                      }
-                    >
-                      {comment.timestampLabel}
-                    </span>
-                    {isSolo && (canDeleteMessage || canFlagUser) && (
-                      <button
-                        type="button"
-                        onClick={() => setMessageMenuId(menuOpen ? null : comment.id)}
-                        aria-label={`Actions for message from ${comment.displayName}`}
-                        aria-expanded={menuOpen}
-                        className="ml-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full align-middle text-white/45 hover:text-white hover:bg-white/10 transition-colors"
-                      >
-                        <MoreHorizontal className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  {isSolo && menuOpen && (
-                    <div className="flex flex-wrap items-center gap-1 rounded-xl bg-black/70 backdrop-blur-md border border-white/10 px-1.5 py-1">
-                      {canDeleteMessage && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMessageMenuId(null);
-                            onDeleteComment(room.roomId, comment);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-rose-300 hover:bg-rose-500/20 transition-colors"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          Delete
-                        </button>
-                      )}
-                      {canFlagUser && (
+                      {comment.isGiftEvent && comment.giftId ? (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMessageMenuId(null);
-                              onReportUser(comment.uid);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors"
-                          >
-                            <Flag className="w-3 h-3" />
-                            Report user
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMessageMenuId(null);
-                              onToggleBlock(comment.uid);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-300 hover:bg-white/10 transition-colors"
-                          >
-                            <Ban className="w-3 h-3" />
-                            Block user
-                          </button>
+                          <span className="mr-2 text-sm font-bold text-cyan-300">
+                            {comment.displayName}
+                          </span>
+                          {(GIFT_BY_ID.get(comment.giftId) ??
+                            LUCKY_BY_ID.get(comment.giftId)) && (
+                            <GiftArtwork
+                              src={
+                                (GIFT_BY_ID.get(comment.giftId) ??
+                                  LUCKY_BY_ID.get(comment.giftId))!.imageUrl
+                              }
+                              size={22}
+                              className="mr-1.5 inline-block align-middle"
+                            />
+                          )}
+                          <span className="text-sm leading-relaxed text-white">
+                            {comment.text}
+                          </span>
+                          <span className="ml-2 align-middle text-[10px] tabular-nums text-white/45">
+                            {comment.timestampLabel}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <RoomChatMessage comment={comment} />
+                          <span className="ml-2 align-middle text-[10px] tabular-nums text-white/45">
+                            {comment.timestampLabel}
+                          </span>
+                          {(canDeleteMessage || canFlagUser) && (
+                            <button
+                              type="button"
+                              onClick={() => setMessageMenuId(menuOpen ? null : comment.id)}
+                              aria-label={`Actions for message from ${comment.displayName}`}
+                              aria-expanded={menuOpen}
+                              className="ml-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full align-middle text-white/45 hover:text-white hover:bg-white/10 transition-colors"
+                            >
+                              <MoreHorizontal className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </>
                       )}
                     </div>
-                  )}
-                </div>
-              );
-            })
-          )}
+                    {menuOpen && (
+                      <div className="flex flex-wrap items-center gap-1 rounded-xl bg-black/70 backdrop-blur-md border border-white/10 px-1.5 py-1">
+                        {canDeleteMessage && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMessageMenuId(null);
+                              onDeleteComment(room.roomId, comment);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-rose-300 hover:bg-rose-500/20 transition-colors"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Delete
+                          </button>
+                        )}
+                        {canFlagUser && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMessageMenuId(null);
+                                onReportUser(comment.uid);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors"
+                            >
+                              <Flag className="w-3 h-3" />
+                              Report user
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMessageMenuId(null);
+                                onToggleBlock(comment.uid);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-300 hover:bg-white/10 transition-colors"
+                            >
+                              <Ban className="w-3 h-3" />
+                              Block user
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div
+            className="absolute inset-x-3 bottom-full z-20 mb-2 flex items-stretch gap-1.5 sm:inset-x-4"
+            style={{ height: 'min(32vh, 320px)' }}
+          >
+            <div className="flex flex-col justify-end gap-1.5">
+              {(
+                [
+                  { key: 'all', label: 'All' },
+                  { key: 'room', label: 'Room' },
+                  { key: 'chat', label: 'Chat' },
+                ] as const
+              ).map((t) => {
+                const active = chatFilter === t.key;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setChatFilter(t.key)}
+                    aria-pressed={active}
+                    className={`rounded-full px-1 py-2.5 text-[10px] font-bold leading-none transition-all ${
+                      active
+                        ? 'text-white shadow-[0_2px_8px_rgba(99,102,241,0.55)]'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                    style={{
+                      writingMode: 'vertical-rl',
+                      background: active
+                        ? 'linear-gradient(180deg, #818CF8, #6366F1)'
+                        : 'rgba(0, 0, 0, 0.45)',
+                    }}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div
+              ref={chatScrollRef}
+              className="min-w-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_bottom,transparent,black_15%)]"
+            >
+              <div className="flex min-h-full flex-col justify-end gap-1.5">
+                {filteredComments.length === 0 ? (
+                  <p className="inline-block w-fit rounded-2xl bg-white/[0.04] px-3 py-1.5 text-xs text-slate-400 ring-1 ring-white/[0.07] backdrop-blur-md">
+                    No messages yet. Say hello!
+                  </p>
+                ) : (
+                  filteredComments.map((comment) => {
+                    if (comment.isGiftEvent) {
+                      return (
+                        <div
+                          key={comment.id}
+                          className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-xl border border-amber-300/30 bg-gradient-to-r from-amber-500/45 to-orange-600/35 px-2.5 py-1.5 backdrop-blur-md"
+                        >
+                          {comment.giftId &&
+                            (GIFT_BY_ID.get(comment.giftId) ??
+                              LUCKY_BY_ID.get(comment.giftId)) && (
+                              <GiftArtwork
+                                src={
+                                  (GIFT_BY_ID.get(comment.giftId) ??
+                                    LUCKY_BY_ID.get(comment.giftId))!.imageUrl
+                                }
+                                size={16}
+                                className="shrink-0"
+                              />
+                            )}
+                          <span
+                            className="shrink-0 text-[11px] font-bold"
+                            style={{ color: '#FDE047', textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}
+                          >
+                            {comment.displayName}
+                          </span>
+                          <span
+                            className="truncate text-[11px] text-white"
+                            style={{ textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}
+                          >
+                            {comment.text}
+                          </span>
+                        </div>
+                      );
+                    }
+                    return <RoomChatMessage key={comment.id} comment={comment} compact />;
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        )
         ) : isSolo && !showGiftTray ? (
           <div className="w-full max-w-md max-h-[50vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#0B0D16]/90 shadow-2xl backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {!currentUser ? (

@@ -369,6 +369,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'roomId', 'uid', 'username', 'displayName', 'accountType', 'text', 'createdAt']) &&
         data.keys().hasOnly([
           'id', 'roomId', 'uid', 'username', 'displayName', 'accountType', 'text',
+          'level', 'kind',
           'isGiftEvent', 'giftId', 'giftName', 'giftCurrency', 'giftAmount',
           'giftRecipientUid', 'giftRecipientName', 'giftRecipientDiamonds', 'createdAt'
         ]) &&
@@ -381,6 +382,8 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64 &&
         data.accountType in ['USER', 'AGENT', 'SUPER_AGENT'] &&
         data.text is string && data.text.size() >= 1 && data.text.size() <= 400 &&
+        (!('level' in data) || (data.level is int && data.level >= 1 && data.level <= 9999)) &&
+        (!('kind' in data) || data.kind in ['chat', 'join', 'system']) &&
         (!('isGiftEvent' in data) || data.isGiftEvent is bool) &&
         (!('giftId' in data) || (data.giftId is string && data.giftId.size() <= 48)) &&
         (!('giftName' in data) || (data.giftName is string && data.giftName.size() <= 48)) &&

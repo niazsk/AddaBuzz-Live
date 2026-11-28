@@ -115,6 +115,8 @@ export interface JoinRequest {
   createdAtLabel: string;
 }
 
+export type RoomCommentKind = 'chat' | 'join' | 'system';
+
 export interface RoomComment {
   id: string;
   uid: string;
@@ -123,6 +125,10 @@ export interface RoomComment {
   accountType: AccountType;
   text: string;
   timestampLabel: string;
+  /** Sender honor level at post time (drives the inline level badge). */
+  level?: number;
+  /** Message variant: plain chat, room-join notice, or system/game broadcast. */
+  kind?: RoomCommentKind;
   isGiftEvent?: boolean;
   giftId?: string;
   giftName?: string;

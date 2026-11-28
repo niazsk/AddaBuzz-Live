@@ -31,6 +31,7 @@ import {
   FRAME_CHANGE_EVENT,
   syncFrameStateFromServer,
 } from './data/profileFrames';
+import { computeLevel, trackedGiftedCoins } from './lib/honor';
 import {
   NAME_FRAME_CHANGE_EVENT,
   syncNameFrameStateFromServer,
@@ -1019,7 +1020,10 @@ export default function App() {
     const me = requireSignedIn();
     if (!me) return;
     try {
-      await postRoomMessageDoc(roomId, me, text);
+      await postRoomMessageDoc(roomId, me, text, {
+        kind: 'chat',
+        level: computeLevel(trackedGiftedCoins(me.uid, transactions)).level,
+      });
     } catch (err) {
       pushToast(
         'Comment failed',
@@ -1872,6 +1876,11 @@ export default function App() {
           onToggleBlock={handleToggleBlock}
           onOpenProfile={(u) => setInspectedUser(u)}
           onOpenAuth={() => setAuthOpen(true)}
+          myLevel={
+            currentUser
+              ? computeLevel(trackedGiftedCoins(currentUser.uid, transactions)).level
+              : undefined
+          }
         />
 
         <AuthModal

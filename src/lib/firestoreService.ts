@@ -87,6 +87,7 @@ import {
   HostTaskId,
 } from '../rewards/hostConfig';
 import type { LuckyGiftBox, LuckyRoll } from '../data/luckyGifts';
+import type { RoomCommentKind } from '../types/app';
 
 export const ADMIN_BOOTSTRAP_EMAIL = 'niazskapp@gmail.com';
 export const ADMIN_BOOTSTRAP_EMAILS = [
@@ -1008,6 +1009,11 @@ export function subscribeRoomDetails(
               accountType: d.accountType,
               text: String(d.text),
               timestampLabel: formatTimestamp(d.createdAt),
+              level:
+                d.level !== undefined && Number.isFinite(Number(d.level)) && Number(d.level) > 0
+                  ? Math.floor(Number(d.level))
+                  : undefined,
+              kind: d.kind === 'join' || d.kind === 'system' || d.kind === 'chat' ? d.kind : undefined,
               isGiftEvent: Boolean(d.isGiftEvent ?? false),
               giftId: d.giftId,
               giftName: d.giftName,
@@ -1100,7 +1106,8 @@ export async function endLiveRoomDoc(roomId: string): Promise<void> {
 export async function postRoomMessageDoc(
   roomId: string,
   sender: UserProfile,
-  text: string
+  text: string,
+  meta?: { level?: number; kind?: RoomCommentKind }
 ): Promise<void> {
   const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const path = `liveRooms/${roomId}/messages/${msgId}`;
@@ -1113,6 +1120,29 @@ export async function postRoomMessageDoc(
       displayName: clampStr(sender.displayName, 64),
       accountType: sender.accountType,
       text: clampStr(text, 400),
+      ...(meta?.level && Number.isFinite(meta.level) ? { level: Math.max(1, Math.floor(meta.level)) } : {}),
+      ...(meta?.kind ? { kind: meta.kind } : {}),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+/** System / game-win broadcast visible to the whole room. */
+export async function postRoomSystemMessageDoc(roomId: string, text: string): Promise<void> {
+  const msgId = `sys_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const path = `liveRooms/${roomId}/messages/${msgId}`;
+  try {
+    await setDoc(doc(db, 'liveRooms', roomId, 'messages', msgId), {
+      id: msgId,
+      roomId,
+      uid: 'system',
+      username: 'system',
+      displayName: 'System',
+      accountType: 'USER',
+      text: clampStr(text, 400),
+      kind: 'system',
       createdAt: serverTimestamp(),
     });
   } catch (error) {
