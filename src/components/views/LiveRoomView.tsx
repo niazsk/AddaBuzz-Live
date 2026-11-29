@@ -283,7 +283,7 @@ interface LiveRoomViewProps {
   blockedUids: string[];
   followingUids: string[];
   onLeaveRoom: () => void;
-  onEndRoom: (roomId: string) => Promise<{ status: 'TRANSFERRED' | 'ENDED'; successorUid?: string; successorName?: string }>;
+  onEndRoom: (roomId: string) => Promise<void>;
   onToggleFollow: (uid: string) => void;
   onSendComment: (roomId: string, text: string) => void | Promise<void>;
   onSendGift: (roomId: string, gift: GiftCatalogItem, recipientUid?: string) => void;
@@ -376,7 +376,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         : undefined,
     [seats, currentUser]
   );
-  const canPublishLocalMedia = Boolean(isOwnerHost || mySeat);
+  const canPublishLocalMedia = Boolean(room.status === 'LIVE' && (isOwnerHost || mySeat));
   const isSolo = room.mode === 'VIDEO';
 
   const [micMuted, setMicMuted] = useState(false);
@@ -803,7 +803,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
   // Host: broadcast the local stream to every viewer over WebRTC
   useEffect(() => {
-    if (!isOwnerHost || !mediaActive || isOfflineSimulated) {
+    if (!isOwnerHost || !mediaActive || room.status !== 'LIVE' || isOfflineSimulated) {
       setPeerCount(0);
       return;
     }
@@ -814,17 +814,17 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       stopBroadcast();
       setPeerCount(0);
     };
-  }, [isOwnerHost, mediaActive, isOfflineSimulated, room.roomId]);
+  }, [isOwnerHost, mediaActive, isOfflineSimulated, room.roomId, room.status]);
 
   // Seated guest: broadcast the local stream to every viewer over WebRTC
   const mySeatUid = mySeat?.occupantUid;
   useEffect(() => {
-    if (!mySeatUid || !mediaActive || isOfflineSimulated) return;
+    if (!mySeatUid || !mediaActive || room.status !== 'LIVE' || isOfflineSimulated) return;
     const stream = mediaHandleRef.current?.stream;
     if (!stream) return;
     const stopBroadcast = startGuestBroadcast(room.roomId, mySeatUid, stream);
     return stopBroadcast;
-  }, [mySeatUid, mediaActive, isOfflineSimulated, room.roomId]);
+  }, [mySeatUid, mediaActive, isOfflineSimulated, room.roomId, room.status]);
 
   // Everyone except the host receives the host's live stream; every signed-in
   // participant (host, guests, viewers) receives each other guest's stream.
@@ -3501,8 +3501,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               End live broadcast?
             </h3>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Your broadcast will stop. The first seated guest will automatically
-              continue as host; if no guest is seated, the room will end.
+              Your broadcast and every seated guest&apos;s camera and microphone will
+              stop. The room will end for everyone.
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button

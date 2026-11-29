@@ -4,7 +4,7 @@ import { UserProfile } from '../../types/app';
 import { Avatar } from '../ui/Avatar';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { ProfileNamePlate } from '../ui/ProfileNamePlate';
-import { accountRoleLabel, fetchCoverImage } from '../../lib/firestoreService';
+import { accountRoleLabel, fetchCoverImage, subscribeUserProfile } from '../../lib/firestoreService';
 import { visibleBio } from '../../lib/profileBio';
 
 interface UserProfileModalProps {
@@ -19,7 +19,7 @@ interface UserProfileModalProps {
 }
 
 export const UserProfileModal: React.FC<UserProfileModalProps> = ({
-  user,
+  user: userProp,
   isFollowing,
   isBlocked,
   onClose,
@@ -29,6 +29,14 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onReportUser,
 }) => {
   const [coverImage, setCoverImage] = useState<string | null>(null);
+  const [liveUser, setLiveUser] = useState<UserProfile | null>(null);
+  const user = liveUser?.uid === userProp?.uid ? liveUser : userProp;
+
+  useEffect(() => {
+    setLiveUser(null);
+    if (!userProp?.uid) return;
+    return subscribeUserProfile(userProp.uid, setLiveUser);
+  }, [userProp?.uid]);
 
   useEffect(() => {
     let cancelled = false;

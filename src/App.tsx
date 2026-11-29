@@ -750,6 +750,12 @@ export default function App() {
       : null;
   }, [liveRooms, activeRoomId, activeRoomDoc]);
 
+  useEffect(() => {
+    if (activeRoomDoc?.status === 'ENDED') {
+      setActiveRoomId(null);
+    }
+  }, [activeRoomDoc?.status]);
+
   const hostingRoomId =
     activeRoom && currentUser && activeRoom.hostUid === currentUser.uid
       ? activeRoom.roomId
@@ -1005,18 +1011,9 @@ export default function App() {
 
   const handleEndRoom = async (roomId: string) => {
     try {
-      const result = await endLiveRoomDoc(roomId);
-      if (result.status === 'TRANSFERRED') {
-        pushToast(
-          'Host changed',
-          `${result.successorName ?? 'A guest'} is now live as the room host.`,
-          'success'
-        );
-        return result;
-      }
+      await endLiveRoomDoc(roomId);
       setActiveRoomId(null);
-      pushToast('Live room ended', 'Room status updated to ENDED.');
-      return result;
+      pushToast('Live room ended', 'Room and all guest broadcasts have ended.');
     } catch (err) {
       pushToast(
         'End room failed',

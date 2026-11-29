@@ -128,7 +128,8 @@ service cloud.firestore {
           'avatarUrl', 'coverUrl',
           'followersCount', 'followingCount', 'visitorsCount', 'isOnline', 'showPresence',
           'lastActiveLabel', 'isNewCreator', 'isSuspended', 'isHost',
-          'superAgentUid', 'hostAgencyUid', 'frameId', 'nameFrameId', 'createdAt', 'updatedAt'
+          'superAgentUid', 'hostAgencyUid', 'frameId', 'nameFrameId',
+          'ownedFrameIds', 'ownedNameFrameIds', 'createdAt', 'updatedAt'
         ]) &&
         data.uid == uid &&
         isValidId(data.uid) &&
@@ -156,6 +157,8 @@ service cloud.firestore {
         (!('hostAgencyUid' in data) || (data.hostAgencyUid is string && data.hostAgencyUid.size() <= 128 && (data.hostAgencyUid == '' || isValidId(data.hostAgencyUid)))) &&
         (!('frameId' in data) || (data.frameId is string && data.frameId.size() <= 48)) &&
         (!('nameFrameId' in data) || (data.nameFrameId is string && data.nameFrameId.size() <= 48)) &&
+        (!('ownedFrameIds' in data) || (data.ownedFrameIds is list && data.ownedFrameIds.size() <= 200)) &&
+        (!('ownedNameFrameIds' in data) || (data.ownedNameFrameIds is list && data.ownedNameFrameIds.size() <= 200)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }

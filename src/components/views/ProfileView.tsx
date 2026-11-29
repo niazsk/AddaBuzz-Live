@@ -227,13 +227,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   if (!currentUser) {
     return (
       <div className="pb-8">
-        <div
-          className="relative overflow-hidden rounded-[30px] border border-transparent p-8 text-center sm:p-12"
-          style={{
-            background:
-              'linear-gradient(#0A0D16, #0A0D16) padding-box, linear-gradient(180deg, rgba(255,255,255,0.17), rgba(255,255,255,0.04)) border-box',
-          }}
-        >
+        <div className="relative overflow-hidden p-8 text-center sm:p-12">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0">
             <div className="absolute -top-24 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-violet-600/25 blur-3xl" />
             <div className="absolute -bottom-24 right-0 h-44 w-44 rounded-full bg-cyan-500/15 blur-3xl" />
@@ -358,14 +352,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         key={tile.id}
         type="button"
         onClick={() => onOpenSection(tile.section)}
-        className="group flex flex-col items-center gap-2 rounded-2xl border border-white/[0.055] bg-white/[0.018] px-1 py-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.14] hover:bg-white/[0.05] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+        className="group flex flex-col items-center gap-2 rounded-2xl px-1 py-3 transition-colors hover:bg-white/[0.035] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
       >
         <span
-          className={`relative flex h-10 w-10 items-center justify-center rounded-[13px] bg-gradient-to-br ${tone.chip} ring-1 ring-white/25 shadow-lg ${tone.glow} transition-transform duration-200 group-hover:scale-110`}
+          className={`relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br ${tone.chip} ring-1 ring-white/20 shadow-lg ${tone.glow} transition-transform duration-200 group-hover:scale-105`}
         >
           <span
             aria-hidden="true"
-            className="absolute inset-0 rounded-[13px] bg-gradient-to-b from-white/35 via-white/0 to-black/15"
+            className="absolute inset-0 rounded-full bg-gradient-to-b from-white/35 via-white/0 to-black/15"
           />
           <Icon className="relative h-[18px] w-[18px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
         </span>
@@ -390,22 +384,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   );
 
   return (
-    <div className="relative space-y-5 pb-10">
+    <div className="relative space-y-6 pb-10">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-24 left-1/2 h-56 w-80 -translate-x-1/2 rounded-full bg-violet-600/[0.1] blur-3xl"
       />
 
-      {/* Identity card */}
-      <div
-        className="profile-identity relative overflow-hidden rounded-[30px] border border-transparent shadow-[0_30px_80px_-42px_rgba(139,92,246,0.65)]"
-        style={{
-          background:
-            'linear-gradient(#0A0D16, #0A0D16) padding-box, linear-gradient(180deg, rgba(255,255,255,0.17), rgba(255,255,255,0.04)) border-box',
-        }}
-      >
+      <section className="relative">
         <div
-          className="theme-dark-stage relative h-36 w-full sm:h-44"
+          className="theme-dark-stage relative h-36 w-full overflow-hidden rounded-[24px] sm:h-44"
           style={{
             background: coverImage
               ? `center / cover no-repeat url(${coverImage})`
@@ -474,7 +461,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </div>
 
-        <div className="relative px-4 pb-4 sm:px-5">
+        <div className="relative px-1 pb-1 sm:px-2">
           <div className="-mt-11 flex items-center justify-between gap-3">
             <span className="relative inline-flex shrink-0 rounded-full bg-gradient-to-br from-cyan-400 via-violet-500 to-fuchsia-500 p-[2.5px] shadow-[0_22px_48px_-20px_rgba(0,0,0,0.95)]">
               <Avatar
@@ -557,7 +544,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <button
               type="button"
               onClick={() => onOpenSection('coins-trading')}
-              className="mt-4 flex w-full items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-3 text-left transition-colors hover:border-white/[0.14] hover:bg-white/[0.045]"
+              className="mt-4 flex w-full items-center justify-between gap-3 border-y border-white/[0.06] px-1 py-3 text-left transition-colors hover:bg-white/[0.025]"
             >
               <span className="flex items-center gap-2.5">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400/[0.12] ring-1 ring-amber-300/20">
@@ -576,7 +563,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
           ) : (
             <>
-              <div className="mt-4 grid grid-cols-4 divide-x divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.025] text-center">
+              <div className="mt-5 grid grid-cols-4 divide-x divide-white/[0.06] border-y border-white/[0.06] py-1 text-center">
                 <button
                   type="button"
                   onClick={() => setStatsList('followers')}
@@ -627,40 +614,48 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onOpenSection('wallet')}
-                className="mt-2 w-full overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.025] text-left transition-colors hover:border-white/[0.14] hover:bg-white/[0.045]"
-              >
-                <span className="flex items-center gap-2.5 px-3.5 py-2.5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-400/[0.12] ring-1 ring-amber-300/20">
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => onOpenSection('wallet')}
+                  className="group flex items-center gap-2.5 border-t border-white/[0.07] pt-3 text-left transition-colors hover:bg-white/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400/[0.12]">
                     <Coins className="h-4 w-4 text-amber-300" />
                   </span>
-                  <span className="min-w-0 flex-1 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-                    Coins
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                      Coins
+                    </span>
+                    <span className="mt-0.5 block truncate font-mono text-sm font-bold tabular-nums text-amber-200">
+                      {coinBalance.toLocaleString()}
+                    </span>
                   </span>
-                  <span className="font-mono text-sm font-bold tabular-nums text-amber-200">
-                    {coinBalance.toLocaleString()}
-                  </span>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600" />
-                </span>
-                <span className="flex items-center gap-2.5 border-t border-white/[0.05] px-3.5 py-2.5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-400/[0.12] ring-1 ring-sky-300/20">
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600 transition-transform group-hover:translate-x-0.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenSection('wallet')}
+                  className="group flex items-center gap-2.5 border-t border-white/[0.07] pt-3 text-left transition-colors hover:bg-white/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-400/[0.12]">
                     <Gem className="h-4 w-4 text-sky-300" />
                   </span>
-                  <span className="min-w-0 flex-1 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-                    Diamonds
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                      Diamonds
+                    </span>
+                    <span className="mt-0.5 block truncate font-mono text-sm font-bold tabular-nums text-sky-200">
+                      {diamondBalance.toLocaleString()}
+                    </span>
                   </span>
-                  <span className="font-mono text-sm font-bold tabular-nums text-sky-200">
-                    {diamondBalance.toLocaleString()}
-                  </span>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600" />
-                </span>
-              </button>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600 transition-transform group-hover:translate-x-0.5" />
+                </button>
+              </div>
             </>
           )}
         </div>
-      </div>
+      </section>
 
       <input
         ref={avatarInputRef}
@@ -761,14 +756,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 key="my-agent"
                 type="button"
                 onClick={() => onOpenSection('my-agent')}
-                className="group flex flex-col items-center gap-2 rounded-2xl border border-white/[0.055] bg-white/[0.018] px-1 py-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.14] hover:bg-white/[0.05] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                className="group flex flex-col items-center gap-2 rounded-2xl px-1 py-3 transition-colors hover:bg-white/[0.035] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
               >
                 <span
-                  className="relative flex h-10 w-10 items-center justify-center rounded-[13px] bg-gradient-to-br from-fuchsia-300 via-pink-500 to-rose-600 ring-1 ring-white/25 shadow-lg shadow-fuchsia-500/40 transition-transform duration-200 group-hover:scale-110"
+                  className="relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-300 via-pink-500 to-rose-600 ring-1 ring-white/20 shadow-lg shadow-fuchsia-500/40 transition-transform duration-200 group-hover:scale-105"
                 >
                   <span
                     aria-hidden="true"
-                    className="absolute inset-0 rounded-[13px] bg-gradient-to-b from-white/35 via-white/0 to-black/15"
+                    className="absolute inset-0 rounded-full bg-gradient-to-b from-white/35 via-white/0 to-black/15"
                   />
                   <Users
                     className="relative h-[18px] w-[18px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
@@ -803,21 +798,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <button
           type="button"
           onClick={() => onOpenSection('admin-panel')}
-          className="group flex w-full items-center gap-3 rounded-2xl border border-violet-500/30 bg-gradient-to-r from-violet-600/20 via-[#0B0E18] to-fuchsia-600/10 p-4 transition-colors hover:border-violet-400/60"
+          className="group flex w-full items-center gap-3 border-t border-violet-500/20 px-1 py-4 text-left transition-colors hover:bg-white/[0.025]"
         >
-          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-400 via-purple-500 to-fuchsia-600 shadow-lg shadow-violet-500/40 ring-1 ring-white/25">
+          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-400 via-purple-500 to-fuchsia-600 shadow-lg shadow-violet-500/40 ring-1 ring-white/20">
             <span
               aria-hidden="true"
-              className="absolute inset-0 rounded-xl bg-gradient-to-b from-white/30 via-white/0 to-black/15"
+              className="absolute inset-0 rounded-full bg-gradient-to-b from-white/30 via-white/0 to-black/15"
             />
             <LayoutDashboard className="relative h-5 w-5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
           </span>
-          <div className="min-w-0 flex-1 text-left">
-            <p className="text-sm font-semibold text-white">Admin Panel</p>
-            <p className="truncate text-[11px] text-slate-400">
-              Users, live rooms, reports, wallets, games & broadcast
-            </p>
-          </div>
+          <p className="min-w-0 flex-1 text-sm font-semibold text-white">Admin Panel</p>
           <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5" />
         </button>
       )}
@@ -825,11 +815,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Account */}
       <section className="space-y-2.5">
         {renderSectionHeading('Account', 'from-sky-400 to-indigo-500')}
-        <div className="overflow-hidden rounded-[22px] border border-white/[0.07] bg-white/[0.02] divide-y divide-white/[0.05]">
+        <div className="divide-y divide-white/[0.05] border-t border-white/[0.06]">
           <button
             type="button"
             onClick={() => onOpenSection('edit-profile')}
-            className="group flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-white/[0.03]"
+            className="group flex w-full items-center justify-between gap-3 px-1 py-3.5 text-left transition-colors hover:bg-white/[0.025]"
           >
             <span className="flex min-w-0 items-center gap-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-400/[0.12] ring-1 ring-violet-300/20">
@@ -847,7 +837,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenSection('settings')}
-            className="group flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-white/[0.03]"
+            className="group flex w-full items-center justify-between gap-3 px-1 py-3.5 text-left transition-colors hover:bg-white/[0.025]"
           >
             <span className="flex min-w-0 items-center gap-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-400/[0.12] ring-1 ring-sky-300/20">
@@ -869,9 +859,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {blockedUsers.length > 0 && (
         <section className="space-y-2.5">
           {renderSectionHeading(`Blocked (${blockedUsers.length})`, 'from-rose-400 to-pink-500')}
-          <div className="overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.02] divide-y divide-white/[0.05]">
+          <div className="divide-y divide-white/[0.05] border-t border-white/[0.06]">
             {blockedUsers.map((user) => (
-              <div key={user.uid} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+              <div key={user.uid} className="flex items-center justify-between gap-3 px-1 py-3">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <Avatar name={user.displayName} color={user.avatarColor} size="xs" />
                   <span className="truncate text-xs text-slate-200">

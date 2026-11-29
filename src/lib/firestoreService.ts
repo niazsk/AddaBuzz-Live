@@ -340,6 +340,27 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
   }
 }
 
+export function subscribeUserProfile(
+  uid: string,
+  onProfile: (profile: UserProfile) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const ref = doc(db, 'users', uid);
+  return listenWithRetry(
+    ref,
+    (snap) => {
+      if (snap.exists()) onProfile(profileFromData(snap.data()));
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+      } catch (err) {
+        if (onError && err instanceof Error) onError(err);
+      }
+    }
+  );
+}
+
 export async function isUsernameAvailable(rawUsername: string): Promise<boolean> {
   const normalized = rawUsername.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
   if (normalized.length < 3 || normalized.length > 32) return false;
@@ -1092,21 +1113,15 @@ export async function createLiveRoomDoc(
   return roomId;
 }
 
-export interface EndLiveRoomResult {
-  status: 'TRANSFERRED' | 'ENDED';
-  successorUid?: string;
-  successorName?: string;
-}
-
-export async function endLiveRoomDoc(roomId: string): Promise<EndLiveRoomResult> {
+export async function endLiveRoomDoc(roomId: string): Promise<void> {
   try {
-    return await runTransaction(db, async (tx) => {
+    await runTransaction(db, async (tx) => {
       const roomRef = doc(db, 'liveRooms', roomId);
       const roomSnap = await tx.get(roomRef);
       if (!roomSnap.exists()) throw new Error('Live room not found.');
 
       const roomData = roomSnap.data();
-      if (roomData.status !== 'LIVE') return { status: 'ENDED' };
+      if (roomData.status !== 'LIVE') return;
 
       const seatCount = normalizeSeatCount(roomData.seatCount);
       const seatSnapshots = await Promise.all(
@@ -1114,66 +1129,26 @@ export async function endLiveRoomDoc(roomId: string): Promise<EndLiveRoomResult>
           tx.get(doc(db, 'liveRooms', roomId, 'seats', `seat_${index + 1}`))
         )
       );
-      const successor = seatSnapshots
-        .flatMap((seatSnap) => {
-          if (!seatSnap.exists()) return [];
-          const data = seatSnap.data();
-          return data.status === 'OCCUPIED' &&
-            data.occupantUid &&
-            data.occupantUid !== roomData.hostUid
-            ? [{ ref: seatSnap.ref, data }]
-            : [];
-        })
-        .sort((a, b) => Number(a.data.seatNumber ?? Infinity) - Number(b.data.seatNumber ?? Infinity))[0];
-
-      if (!successor) {
-        tx.update(roomRef, {
-          status: 'ENDED',
-          updatedAt: serverTimestamp(),
-        });
-        return { status: 'ENDED' };
-      }
-
-      const successorData = successor.data;
-      const successorUid = String(successorData.occupantUid ?? '');
-      if (!successorUid) throw new Error('The next host is no longer available.');
 
       tx.update(roomRef, {
-        hostUid: successorUid,
-        updatedAt: serverTimestamp(),
-      });
-      tx.update(successor.ref, {
-        status: 'AVAILABLE',
-        occupantUid: '',
-        occupantName: '',
-        occupantUsername: '',
-        occupantAvatarColor: '#6366F1',
-        occupantFrameId: '',
-        isMuted: false,
-        isSpeaking: false,
+        status: 'ENDED',
         updatedAt: serverTimestamp(),
       });
 
-      // Move new host to Seat 1 (bump any existing occupant)
-      const seat1Ref = doc(db, 'liveRooms', roomId, 'seats', 'seat_1');
-      tx.set(seat1Ref, {
-        seatNumber: 1,
-        status: 'OCCUPIED',
-        occupantUid: successorUid,
-        occupantName: successorData.occupantName ?? 'Guest',
-        occupantUsername: successorData.occupantUsername ?? '',
-        occupantAvatarColor: successorData.occupantAvatarColor ?? '#6366F1',
-        occupantFrameId: successorData.occupantFrameId ?? '',
-        isMuted: false,
-        isSpeaking: false,
-        updatedAt: serverTimestamp(),
+      seatSnapshots.forEach((seatSnap) => {
+        if (!seatSnap.exists()) return;
+        tx.update(seatSnap.ref, {
+          status: 'AVAILABLE',
+          occupantUid: '',
+          occupantName: '',
+          occupantUsername: '',
+          occupantAvatarColor: '#6366F1',
+          occupantFrameId: '',
+          isMuted: false,
+          isSpeaking: false,
+          updatedAt: serverTimestamp(),
+        });
       });
-
-      return {
-        status: 'TRANSFERRED',
-        successorUid,
-        successorName: String(successorData.occupantName ?? 'Guest'),
-      };
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `liveRooms/${roomId}`);
