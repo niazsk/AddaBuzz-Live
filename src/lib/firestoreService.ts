@@ -1092,11 +1092,73 @@ export async function createLiveRoomDoc(
   return roomId;
 }
 
-export async function endLiveRoomDoc(roomId: string): Promise<void> {
+export interface EndLiveRoomResult {
+  status: 'TRANSFERRED' | 'ENDED';
+  successorUid?: string;
+  successorName?: string;
+}
+
+export async function endLiveRoomDoc(roomId: string): Promise<EndLiveRoomResult> {
   try {
-    await updateDoc(doc(db, 'liveRooms', roomId), {
-      status: 'ENDED',
-      updatedAt: serverTimestamp(),
+    return await runTransaction(db, async (tx) => {
+      const roomRef = doc(db, 'liveRooms', roomId);
+      const roomSnap = await tx.get(roomRef);
+      if (!roomSnap.exists()) throw new Error('Live room not found.');
+
+      const roomData = roomSnap.data();
+      if (roomData.status !== 'LIVE') return { status: 'ENDED' };
+
+      const seatCount = normalizeSeatCount(roomData.seatCount);
+      const seatSnapshots = await Promise.all(
+        Array.from({ length: seatCount }, (_, index) =>
+          tx.get(doc(db, 'liveRooms', roomId, 'seats', `seat_${index + 1}`))
+        )
+      );
+      const successor = seatSnapshots
+        .flatMap((seatSnap) => {
+          if (!seatSnap.exists()) return [];
+          const data = seatSnap.data();
+          return data.status === 'OCCUPIED' &&
+            data.occupantUid &&
+            data.occupantUid !== roomData.hostUid
+            ? [{ ref: seatSnap.ref, data }]
+            : [];
+        })
+        .sort((a, b) => Number(a.data.seatNumber) - Number(b.data.seatNumber))[0];
+
+      if (!successor) {
+        tx.update(roomRef, {
+          status: 'ENDED',
+          updatedAt: serverTimestamp(),
+        });
+        return { status: 'ENDED' };
+      }
+
+      const successorData = successor.data;
+      const successorUid = String(successorData.occupantUid ?? '');
+      if (!successorUid) throw new Error('The next host is no longer available.');
+
+      tx.update(roomRef, {
+        hostUid: successorUid,
+        updatedAt: serverTimestamp(),
+      });
+      tx.update(successor.ref, {
+        status: 'AVAILABLE',
+        occupantUid: '',
+        occupantName: '',
+        occupantUsername: '',
+        occupantAvatarColor: '#6366F1',
+        occupantFrameId: '',
+        isMuted: false,
+        isSpeaking: false,
+        updatedAt: serverTimestamp(),
+      });
+
+      return {
+        status: 'TRANSFERRED',
+        successorUid,
+        successorName: String(successorData.occupantName ?? 'Guest'),
+      };
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `liveRooms/${roomId}`);
@@ -1335,23 +1397,6 @@ export async function requestRoomSeatDoc(
       }
       if (seatData.status !== 'AVAILABLE') {
         throw new Error(`Seat ${seatNumber} is no longer available.`);
-      }
-
-      // Auto-open seats: when the host does not require approval the seat is
-      // occupied immediately, no join request round-trip needed.
-      if (roomData.hostApprovalForGuests === false) {
-        tx.update(seatRef, {
-          status: 'OCCUPIED',
-          occupantUid: user.uid,
-          occupantName: clampStr(user.displayName, 64),
-          occupantUsername: clampStr(user.username, 32),
-          occupantAvatarColor: clampStr(user.avatarColor, 24),
-          occupantFrameId: clampStr(user.frameId ?? 'none', 48),
-          isMuted: false,
-          isSpeaking: true,
-          updatedAt: serverTimestamp(),
-        });
-        return 'joined' as const;
       }
 
       tx.update(seatRef, {

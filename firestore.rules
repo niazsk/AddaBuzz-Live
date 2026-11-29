@@ -1215,7 +1215,15 @@ service cloud.firestore {
         isValidId(roomId) &&
         isValidLiveRoom(incoming(), roomId) &&
         incoming().roomId == existing().roomId &&
-        incoming().hostUid == existing().hostUid &&
+        (
+          incoming().hostUid == existing().hostUid ||
+          (
+            existing().status == 'LIVE' &&
+            incoming().status == 'LIVE' &&
+            existing().hostUid == request.auth.uid &&
+            incoming().hostUid != existing().hostUid
+          )
+        ) &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (incoming().status == existing().status || existing().hostUid == request.auth.uid || isAdmin()) &&
@@ -1224,6 +1232,13 @@ service cloud.firestore {
           (
             existing().hostUid == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'status', 'viewerCount', 'updatedAt'])
+          ) ||
+          (
+            existing().status == 'LIVE' &&
+            incoming().status == 'LIVE' &&
+            existing().hostUid == request.auth.uid &&
+            incoming().hostUid != existing().hostUid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['hostUid', 'updatedAt'])
           ) ||
           (
             incoming().diff(existing()).affectedKeys().hasOnly(['viewerCount', 'updatedAt']) &&
@@ -1250,20 +1265,25 @@ service cloud.firestore {
               !isHostTakingSeat(roomId, incoming())
             ) ||
             (
+              existing().status == 'OCCUPIED' &&
+              existing().occupantUid != request.auth.uid &&
+              incoming().status == 'AVAILABLE' &&
+              get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/liveRooms/$(roomId)).data.status == 'LIVE' &&
+              getAfter(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == existing().occupantUid &&
+              getAfter(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid !=
+                get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'occupantUid', 'occupantName', 'occupantUsername',
+                'occupantAvatarColor', 'occupantFrameId', 'isMuted', 'isSpeaking', 'updatedAt'
+              ])
+            ) ||
+            (
               existing().status == 'AVAILABLE' &&
               incoming().status == 'REQUESTED' &&
               canViewRoom(roomId) &&
               get(/databases/$(database)/documents/liveRooms/$(roomId)).data.allowGuestRequests != false &&
               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-            ) ||
-            (
-              existing().status == 'AVAILABLE' &&
-              incoming().status == 'OCCUPIED' &&
-              incoming().occupantUid == request.auth.uid &&
-              canViewRoom(roomId) &&
-              get(/databases/$(database)/documents/liveRooms/$(roomId)).data.allowGuestRequests != false &&
-              get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostApprovalForGuests == false &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'occupantUid', 'occupantName', 'occupantUsername', 'occupantAvatarColor', 'occupantFrameId', 'isMuted', 'isSpeaking', 'updatedAt'])
             ) ||
             (
               existing().status == 'OCCUPIED' &&

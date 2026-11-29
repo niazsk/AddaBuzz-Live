@@ -14,7 +14,6 @@ import {
   Heart,
   Loader2,
   Lock,
-  LogOut,
   MessagesSquare,
   Mic,
   MicOff,
@@ -207,7 +206,7 @@ const SeatNameRow: React.FC<{ name: string; showHostBadge?: boolean; compact?: b
   showHostBadge = false,
   compact = false,
 }) => (
-  <div className="flex max-w-full items-center justify-center gap-1">
+  <div className="flex min-w-0 max-w-full items-center justify-center gap-1">
     {showHostBadge && (
       <span className="grid h-3 w-3 shrink-0 place-items-center rounded-full bg-emerald-500 ring-1 ring-emerald-300/60">
         <Crown className="h-2 w-2 text-white" strokeWidth={2.75} />
@@ -215,22 +214,25 @@ const SeatNameRow: React.FC<{ name: string; showHostBadge?: boolean; compact?: b
     )}
     <p
       className={`truncate font-semibold text-white ${compact ? 'text-[9.5px]' : 'text-[10.5px]'}`}
-      style={{ textShadow: NAME_TEXT_SHADOW, maxWidth: 65 }}
+      style={{ textShadow: NAME_TEXT_SHADOW, maxWidth: 110 }}
     >
       {name}
     </p>
   </div>
 );
 
-/** Seat gift/charm counter: pink gift icon + bold abbreviated white number. */
-const SeatGiftCounter: React.FC<{ count: number; compact?: boolean }> = ({ count, compact = false }) => (
-  <div className="flex items-center justify-center gap-1">
+/** Diamonds received from gifts, shown beside the seat name. */
+const SeatGiftCounter: React.FC<{ diamonds: number; compact?: boolean }> = ({
+  diamonds,
+  compact = false,
+}) => (
+  <div className="flex shrink-0 items-center justify-center gap-1">
     <Gift className={`${compact ? 'h-2 w-2' : 'h-2.5 w-2.5'} shrink-0 text-rose-400`} strokeWidth={2.75} />
     <span
       className={`font-bold text-white tabular-nums ${compact ? 'text-[9px]' : 'text-[10px]'}`}
       style={{ textShadow: '0 1px 2px rgba(0, 0, 0, 0.8)' }}
     >
-      {formatCompact(count)}
+      {formatCompact(diamonds)}
     </span>
   </div>
 );
@@ -292,7 +294,6 @@ interface LiveRoomViewProps {
     recipientUid?: string
   ) => Promise<number | null>;
   onRequestSeat: (roomId: string, seatNumber: number) => void;
-  onLeaveSeat: (roomId: string, seatNumber: number) => void;
   onApproveJoinRequest: (roomId: string, request: JoinRequest) => void;
   onRejectJoinRequest: (roomId: string, request: JoinRequest) => void;
   onToggleSeatLock: (roomId: string, seat: GuestSeat) => void;
@@ -333,7 +334,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   onSendGift,
   onSendLuckyGift,
   onRequestSeat,
-  onLeaveSeat,
   onApproveJoinRequest,
   onRejectJoinRequest,
   onToggleSeatLock,
@@ -367,7 +367,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const allowGuestRequests = room.allowGuestRequests !== false;
   const allowViewerComments = room.allowViewerComments !== false;
   const allowGifts = room.allowGifts !== false;
-  const hostApprovalForGuests = room.hostApprovalForGuests !== false;
   const mySeat = useMemo(
     () =>
       currentUser
@@ -485,45 +484,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const selectedGiftTarget =
     giftTargets.find((t) => t.uid === giftTargetUid) ?? giftTargets[0];
 
-  // Tapping a seat (host or guest) sends a gift / lucky gift straight to them,
-  // even when that person is not in the default target list (own seat, host).
-  const [giftTargetOverride, setGiftTargetOverride] = useState<{
-    uid: string;
-    name: string;
-    username: string;
-    avatarColor?: string;
-    avatarUrl?: string;
-    isHost: boolean;
-    seatNumber?: number;
-  } | null>(null);
-  const activeGiftTarget = giftTargetOverride ?? selectedGiftTarget;
-
-  const openGiftForUid = (
-    uid: string,
-    name: string,
-    username?: string,
-    avatarColor?: string,
-    avatarUrl?: string,
-    isHost?: boolean,
-    seatNumber?: number
-  ) => {
-    if (!currentUser) {
-      onOpenAuth();
-      return;
-    }
-    if (isOfflineSimulated) return;
-    setGiftTargetUid(uid);
-    setGiftTargetOverride({
-      uid,
-      name,
-      username: username ?? 'user',
-      avatarColor,
-      avatarUrl,
-      isHost: Boolean(isHost),
-      seatNumber,
-    });
-    setShowGiftTray(true);
-  };
+  const activeGiftTarget = selectedGiftTarget;
 
   // Diamonds each participant has received from gifts in this room.
   const giftEarnings = useMemo(() => {
@@ -532,16 +493,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       if (!comment.isGiftEvent || !comment.giftRecipientUid) return;
       const amount = Number(comment.giftRecipientDiamonds ?? 0);
       totals.set(comment.giftRecipientUid, (totals.get(comment.giftRecipientUid) ?? 0) + amount);
-    });
-    return totals;
-  }, [comments]);
-
-  // Number of gifts each participant has received in this room (count, not diamonds).
-  const giftCounts = useMemo(() => {
-    const totals = new Map<string, number>();
-    comments.forEach((comment) => {
-      if (!comment.isGiftEvent || !comment.giftRecipientUid) return;
-      totals.set(comment.giftRecipientUid, (totals.get(comment.giftRecipientUid) ?? 0) + 1);
     });
     return totals;
   }, [comments]);
@@ -555,10 +506,15 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const giftsAllowed = allowGifts || isOwnerHost || isAdminUser;
 
   useEffect(() => {
-    if (showGiftTray && !giftTargets.some((t) => t.uid === giftTargetUid)) {
+    if (!showGiftTray) return;
+    if (!giftsAllowed) {
+      setShowGiftTray(false);
+      return;
+    }
+    if (!giftTargets.some((t) => t.uid === giftTargetUid)) {
       setGiftTargetUid(giftTargets[0]?.uid ?? '');
     }
-  }, [showGiftTray, giftTargets, giftTargetUid]);
+  }, [showGiftTray, giftTargets, giftTargetUid, giftsAllowed]);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
 
   // Gift effect queue — every new gift event in room chat drives an overlay effect
@@ -625,6 +581,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   // batch is sent sequentially and stops the moment one fails (e.g. funds).
   const openLucky = async () => {
     if (!currentUser || luckyBusy || isOfflineSimulated || !activeGiftTarget) return;
+    if (!giftsAllowed) return;
     if (coinBalance < luckyBox.price * luckyQty) return;
     setLuckyBusy(true);
     for (let i = 0; i < luckyQty; i += 1) {
@@ -1003,8 +960,27 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
   // Multi-guest: the chat input stays hidden until the Chat option is tapped.
   const [chatInputOpen, setChatInputOpen] = useState(false);
+  const [liveViewport, setLiveViewport] = useState<{ height: number; offsetTop: number } | null>(null);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () =>
+      setLiveViewport({ height: viewport.height, offsetTop: viewport.offsetTop });
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+    };
+  }, []);
   const focusChat = () => {
     if (boardTab !== 'chat') setBoardTab('chat');
+    // Chat must win over the floating gift/game boards, otherwise the tray
+    // keeps covering the chat it just opened.
+    if (showGiftTray) {
+      setShowGiftTray(false);
+    }
     if (!isSolo) setChatInputOpen((open) => !open);
     window.setTimeout(() => chatInputRef.current?.focus(), 60);
   };
@@ -1158,7 +1134,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const compactStage = seats.length > 10 && stageLayout.tile < 118;
 
   useEffect(() => {
-    if (isSolo || boardTab !== 'chat') return;
+    if (isSolo) return;
     const el = stageRef.current;
     if (!el) return;
 
@@ -1192,7 +1168,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         // Prefer the 5-column reference layout: divide the area score by how
         // far the column count sits from 5 (5 cols wins whenever it fits).
         const score =
-          (cellW * Math.exp(-Math.abs(Math.log(ratio)) * 1.2)) / (1 + Math.abs(cols - 5));
+          (cellW * Math.exp(-Math.abs(Math.log(ratio)) * 1.2)) /
+          (1 + Math.abs(cols - 5)) *
+          (rowH < 64 ? 0.25 : 1) *
+          (cellW < 52 ? 0.35 : 1);
         if (score > best.score) {
           best = {
             cols,
@@ -1279,7 +1258,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
   // Same compact option strip in both chat and game mode so the controls never change shape.
   const renderOptionStrip = () => (
-    <div className="flex items-center justify-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="mx-auto flex h-10 w-fit max-w-full shrink-0 items-center gap-1 overflow-x-auto rounded-2xl border border-white/[0.08] bg-black/55 px-1.5 shadow-[0_12px_35px_-18px_rgba(0,0,0,0.95)] backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {canPublishLocalMedia && (
         <>
           <button
@@ -1344,7 +1323,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             onOpenAuth();
             return;
           }
-          if (!giftsAllowed || giftTargets.length === 0) return;
+          if (!giftsAllowed || (!isOwnerHost && giftTargets.length === 0)) return;
+          if (!showGiftTray) setChatInputOpen(false);
           setGiftTargetUid((uid) =>
             giftTargets.some((t) => t.uid === uid) ? uid : giftTargets[0]?.uid ?? ''
           );
@@ -1353,9 +1333,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         disabled={
           isOfflineSimulated ||
           !giftsAllowed ||
-          (currentUser !== null && giftTargets.length === 0)
+          (!isOwnerHost && currentUser !== null && giftTargets.length === 0)
         }
-        aria-label="Send gift"
+        aria-label="Browse gifts"
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 disabled:opacity-40 ${
           showGiftTray
             ? 'bg-gradient-to-br from-amber-400 to-orange-500 text-[#1A1206]'
@@ -1456,7 +1436,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         <button
           type="button"
           onClick={() => {
-            setGiftTargetOverride(null);
             setShowGiftTray(false);
           }}
           aria-label="Close gift tray"
@@ -1481,7 +1460,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 key={target.uid}
                 type="button"
                 disabled={luckyBusy}
-                onClick={() => setGiftTargetUid(target.uid)}
+                onClick={() => {
+                  setGiftTargetUid(target.uid);
+                }}
                 aria-pressed={active}
                 className={`flex h-8 shrink-0 items-center gap-1 rounded-lg border py-0.5 pl-1 pr-1.5 transition-all disabled:opacity-60 ${
                   active
@@ -1519,7 +1500,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
       {giftTab === 'lucky' ? (
         <>
-          <div className="flex min-h-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="grid grid-cols-4 gap-1.5">
             {LUCKY_GIFTS.map((box) => {
               const selected = box.giftId === luckyBoxId;
               const affordable = box.price <= coinBalance;
@@ -1530,7 +1512,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   disabled={luckyBusy}
                   onClick={() => setLuckyBoxId(box.giftId)}
                   aria-label={`Select ${box.name}, ${box.price} coins`}
-                  className={`relative flex w-[58px] shrink-0 flex-col items-center gap-0.5 rounded-xl border px-1 py-1 transition-all disabled:opacity-60 ${
+                  className={`relative flex w-full flex-col items-center gap-0.5 rounded-xl border px-1 py-1.5 transition-all disabled:opacity-60 ${
                     selected
                       ? 'border-amber-300/60 bg-[linear-gradient(180deg,rgba(251,191,36,0.16),rgba(236,72,153,0.07))] shadow-[0_0_12px_rgba(251,191,36,0.20)]'
                       : 'border-white/[0.06] bg-white/[0.03] hover:bg-white/[0.06]'
@@ -1555,6 +1537,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 </button>
               );
             })}
+            </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 border-t border-white/[0.08] px-2 py-1.5">
             <div className="flex h-7 shrink-0 items-center rounded-lg border border-white/[0.08] bg-white/[0.04] p-0.5">
@@ -1580,6 +1563,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 !currentUser ||
                 luckyBusy ||
                 isOfflineSimulated ||
+                !giftsAllowed ||
                 !activeGiftTarget ||
                 coinBalance < luckyBox.price * luckyQty
               }
@@ -1626,7 +1610,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               );
             })}
           </div>
-          <div className="flex min-h-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="grid grid-cols-5 gap-1.5">
             {visibleGifts.map((gift) => {
               const selected = gift.giftId === selectedGiftId;
               const affordable = gift.price <= coinBalance;
@@ -1639,7 +1624,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   onClick={() => setSelectedGiftId(gift.giftId)}
                   aria-label={`Select ${gift.name}, ${gift.price} coins`}
                   title={gift.name}
-                  className={`relative flex w-[58px] shrink-0 flex-col items-center gap-0.5 rounded-xl border px-1 py-1 transition-all duration-150 disabled:opacity-45 ${
+                  className={`relative flex w-full flex-col items-center gap-0.5 rounded-xl border px-1 py-1.5 transition-all duration-150 disabled:opacity-45 ${
                     selected ? '' : 'border-white/[0.06] bg-white/[0.03] hover:bg-white/[0.06]'
                   }`}
                   style={
@@ -1677,6 +1662,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 </button>
               );
             })}
+            </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 border-t border-white/[0.08] px-2 py-1.5">
             {selectedGift ? (
@@ -1713,7 +1699,13 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 </span>
                 <button
                   type="button"
-                  disabled={!currentUser || isOfflineSimulated || coinBalance < selectedGift.price}
+                  disabled={
+                    !currentUser ||
+                    isOfflineSimulated ||
+                    !giftsAllowed ||
+                    !activeGiftTarget ||
+                    coinBalance < selectedGift.price
+                  }
                   onClick={() => {
                     if (!activeGiftTarget) return;
                     onSendGift(room.roomId, selectedGift, activeGiftTarget.uid);
@@ -1741,7 +1733,14 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   );
 
   return (
-    <div className={`theme-dark-stage fixed inset-0 bg-[#07080D] text-white overflow-hidden ${isSolo ? '' : 'flex flex-col'}`}>
+    <div
+      className={`theme-dark-stage fixed inset-0 bg-[#07080D] text-white overflow-hidden ${isSolo ? '' : 'flex flex-col'}`}
+      style={
+        liveViewport
+          ? { height: `${liveViewport.height}px`, top: `${liveViewport.offsetTop}px` }
+          : undefined
+      }
+    >
       {/* Stage background: solo = full-screen host feed; multi-guest = ambient gradient (host lives in Seat 1) */}
       <div className="absolute inset-0">
         {isSolo ? (
@@ -1859,25 +1858,15 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 gap: `${stageLayout.gap}px`,
               }}
             >
-            {/* Seat 1 — Host (tap to send gift / lucky gift) */}
-            <div
-              onClick={(e) => {
-                if ((e.target as HTMLElement).closest('button')) return;
-                openGiftForUid(
-                  host.uid,
-                  host.displayName,
-                  host.username,
-                  host.avatarColor,
-                  host.avatarUrl,
-                  true
-                );
-              }}
-              className={`group relative col-span-2 row-span-2 rounded-[26px] p-px transition-all duration-300 sm:rounded-[28px] ${
-                hostSpeaking
-                  ? 'bg-gradient-to-br from-fuchsia-400/80 via-violet-400/30 to-sky-400/50 shadow-[0_0_0_1px_rgba(217,70,239,0.25),0_30px_70px_-28px_rgba(217,70,239,0.55)]'
-                  : 'bg-gradient-to-br from-white/25 via-white/[0.07] to-white/15 shadow-[0_30px_70px_-36px_rgba(0,0,0,0.95)]'
-              }`}
-            >
+            {/* Seat 1 — Host */}
+            <div className="relative col-span-2 row-span-2">
+              <div
+                className={`group absolute inset-x-0 top-0 bottom-6 rounded-[26px] p-px transition-all duration-300 sm:rounded-[28px] ${
+                  hostSpeaking
+                    ? 'bg-gradient-to-br from-fuchsia-400/80 via-violet-400/30 to-sky-400/50 shadow-[0_0_0_1px_rgba(217,70,239,0.25),0_30px_70px_-28px_rgba(217,70,239,0.55)]'
+                    : 'bg-gradient-to-br from-white/25 via-white/[0.07] to-white/15 shadow-[0_30px_70px_-36px_rgba(0,0,0,0.95)]'
+                }`}
+              >
               <div className="relative h-full w-full overflow-hidden rounded-[25px] bg-[#0B0D16] sm:rounded-[27px]">
               <span className="pointer-events-none absolute inset-x-8 top-0 z-10 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
               {isOwnerHost && mediaActive && !cameraOff && room.mode !== 'AUDIO' ? (
@@ -1914,7 +1903,13 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       name={host.displayName}
                       color={host.avatarColor}
                       avatarUrl={host.avatarUrl}
-                      sizePx={Math.min(60, Math.max(48, Math.round(stageLayout.tile * 1.15)))}
+                      sizePx={Math.min(
+                        60,
+                        Math.max(
+                          32,
+                          Math.round((stageLayout.rowH * 2 + stageLayout.gap - 24) * 0.55)
+                        )
+                      )}
                       speaking={hostSpeaking}
                       frameId={host.frameId}
                       showCrown
@@ -1922,36 +1917,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   </div>
                 </>
               )}
-              {!isOwnerHost && giftsAllowed && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!currentUser) {
-                      onOpenAuth();
-                      return;
-                    }
-                    setGiftTargetUid(host.uid);
-                    setShowGiftTray(true);
-                  }}
-                  aria-label={`Send a gift to ${host.displayName}`}
-                  className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-black/45 px-2 py-1 text-[9px] font-bold text-amber-300 ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-amber-500/85 hover:text-[#1A1206]"
-                >
-                  <Gift className="w-3 h-3" />
-                  <span>Gift</span>
-                </button>
-              )}
-              {/* Host identity: badge + name + gift counter (reference design) */}
-              <div className="absolute inset-x-2 bottom-2 z-10 flex flex-col items-center gap-0.5 rounded-xl bg-black/35 px-2 py-1.5 backdrop-blur-sm">
-                <div className="flex max-w-full items-center gap-1.5">
-                  <SeatNameRow name={host.displayName} showHostBadge />
-                  {micMuted && isOwnerHost ? (
-                    <MicOff className="h-3 w-3 shrink-0 text-rose-300" />
-                  ) : (
-                    <Mic className="h-3 w-3 shrink-0 text-emerald-300" />
-                  )}
-                </div>
-                <SeatGiftCounter count={giftCounts.get(host.uid) ?? 0} />
               </div>
+              </div>
+              <div className="absolute inset-x-1 bottom-0 z-20 flex h-6 min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-lg bg-black/60 px-2 ring-1 ring-white/10 backdrop-blur-sm">
+                <SeatNameRow name={host.displayName} showHostBadge compact />
+                <SeatGiftCounter diamonds={giftEarnings.get(host.uid) ?? 0} compact />
               </div>
             </div>
 
@@ -1975,28 +1945,19 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               const seatHasVideo = Boolean(
                 seatVideoStream && seatVideoStream.getVideoTracks().length > 0
               );
-              const avatarPx = Math.max(40, Math.min(54, stageLayout.tile - 8));
+              const tinySeat = stageLayout.rowH < 60;
+              const seatLabelH = tinySeat ? 17 : 22;
+              const seatVisualH = Math.max(18, stageLayout.rowH - seatLabelH);
+              const avatarPx = Math.max(
+                18,
+                Math.min(54, (seatVisualH - 8) / 1.65, stageLayout.tile - 16)
+              );
               return (
-                <div
-                  key={seat.seatNumber}
-                  className="relative"
-                  onClick={(e) => {
-                    // Tapping a seat opens the gift/lucky tray for that person.
-                    if (!isOccupied || !seat.occupantUid) return;
-                    if ((e.target as HTMLElement).closest('button')) return;
-                    openGiftForUid(
-                      seat.occupantUid,
-                      seat.occupantName ?? 'Guest',
-                      seat.occupantUsername,
-                      seat.occupantAvatarColor,
-                      seatOccupant?.avatarUrl,
-                      false,
-                      seat.seatNumber
-                    );
-                  }}
-                >
+                <div key={seat.seatNumber} className="relative">
                   <div
-                    className={`group relative h-full w-full overflow-hidden rounded-[18px] backdrop-blur-md transition-all duration-300 sm:rounded-[22px] ${
+                    className={`group absolute inset-x-0 top-0 rounded-[18px] backdrop-blur-md transition-all duration-300 sm:rounded-[22px] ${
+                      isOccupied && !seatHasVideo ? 'overflow-visible' : 'overflow-hidden'
+                    } ${
                       isOccupied
                         ? seatHasVideo
                           ? seat.isSpeaking && !seat.isMuted
@@ -2011,6 +1972,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                             ? 'border border-sky-400/40 bg-gradient-to-b from-sky-500/[0.14] to-white/[0.02]'
                             : 'border border-white/[0.06] bg-gradient-to-b from-white/[0.04] to-white/[0.01] hover:-translate-y-0.5 hover:border-violet-300/40 hover:from-violet-500/[0.1] hover:to-white/[0.02] hover:shadow-[0_18px_38px_-24px_rgba(139,92,246,0.55)]'
                     }`}
+                    style={{ bottom: seatLabelH }}
                   >
                   {!(isOccupied && !seatHasVideo) && (
                     <span className="pointer-events-none absolute inset-x-5 top-0 z-10 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
@@ -2031,24 +1993,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           speaking={seat.isSpeaking && !seat.isMuted}
                         />
                       ) : null}
-                      {seatHasVideo ? (
-                        <div className="absolute inset-x-1 bottom-1 z-10 flex flex-col items-center gap-0.5 rounded-xl bg-black/35 px-1.5 py-1 backdrop-blur-sm">
-                          <div className="flex max-w-full items-center gap-1">
-                            <SeatNameRow
-                              name={seat.occupantName ?? 'Guest'}
-                              compact={compactStage}
-                            />
-                            {seat.isMuted && (
-                              <MicOff className="h-2.5 w-2.5 shrink-0 text-rose-300" />
-                            )}
-                          </div>
-                          <SeatGiftCounter
-                            count={seat.occupantUid ? giftCounts.get(seat.occupantUid) ?? 0 : 0}
-                            compact={compactStage}
-                          />
-                        </div>
-                      ) : (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-1">
+                      {seatHasVideo ? null : (
+                        <div className="absolute inset-0 flex items-center justify-center pb-1">
                           <SeatAvatar
                             name={seat.occupantName ?? 'Guest'}
                             color={seat.occupantAvatarColor}
@@ -2057,38 +2003,16 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                             speaking={seat.isSpeaking && !seat.isMuted}
                             frameId={seat.occupantFrameId}
                           />
-                          <SeatNameRow
-                            name={seat.occupantName ?? 'Guest'}
-                            compact={compactStage}
-                          />
-                          <SeatGiftCounter
-                            count={seat.occupantUid ? giftCounts.get(seat.occupantUid) ?? 0 : 0}
-                            compact={compactStage}
-                          />
-                          {isMySeat && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                stopLocalMedia();
-                                onLeaveSeat(room.roomId, seat.seatNumber);
-                              }}
-                              className="mt-0.5 inline-flex items-center gap-0.5 rounded-full bg-white/[0.06] px-1.5 py-px text-[8px] font-semibold text-slate-300 ring-1 ring-white/10 transition-colors hover:text-white"
-                            >
-                              <LogOut className="h-2 w-2" />
-                              Leave
-                            </button>
-                          )}
-                          {seat.isMuted && (
-                            <span className="absolute right-1 top-1 z-10 grid h-3.5 w-3.5 place-items-center rounded-full bg-black/60 ring-1 ring-rose-300/40">
-                              <MicOff className="h-2 w-2 text-rose-300" />
-                            </span>
-                          )}
                         </div>
                       )}
-                      <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-black/45 px-2 py-0.5 text-[9px] font-semibold text-white/75 ring-1 ring-white/10 backdrop-blur-sm">
+                      <span className={`absolute left-1 top-1 z-10 rounded-full bg-black/50 font-semibold tabular-nums text-white/80 ring-1 ring-white/10 backdrop-blur-sm ${tinySeat ? 'px-1.5 py-0 text-[8px]' : 'px-2 py-0.5 text-[9px]'}`}>
                         {seat.seatNumber}
                       </span>
+                      {seat.isMuted && !canModerateSeats && (
+                        <span className="absolute right-1 top-1 z-10 grid h-4 w-4 place-items-center rounded-full bg-black/60 ring-1 ring-rose-300/40">
+                          <MicOff className="h-2 w-2 text-rose-300" />
+                        </span>
+                      )}
                       {/* Seat actions: mute only (no close/remove option per request) */}
                       <div className="absolute top-1.5 right-1.5 z-10 flex items-center gap-1">
                         {canModerateSeats && !compactStage && (
@@ -2096,7 +2020,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                             type="button"
                             onClick={() => onToggleMuteGuest(room.roomId, seat)}
                             aria-label={seat.isMuted ? 'Unmute guest' : 'Mute guest'}
-                            className="flex h-6 w-6 items-center justify-center rounded-full bg-black/45 text-slate-200 ring-1 ring-white/10 backdrop-blur-sm transition-colors hover:bg-black/65"
+                            className="flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-slate-200 ring-1 ring-white/10 backdrop-blur-sm transition-colors hover:bg-black/75"
                           >
                             {seat.isMuted ? (
                               <MicOff className="w-3 h-3" />
@@ -2105,33 +2029,13 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                             )}
                           </button>
                         )}
-                        {!isMySeat && seat.occupantUid && giftsAllowed && !compactStage && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openGiftForUid(
-                                seat.occupantUid!,
-                                seat.occupantName ?? 'Guest',
-                                seat.occupantUsername,
-                                seat.occupantAvatarColor,
-                                seatOccupant?.avatarUrl,
-                                false,
-                                seat.seatNumber
-                              )
-                            }
-                            aria-label={`Send a gift to ${seat.occupantName ?? 'guest'}`}
-                            className="flex h-6 w-6 items-center justify-center rounded-full bg-black/45 text-amber-300 ring-1 ring-white/10 backdrop-blur-sm transition-colors hover:bg-amber-500/70"
-                          >
-                            <Gift className="w-3 h-3" />
-                          </button>
-                        )}
                       </div>
                     </>
                   ) : isLocked ? (
                     <div className="absolute inset-0">
                       {/* Chair covers the whole seat; lock + label ride on top. */}
                       <Armchair
-                        className={`absolute inset-0 h-full w-full p-[18%] ${seatBadgeTone.gold.icon}`}
+                        className={`absolute left-1/2 top-1/2 h-[62%] w-[62%] max-h-14 max-w-14 -translate-x-1/2 -translate-y-1/2 ${seatBadgeTone.gold.icon}`}
                         strokeWidth={1.5}
                       />
                       <span className="pointer-events-none absolute right-1.5 top-1.5 z-10 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/85 ring-1 ring-white/20">
@@ -2189,7 +2093,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       {isOwnerHost ? (
                         <>
                           <Armchair
-                            className={`absolute inset-0 h-full w-full p-[18%] ${seatBadgeTone.gold.icon}`}
+                            className={`absolute left-1/2 top-1/2 h-[62%] w-[62%] max-h-14 max-w-14 -translate-x-1/2 -translate-y-1/2 ${seatBadgeTone.gold.icon}`}
                             strokeWidth={1.5}
                           />
                           {!compactStage && (
@@ -2207,30 +2111,24 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                             aria-label={
                               canModerateSeats
                                 ? `Take seat ${seat.seatNumber}`
-                                : `Request seat ${seat.seatNumber}${
-                                    hostApprovalForGuests
-                                      ? ', host approval required'
-                                      : ', instant join'
-                                  }`
+                                : `Request seat ${seat.seatNumber}, host approval required`
                             }
                             title={
                               canModerateSeats
                                 ? 'Take this seat'
-                                : hostApprovalForGuests
-                                  ? 'Request seat — the host approves guests'
-                                  : 'Join seat instantly'
+                                : 'Request seat — the host approves guests'
                             }
                             className={`absolute inset-0 h-full w-full transition-all active:scale-[0.98] disabled:opacity-40 ${
                               seatBadgeTone.gold.glow
                             }`}
                           >
                             <Armchair
-                              className={`absolute inset-0 h-full w-full p-[18%] ${seatBadgeTone.gold.icon}`}
+                              className={`absolute left-1/2 top-1/2 h-[62%] w-[62%] max-h-14 max-w-14 -translate-x-1/2 -translate-y-1/2 ${seatBadgeTone.gold.icon}`}
                               strokeWidth={1.5}
                             />
                             <span
                               className={`pointer-events-none absolute right-1.5 top-1.5 z-10 flex items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-violet-600 font-bold text-white ring-1 ring-black/50 ${
-                                compactStage ? 'h-3 w-3 text-[7px]' : 'h-4 w-4 text-[9px]'
+                                compactStage ? 'h-4 w-4 text-[9px]' : 'h-5 w-5 text-[11px]'
                               }`}
                             >
                               +
@@ -2245,7 +2143,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       ) : (
                         <>
                           <Armchair
-                            className={`absolute inset-0 h-full w-full p-[18%] ${seatBadgeTone.slate.icon}`}
+                            className={`absolute left-1/2 top-1/2 h-[62%] w-[62%] max-h-14 max-w-14 -translate-x-1/2 -translate-y-1/2 ${seatBadgeTone.slate.icon}`}
                             strokeWidth={1.5}
                           />
                           {!compactStage && (
@@ -2278,25 +2176,26 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     </div>
                   )}
                   </div>
+                  {isOccupied && (
+                    <div
+                      className="absolute inset-x-0 bottom-0 z-20 flex min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-lg bg-black/60 px-1 ring-1 ring-white/10 backdrop-blur-sm"
+                      style={{ height: seatLabelH }}
+                    >
+                      <SeatNameRow
+                        name={seat.occupantName ?? 'Guest'}
+                        compact={compactStage || tinySeat}
+                      />
+                      <SeatGiftCounter
+                        diamonds={seat.occupantUid ? giftEarnings.get(seat.occupantUid) ?? 0 : 0}
+                        compact
+                      />
+                    </div>
+                  )}
                 </div>
               );
             })}
             </div>
           </div>
-          )}
-          {/* Gift / Lucky opens in the same compact floating board as the mini games. */}
-          {showGiftTray && (
-            <div className="gfx-sheet pointer-events-auto absolute inset-x-3 bottom-3 z-30 mx-auto flex max-h-[55%] max-w-[420px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
-              {giftTrayContent}
-            </div>
-          )}
-          {/* Games open in a small mini board; the seats stay exactly as they are. */}
-          {boardTab !== 'chat' && !showGiftTray && (
-            <div className="pointer-events-auto absolute inset-x-3 bottom-3 z-30 mx-auto w-full max-w-[420px]">
-              <div className="max-h-[55%] overflow-y-auto rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {gameBoardContent}
-              </div>
-            </div>
           )}
         </div>
       )}
@@ -2465,7 +2364,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
       {/* Bottom stack: chat, controls, input — content anchors to the bottom so
           controls never drift down when the chat input opens (it overlays). */}
-      <div className={`${isSolo ? 'absolute inset-x-0 bottom-0' : 'relative order-3 shrink-0 h-[calc(min(32vh,320px)+5rem)]'} z-10 flex flex-col justify-end gap-2.5 px-3 sm:px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]`}>
+      <div className={`${isSolo ? 'absolute inset-x-0 bottom-0' : 'relative order-3 h-[calc(min(32dvh,320px)+5rem)] shrink-0'} z-10 flex min-h-0 flex-col justify-end gap-2 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:px-4`}>
         {/* Live game board header (solo rooms; multi-guest shows the seat strip instead) */}
         {boardTab !== 'chat' && isSolo && (
           <div className="flex items-center justify-between pb-1">
@@ -2484,7 +2383,15 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           </div>
         )}
 
-        {(boardTab === 'chat' || !isSolo) && !showGiftTray ? (
+        {!isSolo && showGiftTray ? (
+          <div className="gfx-sheet flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
+            {giftTrayContent}
+          </div>
+        ) : !isSolo && boardTab !== 'chat' ? (
+          <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto rounded-2xl border border-white/10 bg-[#0B0D16]/90 shadow-2xl backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {gameBoardContent}
+          </div>
+        ) : boardTab === 'chat' && !showGiftTray ? (
         isSolo ? (
           <div
             ref={chatScrollRef}
@@ -2503,15 +2410,15 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 return (
                   <div key={comment.id} className="flex flex-col items-start gap-1">
                     <div
-                      className={`block w-fit max-w-full rounded-2xl px-4 py-2.5 backdrop-blur-sm ${
+                      className={`block w-fit max-w-full rounded-2xl backdrop-blur-sm ${
                         comment.isGiftEvent
-                          ? 'border border-amber-300/30 bg-gradient-to-r from-amber-500/70 to-orange-600/60'
-                          : 'bg-black/55'
+                          ? 'bg-amber-950/30 px-3 py-2 ring-1 ring-amber-300/20'
+                          : 'bg-black/55 px-4 py-2.5'
                       }`}
                     >
                       {comment.isGiftEvent && comment.giftId ? (
                         <>
-                          <span className="mr-2 text-sm font-bold text-cyan-300">
+                          <span className="mr-2 text-xs font-bold text-amber-200">
                             {comment.displayName}
                           </span>
                           {(GIFT_BY_ID.get(comment.giftId) ??
@@ -2525,7 +2432,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                               className="mr-1.5 inline-block align-middle"
                             />
                           )}
-                          <span className="text-sm leading-relaxed text-white">
+                          <span className="text-xs leading-relaxed text-white/90">
                             {comment.text}
                           </span>
                           <span className="ml-2 align-middle text-[10px] tabular-nums text-white/45">
@@ -2611,7 +2518,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       return (
                         <div
                           key={comment.id}
-                          className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-xl border border-amber-300/30 bg-gradient-to-r from-amber-500/45 to-orange-600/35 px-2.5 py-1.5 backdrop-blur-md"
+                          className="inline-flex w-fit max-w-full flex-wrap items-center gap-x-1 gap-y-0.5 rounded-[10px] bg-amber-950/25 px-2 py-1 ring-1 ring-amber-300/15 backdrop-blur-sm"
                         >
                           {comment.giftId &&
                             (GIFT_BY_ID.get(comment.giftId) ??
@@ -2626,13 +2533,13 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                               />
                             )}
                           <span
-                            className="shrink-0 text-[11px] font-bold"
-                            style={{ color: '#FDE047', textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}
+                            className="shrink-0 text-[10.5px] font-bold text-amber-200"
+                            style={{ textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}
                           >
                             {comment.displayName}
                           </span>
                           <span
-                            className="truncate text-[11px] text-white"
+                            className="min-w-0 break-words text-[10.5px] text-white/90"
                             style={{ textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}
                           >
                             {comment.text}
@@ -2640,7 +2547,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                         </div>
                       );
                     }
-                    return <RoomChatMessage key={comment.id} comment={comment} compact />;
+                    return <RoomChatMessage key={comment.id} comment={comment} />;
                 })}
               </div>
           </div>
@@ -2708,9 +2615,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         )}
 
         {/* Bottom input + live toolbar (chat mode; game mode uses the compact row below) */}
-        {(isSolo || boardTab === 'chat') && (
+        {(isSolo || (boardTab === 'chat' && !showGiftTray)) && (
         <form onSubmit={handleSubmitChat} className="flex flex-col gap-2">
-          {(isSolo || chatInputOpen) && (
+          {!showGiftTray && boardTab === 'chat' && (isSolo || chatInputOpen) && (
           <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
@@ -2719,6 +2626,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 type="text"
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
+                onFocus={() =>
+                  window.setTimeout(() => chatInputRef.current?.scrollIntoView({ block: 'nearest' }), 120)
+                }
                 disabled={isOfflineSimulated || !canComment}
                 maxLength={400}
                 placeholder={
@@ -2857,7 +2767,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   onOpenAuth();
                   return;
                 }
-                if (!giftsAllowed || giftTargets.length === 0) return;
+                if (!giftsAllowed || (!isOwnerHost && giftTargets.length === 0)) return;
                 setGiftTargetUid((uid) =>
                   giftTargets.some((t) => t.uid === uid) ? uid : giftTargets[0]?.uid ?? ''
                 );
@@ -2866,14 +2776,16 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               disabled={
                 isOfflineSimulated ||
                 !giftsAllowed ||
-                (currentUser !== null && giftTargets.length === 0)
+                (!isOwnerHost && currentUser !== null && giftTargets.length === 0)
               }
-              aria-label="Send gift"
+              aria-label="Browse gifts"
               title={
                 !giftsAllowed
                   ? 'Gifts are turned off for this room'
-                  : giftTargets.length === 0
+                  : giftTargets.length === 0 && !isOwnerHost
                   ? 'No one else on stage to gift yet'
+                  : isOwnerHost && giftTargets.length === 0
+                  ? 'Browse gifts — you cannot gift yourself'
                   : 'Send a gift'
               }
               className={`relative w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center transition-all active:scale-95 disabled:opacity-40 ${
@@ -2938,8 +2850,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         </form>
         )}
 
-        {/* Game mode keeps the same compact option strip as chat mode */}
-        {!isSolo && boardTab !== 'chat' && renderOptionStrip()}
+        {/* Game/gift mode keeps the same compact option strip below the board */}
+        {!isSolo && (boardTab !== 'chat' || showGiftTray) && renderOptionStrip()}
       </div>
 
       {viewersOpen && (
@@ -3448,9 +3360,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   </p>
                   <p className="flex items-center justify-between gap-2">
                     <span>Seat approval</span>
-                    <span className="font-semibold text-white">
-                      {hostApprovalForGuests ? 'Host approval' : 'Instant join'}
-                    </span>
+                    <span className="font-semibold text-white">Host approval</span>
                   </p>
                 </>
               )}
@@ -3511,7 +3421,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               type="button"
               onClick={() => {
                 setBoardTab('fruit');
-                setShowGamesModal(false);
+                setShowGiftTray(false);
+                          setShowGamesModal(false);
               }}
               className="flex items-start gap-3 p-3 rounded-2xl bg-gradient-to-br from-emerald-950/40 via-[#101420] to-[#0D101A] border border-emerald-500/30 hover:border-emerald-400/60 text-left transition-all group"
             >
@@ -3531,7 +3442,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               type="button"
               onClick={() => {
                 setBoardTab('golden');
-                setShowGamesModal(false);
+                setShowGiftTray(false);
+                          setShowGamesModal(false);
               }}
               className="flex items-start gap-3 p-3 rounded-2xl bg-gradient-to-br from-amber-950/40 via-[#101420] to-[#0D101A] border border-amber-500/30 hover:border-amber-400/60 text-left transition-all group"
             >
@@ -3572,8 +3484,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               End live broadcast?
             </h3>
             <p className="text-sm text-slate-300 leading-relaxed">
-              This will mark the room as ended and close the stage for all
-              participants.
+              Your broadcast will stop. The first seated guest will automatically
+              continue as host; if no guest is seated, the room will end.
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
@@ -3586,8 +3498,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  setConfirmEndOpen(false);
                   stopLocalMedia();
-                  onEndRoom(room.roomId);
+                  void onEndRoom(room.roomId);
                 }}
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white"
               >

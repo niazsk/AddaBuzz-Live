@@ -1,5 +1,5 @@
 import React from 'react';
-import { Moon } from 'lucide-react';
+import { Gift, Moon } from 'lucide-react';
 import type { RoomComment } from '../../types/app';
 import { formatCompact } from '../../lib/compactNumber';
 
@@ -13,7 +13,7 @@ function TextWithMentions({ text }: { text: string }) {
   return (
     <>
       {parts.map((part, i) =>
-        MENTION_RE.test(part) ? (
+        part.startsWith('@') ? (
           <span
             key={i}
             className="font-semibold"
@@ -40,34 +40,30 @@ export function LevelBadge({ level }: { level: number }) {
         : 'linear-gradient(90deg, #F43F5E, #E11D48)';
   return (
     <span
-      className="inline-flex h-4 shrink-0 items-center gap-0.5 rounded-lg px-1.5 align-middle"
+      className="inline-flex h-[14px] shrink-0 items-center gap-0.5 rounded-md px-1 align-middle"
       style={{ background, boxShadow: '0 1px 3px rgba(0,0,0,0.45)' }}
     >
-      <Moon className="h-2 w-2 text-white" strokeWidth={2.5} />
-      <span className="text-[10px] font-bold leading-none text-white tabular-nums">{lv}</span>
+      <Moon className="h-[9px] w-[9px] text-white" strokeWidth={2.5} />
+      <span className="text-[9px] font-bold leading-none text-white tabular-nums">{lv}</span>
     </span>
   );
 }
 
-/** Green role/club tag (AGENT / SVIP). */
+/** Green agent tag. */
 export function RoleTag({ accountType }: { accountType: RoomComment['accountType'] }) {
-  if (accountType === 'USER') return null;
+  if (accountType !== 'AGENT') return null;
   return (
     <span
-      className="inline-flex h-4 shrink-0 items-center rounded-md px-1.5 align-middle"
+      className="inline-flex h-[13px] shrink-0 items-center rounded px-1 align-middle"
       style={{ background: '#22C55E', boxShadow: '0 1px 3px rgba(0,0,0,0.4)' }}
     >
-      <span className="text-[8.5px] font-black leading-none tracking-wide text-white">
-        {accountType === 'SUPER_AGENT' ? 'SVIP' : 'AGENT'}
-      </span>
+      <span className="text-[7.5px] font-black leading-none tracking-wide text-white">AGENT</span>
     </span>
   );
 }
 
 interface RoomChatMessageProps {
   comment: RoomComment;
-  /** Small overlay variant used in the multi-guest chat strip. */
-  compact?: boolean;
 }
 
 /**
@@ -77,7 +73,7 @@ interface RoomChatMessageProps {
  * C. room join notice (dark pill, green level chip, ": Joined")
  * D. system / game-win broadcast (emerald box, gold prize)
  */
-export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({ comment, compact = false }) => {
+export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({ comment }) => {
   const isVip = comment.accountType !== 'USER';
 
   // ---- C. Room join notification -------------------------------------------
@@ -85,28 +81,27 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({ comment, compa
     return (
       <div
         dir="auto"
-        className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-[10px] px-2 py-[3px]"
-        style={{ background: 'rgba(0, 0, 0, 0.35)' }}
+        className="inline-flex w-fit max-w-full items-center gap-1"
       >
         {comment.level ? (
           <span
-            className="inline-flex h-4 shrink-0 items-center gap-0.5 rounded-md px-1.5"
+            className="inline-flex h-[13px] shrink-0 items-center gap-0.5 rounded px-1"
             style={{ background: '#16A34A' }}
           >
-            <span className="text-[9px] font-bold leading-none text-white">▲</span>
-            <span className="text-[10px] font-bold leading-none text-white tabular-nums">
+            <span className="text-[8px] font-bold leading-none text-white">▲</span>
+            <span className="text-[9px] font-bold leading-none text-white tabular-nums">
               {comment.level}
             </span>
           </span>
         ) : null}
         <span
-          className="truncate text-xs font-semibold"
+          className="truncate text-[11px] font-semibold"
           style={{ color: '#CBD5E1', textShadow: TEXT_SHADOW }}
         >
           {comment.displayName}
         </span>
-        <span className="shrink-0 text-xs" style={{ color: '#94A3B8' }}>
-          : Joined
+        <span className="shrink-0 text-[10px]" style={{ color: '#94A3B8' }}>
+          joined
         </span>
       </div>
     );
@@ -121,8 +116,7 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({ comment, compa
       return (
         <div
           dir="auto"
-          className="w-fit max-w-full rounded-lg px-2.5 py-1.5"
-          style={{ background: 'rgba(6, 78, 59, 0.65)', border: '1px solid #4ADE80' }}
+          className="w-fit max-w-full"
         >
           <p className="text-xs leading-snug" style={{ textShadow: TEXT_SHADOW }}>
             <span className="font-semibold" style={{ color: '#FDBA74' }}>
@@ -139,8 +133,7 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({ comment, compa
     return (
       <div
         dir="auto"
-        className="w-fit max-w-full rounded-lg px-2.5 py-1.5"
-        style={{ background: 'rgba(6, 78, 59, 0.65)', border: '1px solid #4ADE80' }}
+        className="w-fit max-w-full"
       >
         <p className="text-xs leading-snug" style={{ color: '#E2E8F0', textShadow: TEXT_SHADOW }}>
           {comment.text}
@@ -153,10 +146,11 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({ comment, compa
   const gift = comment.isGiftEvent ? (
     comment.giftAmount ? (
       <span
-        className="ml-1 inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-400/25 px-1.5 py-px align-middle text-[9px] font-bold text-amber-200 tabular-nums"
+        className="ml-1 inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-400/10 px-1.5 py-px align-middle text-[9px] font-bold text-amber-200 tabular-nums"
         title={`${comment.giftName ?? 'Gift'} — ${formatCompact(comment.giftAmount)}`}
       >
-        🎁 {formatCompact(comment.giftAmount)}
+        <Gift className="h-2.5 w-2.5" aria-hidden="true" />
+        {formatCompact(comment.giftAmount)}
       </span>
     ) : null
   ) : null;
@@ -172,7 +166,7 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({ comment, compa
         <RoleTag accountType={comment.accountType} />
       </span>
       <span
-        className="mr-0.5 inline-block max-w-[110px] truncate align-middle text-[13px] font-semibold"
+        className="mr-0.5 inline-block max-w-[96px] truncate align-middle text-[12px] font-semibold"
         style={{
           color: isVip ? '#FDE047' : '#93C5FD',
           textShadow: TEXT_SHADOW,
@@ -180,16 +174,15 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({ comment, compa
       >
         {comment.displayName}
       </span>
-      <span className="mr-1 inline-block align-middle text-[13px] font-semibold" style={{ color: '#E2E8F0', textShadow: TEXT_SHADOW }}>
+      <span className="mr-1 inline-block align-middle text-[12px] font-medium" style={{ color: 'rgba(255,255,255,0.4)' }}>
         :
       </span>
-      {comment.isGiftEvent && comment.giftId ? null : null}
       <span
         dir="auto"
-        className="align-middle text-[13px] font-medium leading-[1.35]"
+        className="align-middle text-[12px] font-medium leading-[1.4]"
         style={{
           color: '#FFFFFF',
-          textShadow: isVip ? `${TEXT_SHADOW}, 0 0 8px rgba(255,255,255,0.25)` : TEXT_SHADOW,
+          textShadow: TEXT_SHADOW,
         }}
       >
         <TextWithMentions text={comment.text} />
@@ -201,15 +194,7 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({ comment, compa
   if (isVip) {
     // ---- B. VIP highlighted bubble -------------------------------------------
     return (
-      <div
-        dir="auto"
-        className="w-fit max-w-full rounded-[10px]"
-        style={{
-          background: 'linear-gradient(90deg, rgba(109, 40, 217, 0.75), rgba(76, 29, 149, 0.65))',
-          border: '1px solid rgba(196, 181, 253, 0.4)',
-          padding: '6px 10px',
-        }}
-      >
+      <div dir="auto" className="w-fit max-w-full py-0.5">
         {body}
       </div>
     );
@@ -217,11 +202,7 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({ comment, compa
 
   // ---- A. Standard message ---------------------------------------------------
   return (
-    <div
-      dir="auto"
-      className="w-fit max-w-full rounded-xl px-2 py-1"
-      style={{ background: compact ? 'rgba(0,0,0,0.22)' : 'rgba(0, 0, 0, 0.28)' }}
-    >
+    <div dir="auto" className="w-fit max-w-full py-0.5">
       {body}
     </div>
   );

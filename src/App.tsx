@@ -50,7 +50,6 @@ import {
   fetchUserProfile,
   isAdminBootstrapEmail,
   isBdAgentProfile,
-  leaveRoomSeatDoc,
   normalizeSeatCount,
   postRoomMessageDoc,
   promoteUserDoc,
@@ -1004,7 +1003,15 @@ export default function App() {
 
   const handleEndRoom = async (roomId: string) => {
     try {
-      await endLiveRoomDoc(roomId);
+      const result = await endLiveRoomDoc(roomId);
+      if (result.status === 'TRANSFERRED') {
+        pushToast(
+          'Host changed',
+          `${result.successorName ?? 'A guest'} is now live as the room host.`,
+          'success'
+        );
+        return;
+      }
       setActiveRoomId(null);
       pushToast('Live room ended', 'Room status updated to ENDED.');
     } catch (err) {
@@ -1297,19 +1304,6 @@ export default function App() {
       pushToast(
         'Remove viewer failed',
         err instanceof Error ? err.message : 'Permission denied.',
-        'error'
-      );
-    }
-  };
-
-  const handleLeaveSeat = async (roomId: string, seatNumber: number) => {
-    try {
-      await leaveRoomSeatDoc(roomId, seatNumber);
-      pushToast(`Stepped down from Seat ${seatNumber}`);
-    } catch (err) {
-      pushToast(
-        'Step down failed',
-        err instanceof Error ? err.message : 'Unable to leave seat.',
         'error'
       );
     }
@@ -1798,7 +1792,7 @@ export default function App() {
   // Fullscreen Live Room View
   if (activeRoom) {
     const host = users.find((u) => u.uid === activeRoom.hostUid) ??
-      currentUser ?? {
+      (currentUser?.uid === activeRoom.hostUid ? currentUser : undefined) ?? {
         uid: activeRoom.hostUid,
         platformId: 'AB-HOST',
         username: 'host',
@@ -1811,6 +1805,7 @@ export default function App() {
         coverGradient: 'linear-gradient(135deg, #2E1065 0%, #1E3A8A 100%)',
         followersCount: 0,
         followingCount: 0,
+        visitorsCount: 0,
         isOnline: true,
         showPresence: true,
         lastActiveLabel: 'Live now',
@@ -1861,7 +1856,6 @@ export default function App() {
           onSendGift={handleSendGift}
           onSendLuckyGift={handleSendLuckyGift}
           onRequestSeat={handleRequestSeat}
-          onLeaveSeat={handleLeaveSeat}
           onApproveJoinRequest={handleApproveJoinRequest}
           onRejectJoinRequest={handleRejectJoinRequest}
           onToggleSeatLock={handleToggleSeatLock}

@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Copy, MessageSquare, ShieldAlert, ShieldBan, X } from 'lucide-react';
 import { UserProfile } from '../../types/app';
 import { Avatar } from '../ui/Avatar';
+import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
+import { ProfileNamePlate } from '../ui/ProfileNamePlate';
 import { accountRoleLabel, fetchCoverImage } from '../../lib/firestoreService';
 import { visibleBio } from '../../lib/profileBio';
 
@@ -82,13 +84,16 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
         <div className="px-6 pb-6">
           <div className="-mt-10 flex items-end justify-between gap-3">
-            <Avatar
-              name={user.displayName}
-              color={user.avatarColor}
-              src={user.avatarUrl}
-              size="xl"
-              className="ring-4 ring-[#111420]"
-            />
+            <span className="relative inline-flex shrink-0">
+              <Avatar
+                name={user.displayName}
+                color={user.avatarColor}
+                src={user.avatarUrl}
+                size="xl"
+                className="ring-4 ring-[#111420]"
+              />
+              <ProfileFrameOverlay frameId={user.frameId} />
+            </span>
             <button
               type="button"
               onClick={() => void copyId()}
@@ -103,9 +108,14 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           </div>
 
           <div className="mt-3 space-y-1">
-            <h2 id="user-profile-modal-title" className="font-display text-lg font-bold text-white">
-              {user.displayName}
-            </h2>
+            <ProfileNamePlate frameId={user.nameFrameId} className="w-[min(80%,240px)]">
+              <h2
+                id="user-profile-modal-title"
+                className="max-w-full truncate font-display text-base font-bold text-white"
+              >
+                {user.displayName}
+              </h2>
+            </ProfileNamePlate>
             <p className="text-xs text-slate-400">
               @{user.username} · {user.country} · {user.lastActiveLabel}
             </p>
