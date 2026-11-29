@@ -485,6 +485,46 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const selectedGiftTarget =
     giftTargets.find((t) => t.uid === giftTargetUid) ?? giftTargets[0];
 
+  // Tapping a seat (host or guest) sends a gift / lucky gift straight to them,
+  // even when that person is not in the default target list (own seat, host).
+  const [giftTargetOverride, setGiftTargetOverride] = useState<{
+    uid: string;
+    name: string;
+    username: string;
+    avatarColor?: string;
+    avatarUrl?: string;
+    isHost: boolean;
+    seatNumber?: number;
+  } | null>(null);
+  const activeGiftTarget = giftTargetOverride ?? selectedGiftTarget;
+
+  const openGiftForUid = (
+    uid: string,
+    name: string,
+    username?: string,
+    avatarColor?: string,
+    avatarUrl?: string,
+    isHost?: boolean,
+    seatNumber?: number
+  ) => {
+    if (!currentUser) {
+      onOpenAuth();
+      return;
+    }
+    if (isOfflineSimulated) return;
+    setGiftTargetUid(uid);
+    setGiftTargetOverride({
+      uid,
+      name,
+      username: username ?? 'user',
+      avatarColor,
+      avatarUrl,
+      isHost: Boolean(isHost),
+      seatNumber,
+    });
+    setShowGiftTray(true);
+  };
+
   // Diamonds each participant has received from gifts in this room.
   const giftEarnings = useMemo(() => {
     const totals = new Map<string, number>();
@@ -584,12 +624,12 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   // Poppo-style Lucky open: each roll is its own gift transaction, so a x10
   // batch is sent sequentially and stops the moment one fails (e.g. funds).
   const openLucky = async () => {
-    if (!currentUser || luckyBusy || isOfflineSimulated || !selectedGiftTarget) return;
+    if (!currentUser || luckyBusy || isOfflineSimulated || !activeGiftTarget) return;
     if (coinBalance < luckyBox.price * luckyQty) return;
     setLuckyBusy(true);
     for (let i = 0; i < luckyQty; i += 1) {
       const roll = rollLucky(luckyBox);
-      const diamonds = await onSendLuckyGift(room.roomId, luckyBox, roll, selectedGiftTarget.uid);
+      const diamonds = await onSendLuckyGift(room.roomId, luckyBox, roll, activeGiftTarget.uid);
       if (diamonds === null) break;
       setLuckyDraws((prev) =>
         [{ ...roll, diamonds, key: `d${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}` }, ...prev].slice(
@@ -1415,7 +1455,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         </span>
         <button
           type="button"
-          onClick={() => setShowGiftTray(false)}
+          onClick={() => {
+            setGiftTargetOverride(null);
+            setShowGiftTray(false);
+          }}
           aria-label="Close gift tray"
           className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/[0.07] text-slate-300 hover:bg-white/[0.14]"
         >
@@ -1431,7 +1474,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           <span className="text-[9px] text-slate-400">No one else is on stage yet</span>
         ) : (
           giftTargets.map((target) => {
-            const active = selectedGiftTarget?.uid === target.uid;
+            const active = activeGiftTarget?.uid === target.uid;
             const earned = giftEarnings.get(target.uid) ?? 0;
             return (
               <button
@@ -1537,7 +1580,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 !currentUser ||
                 luckyBusy ||
                 isOfflineSimulated ||
-                !selectedGiftTarget ||
+                !activeGiftTarget ||
                 coinBalance < luckyBox.price * luckyQty
               }
               onClick={() => void openLucky()}
@@ -1650,12 +1693,12 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 <div className="min-w-0 flex-1 leading-tight">
                   <p className="truncate text-[10px] font-bold text-white">{selectedGift.name}</p>
                   <p className="truncate text-[8px] text-slate-400">
-                    {selectedGiftTarget
-                      ? `to ${selectedGiftTarget.name}${
-                          selectedGiftTarget.isHost
+                    {activeGiftTarget
+                      ? `to ${activeGiftTarget.name}${
+                          activeGiftTarget.isHost
                             ? ' · Host'
-                            : selectedGiftTarget.seatNumber
-                              ? ` · Seat ${selectedGiftTarget.seatNumber}`
+                            : activeGiftTarget.seatNumber
+                              ? ` · Seat ${activeGiftTarget.seatNumber}`
                               : ''
                         }`
                       : 'Pick a recipient'}
@@ -1672,8 +1715,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   type="button"
                   disabled={!currentUser || isOfflineSimulated || coinBalance < selectedGift.price}
                   onClick={() => {
-                    if (!selectedGiftTarget) return;
-                    onSendGift(room.roomId, selectedGift, selectedGiftTarget.uid);
+                    if (!activeGiftTarget) return;
+                    onSendGift(room.roomId, selectedGift, activeGiftTarget.uid);
                   }}
                   className="relative inline-flex h-8 shrink-0 items-center gap-1 overflow-hidden rounded-lg bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 px-3 text-[10px] font-extrabold text-[#1A1206] shadow-[0_3px_12px_rgba(249,115,22,0.35)] transition-all hover:brightness-110 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -1816,8 +1859,19 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 gap: `${stageLayout.gap}px`,
               }}
             >
-            {/* Seat 1 — Host */}
+            {/* Seat 1 — Host (tap to send gift / lucky gift) */}
             <div
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('button')) return;
+                openGiftForUid(
+                  host.uid,
+                  host.displayName,
+                  host.username,
+                  host.avatarColor,
+                  host.avatarUrl,
+                  true
+                );
+              }}
               className={`group relative col-span-2 row-span-2 rounded-[26px] p-px transition-all duration-300 sm:rounded-[28px] ${
                 hostSpeaking
                   ? 'bg-gradient-to-br from-fuchsia-400/80 via-violet-400/30 to-sky-400/50 shadow-[0_0_0_1px_rgba(217,70,239,0.25),0_30px_70px_-28px_rgba(217,70,239,0.55)]'
@@ -1923,28 +1977,24 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               );
               const avatarPx = Math.max(40, Math.min(54, stageLayout.tile - 8));
               return (
-                <div key={seat.seatNumber} className="relative">
-                  {/* Speaking bubble (mic indicator only — chat text is not duplicated here) */}
-                  {isOccupied && seat.isSpeaking && !seat.isMuted && (
-                    <div className="pointer-events-none absolute -top-1.5 left-1/2 z-30 -translate-x-1/2">
-                      <span className="absolute -left-2.5 -top-2 text-[15px] leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
-                        🐤
-                      </span>
-                      <span
-                        className="flex items-center gap-1 rounded-full px-2.5 py-1"
-                        style={{
-                          background: '#FDE047',
-                          color: '#713F12',
-                          boxShadow: '0 3px 10px rgba(0, 0, 0, 0.45)',
-                        }}
-                      >
-                        <Mic className="h-3 w-3" strokeWidth={2.75} />
-                        <span className="text-[11px] font-bold leading-none tracking-wide">
-                          Speaking
-                        </span>
-                      </span>
-                    </div>
-                  )}
+                <div
+                  key={seat.seatNumber}
+                  className="relative"
+                  onClick={(e) => {
+                    // Tapping a seat opens the gift/lucky tray for that person.
+                    if (!isOccupied || !seat.occupantUid) return;
+                    if ((e.target as HTMLElement).closest('button')) return;
+                    openGiftForUid(
+                      seat.occupantUid,
+                      seat.occupantName ?? 'Guest',
+                      seat.occupantUsername,
+                      seat.occupantAvatarColor,
+                      seatOccupant?.avatarUrl,
+                      false,
+                      seat.seatNumber
+                    );
+                  }}
+                >
                   <div
                     className={`group relative h-full w-full overflow-hidden rounded-[18px] backdrop-blur-md transition-all duration-300 sm:rounded-[22px] ${
                       isOccupied
@@ -2015,6 +2065,20 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                             count={seat.occupantUid ? giftCounts.get(seat.occupantUid) ?? 0 : 0}
                             compact={compactStage}
                           />
+                          {isMySeat && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                stopLocalMedia();
+                                onLeaveSeat(room.roomId, seat.seatNumber);
+                              }}
+                              className="mt-0.5 inline-flex items-center gap-0.5 rounded-full bg-white/[0.06] px-1.5 py-px text-[8px] font-semibold text-slate-300 ring-1 ring-white/10 transition-colors hover:text-white"
+                            >
+                              <LogOut className="h-2 w-2" />
+                              Leave
+                            </button>
+                          )}
                           {seat.isMuted && (
                             <span className="absolute right-1 top-1 z-10 grid h-3.5 w-3.5 place-items-center rounded-full bg-black/60 ring-1 ring-rose-300/40">
                               <MicOff className="h-2 w-2 text-rose-300" />
@@ -2025,65 +2089,40 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-black/45 px-2 py-0.5 text-[9px] font-semibold text-white/75 ring-1 ring-white/10 backdrop-blur-sm">
                         {seat.seatNumber}
                       </span>
+                      {/* Seat actions: mute only (no close/remove option per request) */}
                       <div className="absolute top-1.5 right-1.5 z-10 flex items-center gap-1">
-                        {canModerateSeats && (
-                          <>
-                            {!compactStage && (
-                              <button
-                                type="button"
-                                onClick={() => onToggleMuteGuest(room.roomId, seat)}
-                                aria-label={seat.isMuted ? 'Unmute guest' : 'Mute guest'}
-                                className="flex h-6 w-6 items-center justify-center rounded-full bg-black/45 text-slate-200 ring-1 ring-white/10 backdrop-blur-sm transition-colors hover:bg-black/65"
-                              >
-                                {seat.isMuted ? (
-                                  <MicOff className="w-3 h-3" />
-                                ) : (
-                                  <Mic className="w-3 h-3" />
-                                )}
-                              </button>
+                        {canModerateSeats && !compactStage && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleMuteGuest(room.roomId, seat)}
+                            aria-label={seat.isMuted ? 'Unmute guest' : 'Mute guest'}
+                            className="flex h-6 w-6 items-center justify-center rounded-full bg-black/45 text-slate-200 ring-1 ring-white/10 backdrop-blur-sm transition-colors hover:bg-black/65"
+                          >
+                            {seat.isMuted ? (
+                              <MicOff className="w-3 h-3" />
+                            ) : (
+                              <Mic className="w-3 h-3" />
                             )}
-                            <button
-                              type="button"
-                              onClick={() => onRemoveGuest(room.roomId, seat.seatNumber)}
-                              aria-label="Remove guest"
-                              className={`flex items-center justify-center rounded-full bg-black/45 text-rose-300 ring-1 ring-white/10 backdrop-blur-sm transition-colors hover:bg-rose-600/70 ${
-                                compactStage ? 'h-5 w-5' : 'h-6 w-6'
-                              }`}
-                            >
-                              <UserMinus className={compactStage ? 'w-2.5 h-2.5' : 'w-3 h-3'} />
-                            </button>
-                          </>
+                          </button>
                         )}
                         {!isMySeat && seat.occupantUid && giftsAllowed && !compactStage && (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (!currentUser) {
-                                onOpenAuth();
-                                return;
-                              }
-                              setGiftTargetUid(seat.occupantUid!);
-                              setShowGiftTray(true);
-                            }}
+                            onClick={() =>
+                              openGiftForUid(
+                                seat.occupantUid!,
+                                seat.occupantName ?? 'Guest',
+                                seat.occupantUsername,
+                                seat.occupantAvatarColor,
+                                seatOccupant?.avatarUrl,
+                                false,
+                                seat.seatNumber
+                              )
+                            }
                             aria-label={`Send a gift to ${seat.occupantName ?? 'guest'}`}
                             className="flex h-6 w-6 items-center justify-center rounded-full bg-black/45 text-amber-300 ring-1 ring-white/10 backdrop-blur-sm transition-colors hover:bg-amber-500/70"
                           >
                             <Gift className="w-3 h-3" />
-                          </button>
-                        )}
-                        {isMySeat && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              stopLocalMedia();
-                              onLeaveSeat(room.roomId, seat.seatNumber);
-                            }}
-                            aria-label="Step down from seat"
-                            className={`flex items-center justify-center rounded-full bg-black/45 text-rose-300 ring-1 ring-white/10 backdrop-blur-sm transition-colors hover:bg-rose-600/70 ${
-                              compactStage ? 'h-5 w-5' : 'h-6 w-6'
-                            }`}
-                          >
-                            <LogOut className={compactStage ? 'w-2.5 h-2.5' : 'w-3 h-3'} />
                           </button>
                         )}
                       </div>
