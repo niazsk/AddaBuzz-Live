@@ -416,7 +416,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const chatInputRef = useRef<HTMLInputElement | null>(null);
 
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
-  const [remoteMuted, setRemoteMuted] = useState(true);
+  // Viewers hear the room straight away (no "tap for sound" gate).
+  const [remoteMuted, setRemoteMuted] = useState(false);
   const [broadcastState, setBroadcastState] = useState<ViewerStreamState>('connecting');
   const [guestStreams, setGuestStreams] = useState<Record<string, MediaStream>>({});
 
@@ -851,7 +852,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       setRemoteStream(null);
       return;
     }
-    setRemoteMuted(true);
     let retryTimer: number | undefined;
     const leave = joinViewerStream(
       room.roomId,
@@ -2390,32 +2390,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         )}
       </div>
 
-      {/* Sound toggle + connection status */}
-      {isParticipant && (remoteStream || Object.keys(guestStreams).length > 0) && (
-        <div className="absolute top-16 inset-x-0 z-20 flex justify-center px-4">
-          <button
-            type="button"
-            onClick={() => setRemoteMuted((m) => !m)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-semibold ring-1 backdrop-blur-xl transition-colors ${
-              remoteMuted
-                ? 'bg-cyan-500/85 text-white ring-cyan-300/50 animate-pulse'
-                : 'bg-white/[0.07] text-slate-200 ring-white/10'
-            }`}
-          >
-            {remoteMuted ? (
-              <>
-                <VolumeX className="w-3.5 h-3.5" />
-                <span>Tap for sound</span>
-              </>
-            ) : (
-              <>
-                <Volume2 className="w-3.5 h-3.5" />
-                <span>Sound on</span>
-              </>
-            )}
-          </button>
-        </div>
-      )}
+      {/* Sound is always on in multi-guest rooms (no sound toggle button). */}
       {receivesHost && !remoteStream && room.status === 'LIVE' && !isOfflineSimulated && !hostStreamWaitExpired && (
         <div className="absolute top-16 inset-x-0 z-20 flex justify-center px-4">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3.5 py-1.5 text-[11px] text-slate-200 ring-1 ring-white/10 backdrop-blur-xl">
