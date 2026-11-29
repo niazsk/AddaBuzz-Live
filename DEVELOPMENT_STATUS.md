@@ -33,6 +33,11 @@
 
 ---
 
+## Action Items from Recent Code Review
+See [docs/TODO.md](docs/TODO.md) for prioritized fixes from commits `889bfab` → `5104ca3`.
+
+---
+
 ## Remaining External / Native Scope
 
 | Phase | Scope | Status |

@@ -1124,7 +1124,7 @@ export async function endLiveRoomDoc(roomId: string): Promise<EndLiveRoomResult>
             ? [{ ref: seatSnap.ref, data }]
             : [];
         })
-        .sort((a, b) => Number(a.data.seatNumber) - Number(b.data.seatNumber))[0];
+        .sort((a, b) => Number(a.data.seatNumber ?? Infinity) - Number(b.data.seatNumber ?? Infinity))[0];
 
       if (!successor) {
         tx.update(roomRef, {
@@ -1154,6 +1154,21 @@ export async function endLiveRoomDoc(roomId: string): Promise<EndLiveRoomResult>
         updatedAt: serverTimestamp(),
       });
 
+      // Move new host to Seat 1 (bump any existing occupant)
+      const seat1Ref = doc(db, 'liveRooms', roomId, 'seats', 'seat_1');
+      tx.set(seat1Ref, {
+        seatNumber: 1,
+        status: 'OCCUPIED',
+        occupantUid: successorUid,
+        occupantName: successorData.occupantName ?? 'Guest',
+        occupantUsername: successorData.occupantUsername ?? '',
+        occupantAvatarColor: successorData.occupantAvatarColor ?? '#6366F1',
+        occupantFrameId: successorData.occupantFrameId ?? '',
+        isMuted: false,
+        isSpeaking: false,
+        updatedAt: serverTimestamp(),
+      });
+
       return {
         status: 'TRANSFERRED',
         successorUid,
@@ -1162,6 +1177,7 @@ export async function endLiveRoomDoc(roomId: string): Promise<EndLiveRoomResult>
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `liveRooms/${roomId}`);
+    throw error;
   }
 }
 
