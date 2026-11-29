@@ -11,7 +11,7 @@ import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { classifySyncError } from './sync';
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 
 // Persisted cache keeps the last-known rooms/profile/wallet on screen across
 // refreshes and server quota pauses instead of dropping to empty/sign-in UI.

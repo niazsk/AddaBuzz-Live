@@ -321,6 +321,8 @@ export default function App() {
 
       try {
         await syncSignedInProfile(fbUser);
+        const { initFCMForUser } = await import('./lib/fcm');
+        void initFCMForUser(fbUser.uid);
       } catch (error) {
         if (classifySyncError(error) === 'fatal') {
           pushToast(
@@ -1010,16 +1012,18 @@ export default function App() {
           `${result.successorName ?? 'A guest'} is now live as the room host.`,
           'success'
         );
-        return;
+        return result;
       }
       setActiveRoomId(null);
       pushToast('Live room ended', 'Room status updated to ENDED.');
+      return result;
     } catch (err) {
       pushToast(
         'End room failed',
         err instanceof Error ? err.message : 'Unable to end room.',
         'error'
       );
+      throw err;
     }
   };
 

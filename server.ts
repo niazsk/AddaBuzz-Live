@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
+import { google } from 'googleapis';
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 const isProduction = process.env.NODE_ENV === 'production';
@@ -124,6 +125,53 @@ async function startServer() {
       message:
         'OpenVidu 3.x SFU credentials are not configured on the server; using local WebRTC camera/microphone preview with Firestore room synchronization.',
     });
+  });
+
+  app.post('/api/notifications/send', async (req, res) => {
+    try {
+      const { token, title, body, data, url } = req.body ?? {};
+      if (!token || typeof token !== 'string') {
+        res.status(400).json({ error: 'Missing or invalid token.' });
+        return;
+      }
+
+      const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY ?? '{}');
+      const auth = new google.auth.GoogleAuth({
+        credentials: serviceAccount,
+        scopes: ['https://www.googleapis.com/auth/firebase.messaging'],
+      });
+      const authClient = await auth.getClient();
+      const accessToken = await authClient.getAccessToken();
+
+      const fcmUrl = `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`;
+      const response = await fetch(fcmUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          message: {
+            token,
+            notification: { title: title ?? 'AddaBuzz Live', body: body ?? '' },
+            data: { ...data, ...(url ? { url } : {}) },
+            android: { priority: 'high' },
+            apns: { payload: { aps: { contentAvailable: true } } },
+          },
+        }),
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        res.status(500).json({ error: 'FCM send failed', details: err });
+        return;
+      }
+
+      res.json({ success: true });
+    } catch (err) {
+      console.error('FCM send error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
   });
 
   if (!isProduction) {

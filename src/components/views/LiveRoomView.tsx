@@ -283,7 +283,7 @@ interface LiveRoomViewProps {
   blockedUids: string[];
   followingUids: string[];
   onLeaveRoom: () => void;
-  onEndRoom: (roomId: string) => void;
+  onEndRoom: (roomId: string) => Promise<{ status: 'TRANSFERRED' | 'ENDED'; successorUid?: string; successorName?: string }>;
   onToggleFollow: (uid: string) => void;
   onSendComment: (roomId: string, text: string) => void | Promise<void>;
   onSendGift: (roomId: string, gift: GiftCatalogItem, recipientUid?: string) => void;
@@ -580,13 +580,15 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   // Poppo-style Lucky open: each roll is its own gift transaction, so a x10
   // batch is sent sequentially and stops the moment one fails (e.g. funds).
   const openLucky = async () => {
-    if (!currentUser || luckyBusy || isOfflineSimulated || !activeGiftTarget) return;
+    if (!currentUser || luckyBusy || isOfflineSimulated) return;
+    const target = selectedGiftTarget;
+    if (!target) return;
     if (!giftsAllowed) return;
     if (coinBalance < luckyBox.price * luckyQty) return;
     setLuckyBusy(true);
     for (let i = 0; i < luckyQty; i += 1) {
       const roll = rollLucky(luckyBox);
-      const diamonds = await onSendLuckyGift(room.roomId, luckyBox, roll, activeGiftTarget.uid);
+      const diamonds = await onSendLuckyGift(room.roomId, luckyBox, roll, target.uid);
       if (diamonds === null) break;
       setLuckyDraws((prev) =>
         [{ ...roll, diamonds, key: `d${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}` }, ...prev].slice(
@@ -963,16 +965,30 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [liveViewport, setLiveViewport] = useState<{ height: number; offsetTop: number } | null>(null);
   useEffect(() => {
     const viewport = window.visualViewport;
-    if (!viewport) return;
-    const update = () =>
-      setLiveViewport({ height: viewport.height, offsetTop: viewport.offsetTop });
-    update();
-    viewport.addEventListener('resize', update);
-    viewport.addEventListener('scroll', update);
-    return () => {
-      viewport.removeEventListener('resize', update);
-      viewport.removeEventListener('scroll', update);
+    const update = () => {
+      if (viewport) {
+        setLiveViewport({ height: viewport.height, offsetTop: viewport.offsetTop });
+      } else {
+        // Fallback for browsers without VisualViewport API (Firefox desktop, older Safari)
+        setLiveViewport({ height: window.innerHeight, offsetTop: window.scrollY });
+      }
     };
+    update();
+    if (viewport) {
+      viewport.addEventListener('resize', update);
+      viewport.addEventListener('scroll', update);
+      return () => {
+        viewport.removeEventListener('resize', update);
+        viewport.removeEventListener('scroll', update);
+      };
+    } else {
+      window.addEventListener('resize', update);
+      window.addEventListener('scroll', update);
+      return () => {
+        window.removeEventListener('resize', update);
+        window.removeEventListener('scroll', update);
+      };
+    }
   }, []);
   const focusChat = () => {
     if (boardTab !== 'chat') setBoardTab('chat');
@@ -1170,8 +1186,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         const score =
           (cellW * Math.exp(-Math.abs(Math.log(ratio)) * 1.2)) /
           (1 + Math.abs(cols - 5)) *
-          (rowH < 64 ? 0.25 : 1) *
-          (cellW < 52 ? 0.35 : 1);
+          (rowH < 64 ? 0.75 : 1) *
+          (cellW < 52 ? 0.8 : 1);
         if (score > best.score) {
           best = {
             cols,
@@ -1707,8 +1723,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     coinBalance < selectedGift.price
                   }
                   onClick={() => {
-                    if (!activeGiftTarget) return;
-                    onSendGift(room.roomId, selectedGift, activeGiftTarget.uid);
+                    const target = selectedGiftTarget;
+                    if (!target) return;
+                    onSendGift(room.roomId, selectedGift, target.uid);
                   }}
                   className="relative inline-flex h-8 shrink-0 items-center gap-1 overflow-hidden rounded-lg bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 px-3 text-[10px] font-extrabold text-[#1A1206] shadow-[0_3px_12px_rgba(249,115,22,0.35)] transition-all hover:brightness-110 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -3497,10 +3514,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   setConfirmEndOpen(false);
                   stopLocalMedia();
-                  void onEndRoom(room.roomId);
+                  await onEndRoom(room.roomId);
                 }}
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white"
               >
