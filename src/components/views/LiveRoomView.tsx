@@ -511,16 +511,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     [comments, blockedUids]
   );
 
-  // Latest spoken line per viewer — drives the yellow speech bubbles on seats.
-  const seatBubbleByUid = useMemo(() => {
-    const map = new Map<string, string>();
-    for (let i = visibleComments.length - 1; i >= 0; i -= 1) {
-      const c = visibleComments[i];
-      if (c.isGiftEvent || c.kind === 'join' || c.kind === 'system') continue;
-      if (!map.has(c.uid)) map.set(c.uid, c.text);
-    }
-    return map;
-  }, [visibleComments]);
   const canComment = allowViewerComments || canModerate;
   const giftsAllowed = allowGifts || isOwnerHost || isAdminUser;
 
@@ -1931,27 +1921,27 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               const seatHasVideo = Boolean(
                 seatVideoStream && seatVideoStream.getVideoTracks().length > 0
               );
-              const bubbleText = seat.occupantUid
-                ? seatBubbleByUid.get(seat.occupantUid)
-                : undefined;
               const avatarPx = Math.max(40, Math.min(54, stageLayout.tile - 8));
               return (
                 <div key={seat.seatNumber} className="relative">
-                  {/* Speech/action bubble anchored above the speaker's seat */}
+                  {/* Speaking bubble (mic indicator only — chat text is not duplicated here) */}
                   {isOccupied && seat.isSpeaking && !seat.isMuted && (
                     <div className="pointer-events-none absolute -top-1.5 left-1/2 z-30 -translate-x-1/2">
                       <span className="absolute -left-2.5 -top-2 text-[15px] leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
                         🐤
                       </span>
                       <span
-                        className="block max-w-[150px] truncate rounded-full px-2.5 py-1 text-[12px] font-semibold"
+                        className="flex items-center gap-1 rounded-full px-2.5 py-1"
                         style={{
                           background: '#FDE047',
                           color: '#713F12',
                           boxShadow: '0 3px 10px rgba(0, 0, 0, 0.45)',
                         }}
                       >
-                        {bubbleText ?? '…'}
+                        <Mic className="h-3 w-3" strokeWidth={2.75} />
+                        <span className="text-[11px] font-bold leading-none tracking-wide">
+                          Speaking
+                        </span>
                       </span>
                     </div>
                   )}
