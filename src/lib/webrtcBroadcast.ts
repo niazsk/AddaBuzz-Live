@@ -16,18 +16,18 @@ const RTC_CONFIG: RTCConfiguration = {
       urls: [
         'stun:stun.l.google.com:19302',
         'stun:stun1.l.google.com:19302',
-        'stun:stun.relay.metered.ca:80',
+        'stun:stun.turnix.io:3478',
       ],
     },
     {
       urls: [
-        'turn:global.relay.metered.ca:80',
-        'turn:global.relay.metered.ca:80?transport=tcp',
-        'turn:global.relay.metered.ca:443',
-        'turns:global.relay.metered.ca:443?transport=tcp',
+        'turn:turn.turnix.io:3478',
+        'turn:turn.turnix.io:3478?transport=tcp',
+        'turn:turn.turnix.io:443',
+        'turns:turn.turnix.io:443?transport=tcp',
       ],
-      username: 'c7298eee53f79927ea68d73a',
-      credential: 'Q6koKzbCjVLQ/Z34',
+      username: 'addabuzz-live',
+      credential: '02e4e0a196ff8b78f14ed3d3685bff57',
     },
   ],
 };
