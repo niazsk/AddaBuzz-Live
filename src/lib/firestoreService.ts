@@ -2821,8 +2821,10 @@ export async function transferCoins(
 
   // Agency roles spend from their Coins Trading Balance; Admin spends from Main Balance.
   const debitFromMain = senderRole === 'ADMIN';
-  // Agency recipients always receive into Trading Balance; Users receive into Main Balance.
-  const recipientGetsTrading = recipient.accountType !== 'USER';
+  // Agency recipients receive into Trading Balance, except when a Super Agent
+  // (SP) transfers — those credits land in the recipient's Main Balance.
+  const recipientGetsTrading =
+    recipient.accountType !== 'USER' && senderRole !== 'SUPER_AGENT';
 
   const senderRef = doc(db, 'wallets', sender.uid);
   const recipientRef = doc(db, 'wallets', recipient.uid);

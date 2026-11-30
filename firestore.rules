@@ -1944,6 +1944,15 @@ service cloud.firestore {
             (isAgent() || (isSuperAgent() && isBdAgent() == false))
           ) ||
           (
+            // Super Agent (SP) credits an Agent's Main Balance (not Trading).
+            uid != request.auth.uid &&
+            isAgentWallet(uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'updatedAt']) &&
+            incoming().coinBalance > existing().coinBalance &&
+            isSuperAgent() &&
+            isBdAgent() == false
+          ) ||
+          (
             // Gift credit to the recipient / agency. The wallet must reference a
             // gift receipt created in this same transaction, and the credited
             // amount must match the receipt exactly. Pre-existence is rejected,
