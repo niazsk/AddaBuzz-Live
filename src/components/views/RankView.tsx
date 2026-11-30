@@ -32,12 +32,12 @@ export const RankView: React.FC<RankViewProps> = ({
   });
 
   const metricText = (user: UserProfile): string => {
-    if (tab === 'users') return `${user.visitorsCount.toLocaleString()} visits`;
-    if (tab === 'agents') return `${user.followersCount.toLocaleString()} fans`;
+    if (tab === 'users') return `${(user.visitorsCount ?? 0).toLocaleString()} visits`;
+    if (tab === 'agents') return `${(user.followersCount ?? 0).toLocaleString()} fans`;
     if (tab === 'daily') {
       return `${((user.followersCount ?? 0) + (user.visitorsCount ?? 0)).toLocaleString()} score`;
     }
-    return `${user.followersCount.toLocaleString()} fans`;
+    return `${(user.followersCount ?? 0).toLocaleString()} fans`;
   };
 
   const top3 = rankedUsers.slice(0, 3);

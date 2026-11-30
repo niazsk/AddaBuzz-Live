@@ -104,7 +104,7 @@ export const AgentDirectoryView: React.FC<AgentDirectoryViewProps> = ({
               <div className="text-right shrink-0">
                 <p className="font-mono text-xs text-sky-300 tabular-nums">{u.platformId}</p>
                 <p className="text-[11px] text-slate-500 font-mono tabular-nums">
-                  {u.followersCount.toLocaleString()} followers
+                  {(u.followersCount ?? 0).toLocaleString()} followers
                 </p>
               </div>
               <span

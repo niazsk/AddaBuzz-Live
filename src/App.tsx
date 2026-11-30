@@ -140,6 +140,7 @@ import { MinesView } from './components/views/MinesView';
 import { HiLoView } from './components/views/HiLoView';
 import { RouletteView } from './components/views/RouletteView';
 import { ProfileView } from './components/views/ProfileView';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { EditProfileView } from './components/views/EditProfileView';
 import { SettingsView } from './components/views/SettingsView';
 import { HonorLevelView } from './components/views/HonorLevelView';
@@ -2094,6 +2095,7 @@ export default function App() {
         />
 
         <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-10">
+          <ErrorBoundary>
           <div key={activeSection} className="page-enter">
           {activeSection === 'discover' && (
             <DiscoverView
@@ -2622,6 +2624,7 @@ export default function App() {
             />
           )}
           </div>
+          </ErrorBoundary>
         </main>
 
         <RightRail
