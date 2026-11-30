@@ -319,7 +319,7 @@ service cloud.firestore {
         data.keys().hasAll(['seatNumber', 'status', 'updatedAt']) &&
         data.keys().hasOnly([
           'seatNumber', 'status', 'occupantUid', 'occupantName',
-          'occupantUsername', 'occupantAvatarColor', 'occupantFrameId', 'isMuted', 'isSpeaking', 'updatedAt'
+          'occupantUsername', 'occupantAvatarColor', 'occupantFrameId', 'isLocked', 'isMuted', 'isSpeaking', 'updatedAt'
         ]) &&
         data.seatNumber is int && data.seatNumber >= 1 && data.seatNumber <= 24 &&
         data.status in ['AVAILABLE', 'REQUESTED', 'OCCUPIED', 'LOCKED'] &&
@@ -328,6 +328,7 @@ service cloud.firestore {
         (!('occupantUsername' in data) || (data.occupantUsername is string && data.occupantUsername.size() <= 32)) &&
         (!('occupantAvatarColor' in data) || (data.occupantAvatarColor is string && data.occupantAvatarColor.size() <= 24)) &&
         (!('occupantFrameId' in data) || (data.occupantFrameId is string && data.occupantFrameId.size() <= 48)) &&
+        (!('isLocked' in data) || data.isLocked is bool) &&
         (!('isMuted' in data) || data.isMuted is bool) &&
         (!('isSpeaking' in data) || data.isSpeaking is bool) &&
         data.updatedAt == request.time;
@@ -1211,6 +1212,7 @@ service cloud.firestore {
         isValidLiveRoom(incoming(), roomId) &&
         (incoming().hostUid == request.auth.uid || isAdmin()) &&
         incoming().status == 'LIVE' &&
+        incoming().get('seatCount', 8) in [8, 12, 16] &&
         incoming().viewerCount >= 1 &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
@@ -1251,7 +1253,7 @@ service cloud.firestore {
       allow delete: if isAdmin() ||
         (isSignedIn() && resource.data.hostUid == request.auth.uid);
 
-      // Multi-guest seats (8 / 12 / 16 / 24 capacity)
+      // Multi-guest seats (new rooms: 8 / 12 / 16; legacy 24-seat rooms remain supported)
       match /seats/{seatId} {
         allow get: if isValidId(roomId) && isValidId(seatId) && canViewRoom(roomId);
         allow list: if resource.data.seatNumber >= 1 && resource.data.seatNumber <= 24 && canViewRoom(roomId);
@@ -1278,7 +1280,8 @@ service cloud.firestore {
             (
               existing().status == 'OCCUPIED' &&
               existing().occupantUid == request.auth.uid &&
-              incoming().status == 'AVAILABLE' &&
+              incoming().status in ['AVAILABLE', 'LOCKED'] &&
+              (incoming().status == 'AVAILABLE' || existing().get('isLocked', false) == true) &&
               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'occupantUid', 'occupantName', 'occupantUsername', 'occupantAvatarColor', 'occupantFrameId', 'isMuted', 'isSpeaking', 'updatedAt'])
             )
           );

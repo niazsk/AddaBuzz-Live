@@ -24,6 +24,7 @@ import {
 } from '../../data/profileNameFrames';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { ProfileNamePlate } from '../ui/ProfileNamePlate';
+import { Avatar } from '../ui/Avatar';
 
 const NAME_DESIGN_FILTERS = Array.from(
   new Map(
@@ -64,6 +65,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
   onToast,
 }) => {
   const uid = currentUser?.uid ?? 'guest';
+  const [storeMode, setStoreMode] = useState<'BUY' | 'MY'>('BUY');
   const [tab, setTab] = useState<'ORDERS' | 'FRAMES' | 'NAMES'>('FRAMES');
   const [owned, setOwned] = useState<string[]>(() => getOwnedFrames(uid));
   const [equipped, setEquipped] = useState<string>(() => getEquippedFrame(uid));
@@ -73,21 +75,28 @@ export const StoreView: React.FC<StoreViewProps> = ({
   const [frameFilter, setFrameFilter] = useState<string>('all');
   const [nameFilter, setNameFilter] = useState<string>('all');
 
-  // Frames bought before the current catalog may no longer be on sale, but they
-  // stay owned (and equipped) forever.
-  const ownedLegacyFrames = LEGACY_FRAMES.filter((f) => owned.includes(f.id));
+  const ownedFrameIds = Array.from(new Set([...owned, ...(currentUser?.ownedFrameIds ?? [])]));
+  const ownedNameFrameIds = Array.from(new Set([...nameOwned, ...(currentUser?.ownedNameFrameIds ?? [])]));
+  const ownedLegacyFrames = LEGACY_FRAMES.filter((f) => ownedFrameIds.includes(f.id));
+  const allOwnedFrames = [...PROFILE_FRAMES, ...ownedLegacyFrames].filter((f) =>
+    ownedFrameIds.includes(f.id)
+  );
 
   const visibleFrames =
-    frameFilter === 'owned'
-      ? [...PROFILE_FRAMES, ...ownedLegacyFrames].filter((f) => owned.includes(f.id))
+    storeMode === 'MY'
+      ? allOwnedFrames.filter((f) => frameFilter === 'all' || f.id.startsWith(`art_${frameFilter}_`))
       : frameFilter === 'all'
-        ? [...PROFILE_FRAMES, ...ownedLegacyFrames]
+        ? PROFILE_FRAMES
         : PROFILE_FRAMES.filter((f) => f.id.startsWith(`art_${frameFilter}_`));
 
   const visibleNameFrames =
-    nameFilter === 'all'
-      ? PROFILE_NAME_FRAMES
-      : PROFILE_NAME_FRAMES.filter((f) => f.id.startsWith(`plate_${nameFilter}_`));
+    storeMode === 'MY'
+      ? PROFILE_NAME_FRAMES.filter(
+          (f) => ownedNameFrameIds.includes(f.id) && (nameFilter === 'all' || f.id.startsWith(`plate_${nameFilter}_`))
+        )
+      : nameFilter === 'all'
+        ? PROFILE_NAME_FRAMES
+        : PROFILE_NAME_FRAMES.filter((f) => f.id.startsWith(`plate_${nameFilter}_`));
 
   const nameCards =
     nameFilter === 'all'
@@ -152,17 +161,33 @@ export const StoreView: React.FC<StoreViewProps> = ({
 
   // One-time migration: push local ownership/equipped state to the profile so
   // it survives reinstall. Firestore is now the permanent copy.
-  const persistedRef = useRef(false);
+  const persistedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!currentUser || persistedRef.current) return;
-    persistedRef.current = true;
+    if (!currentUser || persistedRef.current === uid) return;
+    persistedRef.current = uid;
+
+    const localOwned = getOwnedFrames(uid);
+    const localNameOwned = getNameFramesOwned(uid);
+    const serverOwned = currentUser.ownedFrameIds ?? [];
+    const serverNameOwned = currentUser.ownedNameFrameIds ?? [];
+    const localEquipped = getEquippedFrame(uid);
+    const localNameEquipped = getEquippedNameFrame(uid);
+    const hasLocalOnlyOwnership =
+      localOwned.some((id) => id !== 'none' && !serverOwned.includes(id)) ||
+      localNameOwned.some((id) => id !== 'none' && !serverNameOwned.includes(id));
+    const hasLocalEquipChange =
+      localEquipped !== (currentUser.frameId || 'none') ||
+      localNameEquipped !== (currentUser.nameFrameId || 'none');
+
+    if (!hasLocalOnlyOwnership && !hasLocalEquipChange) return;
+
     void updateUserCosmetics(uid, {
-      ownedFrameIds: getOwnedFrames(uid),
-      ownedNameFrameIds: getNameFramesOwned(uid),
-      frameId: getEquippedFrame(uid),
-      nameFrameId: getEquippedNameFrame(uid),
+      ownedFrameIds: Array.from(new Set([...localOwned, ...serverOwned])),
+      ownedNameFrameIds: Array.from(new Set([...localNameOwned, ...serverNameOwned])),
+      frameId: localEquipped,
+      nameFrameId: localNameEquipped,
     }).catch(() => {
-      persistedRef.current = false;
+      /* retry on the next Store open */
     });
   }, [currentUser, uid]);
 
@@ -182,7 +207,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
       onToast?.('Sign in required', 'Sign in to buy profile frames.', 'warning');
       return;
     }
-    if (isFrameOwned(uid, frameId)) {
+    if (frameId === 'none' || ownedFrameIds.includes(frameId)) {
       equip(frameId);
       return;
     }
@@ -227,7 +252,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
       onToast?.('Sign in required', 'Sign in to buy name frames.', 'warning');
       return;
     }
-    if (isNameFrameOwned(uid, frameId)) {
+    if (frameId === 'none' || ownedNameFrameIds.includes(frameId)) {
       equipName(frameId);
       return;
     }
@@ -287,22 +312,37 @@ export const StoreView: React.FC<StoreViewProps> = ({
         </div>
       </div>
 
-      {/* Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-amber-500/20 via-violet-600/15 to-fuchsia-600/20 border border-amber-500/25 p-6 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-[0_30px_70px_-50px_rgba(245,158,11,0.85)]">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/60 to-transparent" />
-        <div className="space-y-1 text-center sm:text-left">
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-bold">
-            <Sparkles className="w-3 h-3" />
-            <span>Profile Customization</span>
-          </span>
-          <h2 className="text-xl font-bold text-white">Stylish Profile Frames</h2>
-          <p className="text-xs text-slate-300 max-w-md">
-            Buy beautiful frames with Coins and wear them on your profile. No gifts here — just look good.
-          </p>
-        </div>
-        <div className="w-16 h-16 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0 shadow-lg shadow-amber-950/40">
-          <Image className="w-8 h-8" />
-        </div>
+      <div className="grid grid-cols-2 gap-1 rounded-2xl border border-white/[0.08] bg-[#111420] p-1">
+        {(
+          [
+            { id: 'BUY', label: 'Buy Store', icon: ShoppingBag },
+            { id: 'MY', label: 'My Store', icon: Sparkles },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = storeMode === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                setStoreMode(item.id);
+                setTab('FRAMES');
+                setFrameFilter('all');
+                setNameFilter('all');
+              }}
+              className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold transition-colors ${
+                active
+                  ? 'bg-amber-500 text-[#0B0D14] shadow-lg shadow-amber-950/30'
+                  : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              {item.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Store tabs */}
@@ -311,7 +351,9 @@ export const StoreView: React.FC<StoreViewProps> = ({
           [
             { id: 'FRAMES', label: 'Profile Frames', icon: Image },
             { id: 'NAMES', label: 'Name Frames', icon: Crown },
-            { id: 'ORDERS', label: 'Purchase History', icon: ReceiptText },
+            ...(storeMode === 'BUY'
+              ? ([{ id: 'ORDERS', label: 'Purchase History', icon: ReceiptText }] as const)
+              : []),
           ] as const
         ).map((item) => {
           const Icon = item.icon;
@@ -365,7 +407,6 @@ export const StoreView: React.FC<StoreViewProps> = ({
           <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {[
               { key: 'all', name: 'All', accent: '#F59E0B' },
-              { key: 'owned', name: 'My Frames', accent: '#22C55E' },
               ...FRAME_DESIGNS,
             ].map((palette) => {
               const active = frameFilter === palette.key;
@@ -395,17 +436,27 @@ export const StoreView: React.FC<StoreViewProps> = ({
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
               {visibleFrames.length} frames
             </p>
-            <p className="text-[10px] text-slate-500">Tap a frame to preview</p>
+            <p className="text-[10px] text-slate-500">
+              {storeMode === 'BUY' ? 'Buy with Coins' : 'Apply an owned frame'}
+            </p>
           </div>
-          {ownedLegacyFrames.length > 0 && frameFilter !== 'owned' && (
+          {storeMode === 'MY' && visibleFrames.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-white/10 px-4 py-8 text-center text-xs text-slate-400">
+              No owned frames in this collection yet.
+            </div>
+          )}
+          {storeMode === 'BUY' && ownedLegacyFrames.length > 0 && (
             <button
               type="button"
-              onClick={() => setFrameFilter('owned')}
+              onClick={() => {
+                setStoreMode('MY');
+                setFrameFilter('all');
+              }}
               className="flex w-full items-center justify-between gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-left transition-colors hover:bg-emerald-500/15"
             >
               <span className="text-[11px] font-semibold text-emerald-200">
                 You own {ownedLegacyFrames.length} earlier frame
-                {ownedLegacyFrames.length === 1 ? '' : 's'} — they stay yours, no re-purchase needed.
+                {ownedLegacyFrames.length === 1 ? '' : 's'} — find them in My Store.
               </span>
               <span className="shrink-0 text-[10px] font-black uppercase tracking-wider text-emerald-300">
                 View
@@ -414,7 +465,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
           )}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {visibleFrames.map((frame) => {
-              const ownedFrame = isFrameOwned(uid, frame.id);
+              const ownedFrame = frame.id === 'none' || ownedFrameIds.includes(frame.id);
               const isEquipped = equipped === frame.id;
               const affordable = coinBalance >= frame.price;
               const isBusy = busy === frame.id;
@@ -427,7 +478,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
               return (
                 <div
                   key={frame.id}
-                  className={`group relative overflow-hidden rounded-2xl border bg-[linear-gradient(160deg,#151A2B_0%,#0D1018_100%)] p-2.5 transition-all ${
+                  className={`shimmer group relative overflow-hidden rounded-2xl border bg-[linear-gradient(160deg,#151A2B_0%,#0D1018_100%)] p-2.5 transition-all ${
                     isEquipped
                       ? 'border-amber-400/70 shadow-[0_0_0_1px_rgba(251,191,36,0.35),0_18px_40px_-24px_rgba(251,191,36,0.55)]'
                       : 'border-white/[0.07] hover:-translate-y-0.5 hover:border-white/20'
@@ -445,30 +496,54 @@ export const StoreView: React.FC<StoreViewProps> = ({
                   )}
 
                   <div
-                    className="relative grid h-24 place-items-center rounded-xl border bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.08),rgba(255,255,255,0.01)_62%)]"
-                    style={{ borderColor: 'rgba(255,255,255,0.08)' }}
+                    className="relative grid h-28 place-items-center overflow-hidden rounded-2xl border bg-[#090D16]"
+                    style={{
+                      borderColor: 'rgba(255,255,255,0.08)',
+                      background: `radial-gradient(circle at 50% 42%, ${accent} 0%, transparent 62%), #090D16`,
+                    }}
                   >
-                    <div className="relative">
-                      <span className="grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-fuchsia-500 to-violet-600 text-base font-bold text-white ring-2 ring-white/15">
-                        {(currentUser?.displayName ?? 'A').charAt(0).toUpperCase()}
-                      </span>
+                    <span
+                      className="pointer-events-none absolute left-1/2 top-1/2 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-25 blur-2xl transition-opacity duration-300 group-hover:opacity-45"
+                      style={{ background: accent }}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="pointer-events-none absolute bottom-3 left-1/2 h-px w-16 -translate-x-1/2 rounded-full opacity-50 blur-[1px]"
+                      style={{ background: accent }}
+                      aria-hidden="true"
+                    />
+                    <div className="relative transition-transform duration-300 ease-out group-hover:-translate-y-1 group-hover:scale-[1.045]">
+                      <Avatar
+                        name={currentUser?.displayName ?? 'AddaBuzz'}
+                        color={currentUser?.avatarColor}
+                        src={currentUser?.avatarUrl}
+                        size="lg"
+                        className="border-2 border-white/20 shadow-[0_10px_24px_rgba(0,0,0,0.45)]"
+                      />
                       <ProfileFrameOverlay frameId={frame.id} />
                     </div>
                   </div>
 
                   <div className="relative mt-2.5 min-w-0">
                     <p className="truncate text-[11px] font-bold text-white">{frame.name}</p>
-                    <p className="mt-0.5 flex items-center gap-1 text-[10px] font-mono font-bold text-amber-300">
-                      <Coins className="h-3 w-3 shrink-0 text-amber-400" />
-                      <span className="truncate">
-                        {frame.price === 0 ? 'Free' : frame.price.toLocaleString()}
-                      </span>
-                      {ownedFrame && !isEquipped && frame.id !== 'none' && (
-                        <span className="ml-auto shrink-0 text-[8px] font-sans font-black uppercase tracking-wider text-emerald-300">
-                          Owned
+                    {storeMode === 'MY' ? (
+                      <p className="mt-0.5 flex items-center gap-1 text-[10px] font-bold text-emerald-300">
+                        <Check className="h-3 w-3 shrink-0" />
+                        {frame.id === 'none' ? 'Default' : 'Owned'}
+                      </p>
+                    ) : (
+                      <p className="mt-0.5 flex items-center gap-1 text-[10px] font-mono font-bold text-amber-300">
+                        <Coins className="h-3 w-3 shrink-0 text-amber-400" />
+                        <span className="truncate">
+                          {frame.price === 0 ? 'Free' : frame.price.toLocaleString()}
                         </span>
-                      )}
-                    </p>
+                        {ownedFrame && !isEquipped && frame.id !== 'none' && (
+                          <span className="ml-auto shrink-0 text-[8px] font-sans font-black uppercase tracking-wider text-emerald-300">
+                            Owned
+                          </span>
+                        )}
+                      </p>
+                    )}
                   </div>
 
                   {frame.id === 'none' ? (
@@ -541,12 +616,19 @@ export const StoreView: React.FC<StoreViewProps> = ({
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
               {visibleNameFrames.length} name frames
             </p>
-            <p className="text-[10px] text-slate-500">Shown behind your profile name</p>
+            <p className="text-[10px] text-slate-500">
+              {storeMode === 'BUY' ? 'Buy with Coins' : 'Apply an owned name frame'}
+            </p>
           </div>
+          {storeMode === 'MY' && visibleNameFrames.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-white/10 px-4 py-8 text-center text-xs text-slate-400">
+              No owned name frames in this collection yet.
+            </div>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {nameCards.map((frame) => {
               const isNone = frame.id === 'none';
-              const ownedFrame = isNone || isNameFrameOwned(uid, frame.id);
+              const ownedFrame = isNone || ownedNameFrameIds.includes(frame.id);
               const isEquipped = nameEquipped === frame.id;
               const affordable = coinBalance >= frame.price;
               const isBusy = busy === frame.id;
@@ -554,7 +636,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
               return (
                 <div
                   key={frame.id}
-                  className={`group relative overflow-hidden rounded-2xl border bg-[linear-gradient(160deg,#151A2B_0%,#0D1018_100%)] p-2.5 transition-all ${
+                  className={`shimmer group relative overflow-hidden rounded-2xl border bg-[linear-gradient(160deg,#151A2B_0%,#0D1018_100%)] p-2.5 transition-all ${
                     isEquipped
                       ? 'border-amber-400/70 shadow-[0_0_0_1px_rgba(251,191,36,0.35),0_18px_40px_-24px_rgba(251,191,36,0.55)]'
                       : 'border-white/[0.07] hover:-translate-y-0.5 hover:border-white/20'
@@ -584,17 +666,24 @@ export const StoreView: React.FC<StoreViewProps> = ({
 
                   <div className="relative mt-2.5 min-w-0">
                     <p className="truncate text-[11px] font-bold text-white">{frame.name}</p>
-                    <p className="mt-0.5 flex items-center gap-1 text-[10px] font-mono font-bold text-amber-300">
-                      <Coins className="h-3 w-3 shrink-0 text-amber-400" />
-                      <span className="truncate">
-                        {frame.price === 0 ? 'Free' : frame.price.toLocaleString()}
-                      </span>
-                      {ownedFrame && !isEquipped && !isNone && (
-                        <span className="ml-auto shrink-0 text-[8px] font-sans font-black uppercase tracking-wider text-emerald-300">
-                          Owned
+                    {storeMode === 'MY' ? (
+                      <p className="mt-0.5 flex items-center gap-1 text-[10px] font-bold text-emerald-300">
+                        <Check className="h-3 w-3 shrink-0" />
+                        {isNone ? 'Default' : 'Owned'}
+                      </p>
+                    ) : (
+                      <p className="mt-0.5 flex items-center gap-1 text-[10px] font-mono font-bold text-amber-300">
+                        <Coins className="h-3 w-3 shrink-0 text-amber-400" />
+                        <span className="truncate">
+                          {frame.price === 0 ? 'Free' : frame.price.toLocaleString()}
                         </span>
-                      )}
-                    </p>
+                        {ownedFrame && !isEquipped && !isNone && (
+                          <span className="ml-auto shrink-0 text-[8px] font-sans font-black uppercase tracking-wider text-emerald-300">
+                            Owned
+                          </span>
+                        )}
+                      </p>
+                    )}
                   </div>
 
                   {isNone ? (

@@ -31,7 +31,7 @@ interface GoLiveModalProps {
   onStartLiveRoom: (payload: CreateLiveRoomPayload) => Promise<boolean> | boolean;
 }
 
-const SEAT_OPTIONS = [8, 12, 16, 24] as const;
+const SEAT_OPTIONS = [8, 12, 16] as const;
 
 type PreviewState = 'idle' | 'starting' | 'ready' | 'error';
 type SetupTab = 'format' | 'details' | 'access';
@@ -538,7 +538,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
                       {
                         id: 'MULTI_GUEST',
                         label: 'Multi-Guest',
-                        desc: '8–24 seats on stage',
+                        desc: '8–16 seats on stage',
                         icon: Users,
                       },
                       { id: 'VIDEO', label: 'Video Live', desc: 'Solo broadcast', icon: Video },
@@ -626,7 +626,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
                     <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                       Guest seats
                     </span>
-                    <div className="grid grid-cols-4 gap-1.5">
+                    <div className="grid grid-cols-3 gap-1.5">
                       {SEAT_OPTIONS.map((option) => {
                         const active = seatCount === option;
                         return (

@@ -15,6 +15,14 @@ export const ProfileNamePlate: React.FC<ProfileNamePlateProps> = ({ frameId, cla
     frameId && frameId !== 'none' ? PROFILE_NAME_FRAME_BY_ID.get(frameId) : undefined;
   if (!frame) return <>{children}</>;
 
+  const artFilter = [
+    frame.filter,
+    `drop-shadow(0 0 12px ${frame.accent}66)`,
+    'drop-shadow(0 10px 18px rgba(0,0,0,0.38))',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <span className={`relative inline-flex max-w-full items-center justify-center ${className}`}>
       <img
@@ -23,7 +31,7 @@ export const ProfileNamePlate: React.FC<ProfileNamePlateProps> = ({ frameId, cla
         aria-hidden="true"
         draggable={false}
         className="pointer-events-none block h-auto w-full select-none"
-        style={{ filter: frame.filter }}
+        style={{ filter: artFilter }}
       />
       <span className="absolute inset-0 flex items-center justify-center px-[15%] [text-shadow:0_1px_6px_rgba(0,0,0,0.85)]">
         {children}

@@ -1046,7 +1046,9 @@ export default function App() {
     roomId: string,
     recipientUid?: string
   ) => {
-    const room = liveRooms.find((r) => r.roomId === roomId);
+    const room =
+      liveRooms.find((r) => r.roomId === roomId) ??
+      (activeRoomDoc?.roomId === roomId ? activeRoomDoc : null);
     if (!room) {
       pushToast('Gift failed', 'This room is no longer available.', 'warning');
       return null;
@@ -1093,36 +1095,61 @@ export default function App() {
   const handleSendGift = async (
     roomId: string,
     gift: GiftCatalogItem,
-    recipientUid?: string
-  ) => {
+    recipientUids: string[]
+  ): Promise<number> => {
     const me = requireSignedIn();
-    if (!me) return;
-    const resolved = resolveGiftRecipient(me, roomId, recipientUid);
-    if (!resolved) return;
-    const { recipient } = resolved;
+    if (!me) return 0;
+    const targets = Array.from(new Set(recipientUids.filter(Boolean)));
+    if (targets.length === 0) return 0;
 
-    try {
-      const result = await sendVirtualGiftTransaction(
-        { type: 'ROOM', id: roomId },
-        me,
-        recipient,
-        gift
-      );
-      void bumpRewardProgress(me.uid, 'giftsSent', 1);
+    let sent = 0;
+    let stopped = false;
+    for (const recipientUid of targets) {
+      const resolved = resolveGiftRecipient(me, roomId, recipientUid);
+      if (!resolved) {
+        stopped = true;
+        break;
+      }
+      const { recipient } = resolved;
+      try {
+        const result = await sendVirtualGiftTransaction(
+          { type: 'ROOM', id: roomId },
+          me,
+          recipient,
+          gift
+        );
+        void bumpRewardProgress(me.uid, 'giftsSent', 1);
+        sent += 1;
+        if (targets.length === 1) {
+          pushToast(
+            `Sent ${gift.name}`,
+            `Gift delivered to @${recipient.username} (+${result.recipientDiamonds.toLocaleString()} Diamonds, -${gift.price} ${
+              gift.currency === 'COIN' ? 'Coins' : 'Diamonds'
+            }).`,
+            'success'
+          );
+        }
+      } catch (err) {
+        stopped = true;
+        pushToast(
+          'Gift failed',
+          err instanceof Error ? err.message : 'Unable to process gift.',
+          'warning'
+        );
+        break;
+      }
+    }
+
+    if (targets.length > 1 && sent > 0) {
       pushToast(
-        `Sent ${gift.name}`,
-        `Gift delivered to @${recipient.username} (+${result.recipientDiamonds.toLocaleString()} Diamonds, -${gift.price} ${
+        stopped ? 'Gift partially sent' : `Sent ${gift.name}`,
+        `${sent} recipient${sent === 1 ? '' : 's'} received it · -${(gift.price * sent).toLocaleString()} ${
           gift.currency === 'COIN' ? 'Coins' : 'Diamonds'
-        }).`,
-        'success'
-      );
-    } catch (err) {
-      pushToast(
-        'Gift failed',
-        err instanceof Error ? err.message : 'Unable to process gift.',
-        'warning'
+        }.`,
+        stopped ? 'warning' : 'success'
       );
     }
+    return sent;
   };
 
   const handleSendLuckyGift = async (
@@ -1245,10 +1272,22 @@ export default function App() {
   };
 
   const handleToggleSeatLock = async (roomId: string, seat: GuestSeat) => {
+    if (seat.status === 'REQUESTED') return;
+    const locked = seat.isLocked === true || seat.status === 'LOCKED';
     try {
-      await updateSeatStateDoc(roomId, seat.seatNumber, {
-        status: seat.status === 'LOCKED' ? 'AVAILABLE' : 'LOCKED',
-      });
+      await updateSeatStateDoc(
+        roomId,
+        seat.seatNumber,
+        locked
+          ? {
+              isLocked: false,
+              ...(seat.status === 'LOCKED' ? { status: 'AVAILABLE' as const } : {}),
+            }
+          : {
+              isLocked: true,
+              ...(seat.status === 'AVAILABLE' ? { status: 'LOCKED' as const } : {}),
+            }
+      );
     } catch (err) {
       pushToast(
         'Seat lock update failed',
@@ -1273,9 +1312,12 @@ export default function App() {
   };
 
   const handleRemoveGuest = async (roomId: string, seatNumber: number) => {
+    const seat = activeSeats.find((s) => s.seatNumber === seatNumber);
+    const locked = seat?.isLocked === true || seat?.status === 'LOCKED';
     try {
       await updateSeatStateDoc(roomId, seatNumber, {
-        status: 'AVAILABLE',
+        status: locked ? 'LOCKED' : 'AVAILABLE',
+        isLocked: Boolean(locked),
         occupantUid: '',
         occupantName: '',
         occupantUsername: '',
@@ -1856,6 +1898,7 @@ export default function App() {
           onSendComment={handleSendRoomComment}
           onSendGift={handleSendGift}
           onSendLuckyGift={handleSendLuckyGift}
+          pushToast={pushToast}
           onRequestSeat={handleRequestSeat}
           onApproveJoinRequest={handleApproveJoinRequest}
           onRejectJoinRequest={handleRejectJoinRequest}

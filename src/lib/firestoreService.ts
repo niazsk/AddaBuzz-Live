@@ -962,6 +962,7 @@ export function subscribeRoomDetails(
           occupantUsername: d.occupantUsername,
           occupantAvatarColor: d.occupantAvatarColor,
           occupantFrameId: d.occupantFrameId,
+          isLocked: Boolean(d.isLocked ?? false),
           isMuted: Boolean(d.isMuted ?? false),
           isSpeaking: Boolean(d.isSpeaking ?? false),
         });
@@ -1100,6 +1101,7 @@ export async function createLiveRoomDoc(
     batch.set(doc(db, 'liveRooms', roomId, 'seats', `seat_${i}`), {
       seatNumber: i,
       status: 'AVAILABLE',
+      isLocked: false,
       updatedAt: serverTimestamp(),
     });
   }
@@ -1144,6 +1146,7 @@ export async function endLiveRoomDoc(roomId: string): Promise<void> {
           occupantUsername: '',
           occupantAvatarColor: '#6366F1',
           occupantFrameId: '',
+          isLocked: false,
           isMuted: false,
           isSpeaking: false,
           updatedAt: serverTimestamp(),
@@ -1363,7 +1366,7 @@ export async function requestRoomSeatDoc(
       // Hosts, moderators and admins take seats directly — they never need
       // to request or self-approve. The seat still must be empty and unlocked.
       if (await isRoomControllerInTx(tx, roomId, roomData, actor)) {
-        if (seatData.status === 'LOCKED') {
+        if (seatData.status === 'LOCKED' || seatData.isLocked === true) {
           throw new Error(`Seat ${seatNumber} is locked. Unlock it first.`);
         }
         if (seatData.status !== 'AVAILABLE') {
@@ -1386,7 +1389,7 @@ export async function requestRoomSeatDoc(
       if (roomData.allowGuestRequests === false) {
         throw new Error('The host has turned off guest seat requests.');
       }
-      if (seatData.status !== 'AVAILABLE') {
+      if (seatData.status !== 'AVAILABLE' || seatData.isLocked === true) {
         throw new Error(`Seat ${seatNumber} is no longer available.`);
       }
 
@@ -1472,11 +1475,12 @@ export async function approveJoinRequestDoc(
       const preferred = seatSnaps.find(
         (s) =>
           s.exists() &&
+          s.data().isLocked !== true &&
           s.data().seatNumber === request.preferredSeatNumber &&
           (s.data().status === 'AVAILABLE' || s.data().status === 'REQUESTED')
       );
       const fallback = seatSnaps.find(
-        (s) => s.exists() && s.data().status === 'AVAILABLE'
+        (s) => s.exists() && s.data().isLocked !== true && s.data().status === 'AVAILABLE'
       );
       const target = preferred ?? fallback;
       if (!target) {
@@ -1536,7 +1540,7 @@ export async function rejectJoinRequestDoc(
         const seatSnap = await tx.get(seatRef);
         if (seatSnap.exists() && seatSnap.data().status === 'REQUESTED') {
           tx.update(seatRef, {
-            status: 'AVAILABLE',
+            status: seatSnap.data().isLocked === true ? 'LOCKED' : 'AVAILABLE',
             updatedAt: serverTimestamp(),
           });
         }
@@ -1557,16 +1561,23 @@ export async function leaveRoomSeatDoc(
   seatNumber: number
 ): Promise<void> {
   const path = `liveRooms/${roomId}/seats/seat_${seatNumber}`;
+  const seatRef = doc(db, 'liveRooms', roomId, 'seats', `seat_${seatNumber}`);
   try {
-    await updateDoc(doc(db, 'liveRooms', roomId, 'seats', `seat_${seatNumber}`), {
-      status: 'AVAILABLE',
-      occupantUid: '',
-      occupantName: '',
-      occupantUsername: '',
-      occupantAvatarColor: '#6366F1',
-      isMuted: false,
-      isSpeaking: false,
-      updatedAt: serverTimestamp(),
+    await runTransaction(db, async (tx) => {
+      const seatSnap = await tx.get(seatRef);
+      if (!seatSnap.exists()) return;
+      const locked = seatSnap.data().isLocked === true || seatSnap.data().status === 'LOCKED';
+      tx.update(seatRef, {
+        status: locked ? 'LOCKED' : 'AVAILABLE',
+        occupantUid: '',
+        occupantName: '',
+        occupantUsername: '',
+        occupantAvatarColor: '#6366F1',
+        occupantFrameId: '',
+        isMuted: false,
+        isSpeaking: false,
+        updatedAt: serverTimestamp(),
+      });
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -1692,6 +1703,7 @@ export async function updateSeatStateDoc(
     occupantUsername: string;
     occupantAvatarColor: string;
     occupantFrameId: string;
+    isLocked: boolean;
     isSpeaking: boolean;
   }>
 ): Promise<void> {

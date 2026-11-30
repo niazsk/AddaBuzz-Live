@@ -46,6 +46,7 @@ import {
   LiveRoom,
   RoomComment,
   RoomModerator,
+  ToastMessage,
   UserProfile,
 } from '../../types/app';
 import {
@@ -70,7 +71,6 @@ import {
   subscribeRoomModerators,
   subscribeRoomPresence,
 } from '../../lib/firestoreService';
-import { formatCompact } from '../../lib/compactNumber';
 import { Avatar } from '../ui/Avatar';
 import { MediaImage } from '../ui/MediaImage';
 import { GiftArtwork } from '../ui/GiftArtwork';
@@ -221,18 +221,17 @@ const SeatNameRow: React.FC<{ name: string; showHostBadge?: boolean; compact?: b
   </div>
 );
 
-/** Diamonds received from gifts, shown beside the seat name. */
 const SeatGiftCounter: React.FC<{ diamonds: number; compact?: boolean }> = ({
   diamonds,
   compact = false,
 }) => (
-  <div className="flex shrink-0 items-center justify-center gap-1">
-    <Gift className={`${compact ? 'h-2 w-2' : 'h-2.5 w-2.5'} shrink-0 text-rose-400`} strokeWidth={2.75} />
+  <div className="flex min-w-0 items-center justify-center gap-1 text-cyan-200">
+    <Gift className={`${compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} shrink-0`} />
     <span
-      className={`font-bold text-white tabular-nums ${compact ? 'text-[9px]' : 'text-[10px]'}`}
-      style={{ textShadow: '0 1px 2px rgba(0, 0, 0, 0.8)' }}
+      className={`truncate font-mono font-bold tabular-nums ${compact ? 'text-[9px]' : 'text-[10px]'}`}
+      style={{ textShadow: NAME_TEXT_SHADOW }}
     >
-      {formatCompact(diamonds)}
+      {diamonds.toLocaleString()}
     </span>
   </div>
 );
@@ -286,13 +285,14 @@ interface LiveRoomViewProps {
   onEndRoom: (roomId: string) => Promise<void>;
   onToggleFollow: (uid: string) => void;
   onSendComment: (roomId: string, text: string) => void | Promise<void>;
-  onSendGift: (roomId: string, gift: GiftCatalogItem, recipientUid?: string) => void;
+  onSendGift: (roomId: string, gift: GiftCatalogItem, recipientUids: string[]) => Promise<number>;
   onSendLuckyGift: (
     roomId: string,
     box: LuckyGiftBox,
     roll: LuckyRoll,
     recipientUid?: string
   ) => Promise<number | null>;
+  pushToast: (title: string, description?: string, tone?: ToastMessage['tone']) => void;
   onRequestSeat: (roomId: string, seatNumber: number) => void;
   onApproveJoinRequest: (roomId: string, request: JoinRequest) => void;
   onRejectJoinRequest: (roomId: string, request: JoinRequest) => void;
@@ -333,6 +333,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   onSendComment,
   onSendGift,
   onSendLuckyGift,
+  pushToast,
   onRequestSeat,
   onApproveJoinRequest,
   onRejectJoinRequest,
@@ -426,7 +427,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [showGiftTray, setShowGiftTray] = useState(false);
   const [selectedGiftId, setSelectedGiftId] = useState<string>(gifts[0]?.giftId ?? '');
   const [giftTab, setGiftTab] = useState<'all' | GiftTier | 'lucky'>('all');
-  const [giftTargetUid, setGiftTargetUid] = useState<string>('');
+  const [giftTargetUids, setGiftTargetUids] = useState<string[]>([]);
+  const [giftBusy, setGiftBusy] = useState(false);
+  const [selectedSeatNumber, setSelectedSeatNumber] = useState<number | null>(null);
   const [luckyBoxId, setLuckyBoxId] = useState<string>(LUCKY_GIFTS[0].giftId);
   const [luckyQty, setLuckyQty] = useState<1 | 5 | 10>(1);
   const [luckyBusy, setLuckyBusy] = useState(false);
@@ -436,8 +439,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const visibleGifts =
     giftTab === 'all' ? gifts : giftTab === 'lucky' ? [] : gifts.filter((g) => giftTier(g.price) === giftTab);
 
-  // Gift targets: the host plus everyone currently seated in a multi-guest room.
-  // You never gift yourself, so the signed-in user is excluded from the list.
+  // Solo rooms gift the host; multi-guest rooms target occupied guests only.
   const giftTargets = useMemo(() => {
     const list: Array<{
       uid: string;
@@ -449,7 +451,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       seatNumber?: number;
     }> = [];
 
-    if (host.uid !== currentUser?.uid) {
+    if (isSolo && host.uid !== currentUser?.uid) {
       list.push({
         uid: host.uid,
         name: host.displayName,
@@ -460,33 +462,40 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       });
     }
 
-    seats.forEach((seat) => {
-      if (
-        seat.status === 'OCCUPIED' &&
-        seat.occupantUid &&
-        seat.occupantUid !== host.uid &&
-        seat.occupantUid !== currentUser?.uid &&
-        !list.some((t) => t.uid === seat.occupantUid)
-      ) {
-        list.push({
-          uid: seat.occupantUid,
-          name: seat.occupantName ?? 'Guest',
-          username: seat.occupantUsername ?? 'guest',
-          avatarColor: seat.occupantAvatarColor,
-          isHost: false,
-          seatNumber: seat.seatNumber,
-        });
-      }
-    });
+    if (!isSolo) {
+      seats.forEach((seat) => {
+        if (
+          seat.status === 'OCCUPIED' &&
+          seat.occupantUid &&
+          seat.occupantUid !== host.uid &&
+          seat.occupantUid !== currentUser?.uid &&
+          !list.some((t) => t.uid === seat.occupantUid)
+        ) {
+          const profile = users.find((u) => u.uid === seat.occupantUid);
+          list.push({
+            uid: seat.occupantUid,
+            name: seat.occupantName ?? profile?.displayName ?? 'Guest',
+            username: seat.occupantUsername ?? profile?.username ?? 'guest',
+            avatarColor: seat.occupantAvatarColor ?? profile?.avatarColor,
+            avatarUrl: profile?.avatarUrl,
+            isHost: false,
+            seatNumber: seat.seatNumber,
+          });
+        }
+      });
+    }
     return list;
-  }, [host, seats, currentUser?.uid]);
+  }, [host, seats, currentUser?.uid, isSolo, users]);
 
-  const selectedGiftTarget =
-    giftTargets.find((t) => t.uid === giftTargetUid) ?? giftTargets[0];
+  const selectedGiftTargets = giftTargets.filter((target) =>
+    giftTargetUids.includes(target.uid)
+  );
+  const allGiftTargetsSelected =
+    giftTargets.length > 0 && selectedGiftTargets.length === giftTargets.length;
+  const selectedGiftTotal = selectedGift ? selectedGift.price * selectedGiftTargets.length : 0;
+  const luckyTotalCost = luckyBox.price * luckyQty * selectedGiftTargets.length;
+  const giftSelectionBusy = giftBusy || luckyBusy;
 
-  const activeGiftTarget = selectedGiftTarget;
-
-  // Diamonds each participant has received from gifts in this room.
   const giftEarnings = useMemo(() => {
     const totals = new Map<string, number>();
     comments.forEach((comment) => {
@@ -506,15 +515,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const giftsAllowed = allowGifts || isOwnerHost || isAdminUser;
 
   useEffect(() => {
-    if (!showGiftTray) return;
-    if (!giftsAllowed) {
-      setShowGiftTray(false);
-      return;
-    }
-    if (!giftTargets.some((t) => t.uid === giftTargetUid)) {
-      setGiftTargetUid(giftTargets[0]?.uid ?? '');
-    }
-  }, [showGiftTray, giftTargets, giftTargetUid, giftsAllowed]);
+    setGiftTargetUids((current) => {
+      const valid = current.filter((uid) => giftTargets.some((t) => t.uid === uid));
+      return valid.length === current.length ? current : valid;
+    });
+  }, [giftTargets]);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
 
   // Gift effect queue — every new gift event in room chat drives an overlay effect
@@ -577,30 +582,86 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     setGiftFx((prev) => prev.filter((f) => f.key !== key));
   };
 
-  // Poppo-style Lucky open: each roll is its own gift transaction, so a x10
-  // batch is sent sequentially and stops the moment one fails (e.g. funds).
+  // Each selected guest receives the requested quantity of independent rolls.
   const openLucky = async () => {
-    if (!currentUser || luckyBusy || isOfflineSimulated) return;
-    const target = selectedGiftTarget;
-    if (!target) return;
+    if (!currentUser || luckyBusy || giftBusy || isOfflineSimulated) return;
     if (!giftsAllowed) return;
-    if (coinBalance < luckyBox.price * luckyQty) return;
-    setLuckyBusy(true);
-    for (let i = 0; i < luckyQty; i += 1) {
-      const roll = rollLucky(luckyBox);
-      const diamonds = await onSendLuckyGift(room.roomId, luckyBox, roll, target.uid);
-      if (diamonds === null) break;
-      setLuckyDraws((prev) =>
-        [{ ...roll, diamonds, key: `d${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}` }, ...prev].slice(
-          0,
-          12
-        )
-      );
-      if (i < luckyQty - 1) {
-        await new Promise((resolve) => setTimeout(resolve, 380));
-      }
+    if (selectedGiftTargets.length === 0) {
+      pushToast('Select guests', 'Choose at least one guest for Lucky gifts.', 'warning');
+      return;
     }
-    setLuckyBusy(false);
+
+    const deliveries = selectedGiftTargets.flatMap((target) =>
+      Array.from({ length: luckyQty }, () => target)
+    );
+    const totalCost = luckyBox.price * deliveries.length;
+    if (coinBalance < totalCost) {
+      pushToast(
+        'Not enough coins',
+        `Sending ${luckyQty} Lucky gift${luckyQty === 1 ? '' : 's'} to ${
+          selectedGiftTargets.length
+        } guest${selectedGiftTargets.length === 1 ? '' : 's'} costs ${totalCost.toLocaleString()} Coins.`,
+        'warning'
+      );
+      return;
+    }
+
+    setLuckyBusy(true);
+    try {
+      for (let i = 0; i < deliveries.length; i += 1) {
+        const target = deliveries[i];
+        const roll = rollLucky(luckyBox);
+        const diamonds = await onSendLuckyGift(room.roomId, luckyBox, roll, target.uid);
+        if (diamonds === null) break;
+        setLuckyDraws((prev) =>
+          [
+            {
+              ...roll,
+              diamonds,
+              recipientUid: target.uid,
+              recipientName: target.name,
+              key: `d${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+            },
+            ...prev,
+          ].slice(0, 12)
+        );
+        if (i < deliveries.length - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 380));
+        }
+      }
+    } finally {
+      setLuckyBusy(false);
+    }
+  };
+
+  const sendSelectedGifts = async () => {
+    if (!selectedGift || !currentUser || giftSelectionBusy || isOfflineSimulated) return;
+    if (!giftsAllowed) return;
+    if (selectedGiftTargets.length === 0) {
+      pushToast('Select guests', 'Choose at least one guest to receive this gift.', 'warning');
+      return;
+    }
+    if (coinBalance < selectedGiftTotal) {
+      pushToast(
+        'Not enough coins',
+        `Sending ${selectedGift.name} to ${selectedGiftTargets.length} guest${
+          selectedGiftTargets.length === 1 ? '' : 's'
+        } costs ${selectedGiftTotal.toLocaleString()} Coins.`,
+        'warning'
+      );
+      return;
+    }
+
+    setGiftBusy(true);
+    try {
+      await onSendGift(
+        room.roomId,
+        selectedGift,
+        selectedGiftTargets.map((target) => target.uid)
+      );
+    } finally {
+      setGiftBusy(false);
+    }
   };
 
   useEffect(() => {
@@ -1341,9 +1402,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           }
           if (!giftsAllowed || (!isOwnerHost && giftTargets.length === 0)) return;
           if (!showGiftTray) setChatInputOpen(false);
-          setGiftTargetUid((uid) =>
-            giftTargets.some((t) => t.uid === uid) ? uid : giftTargets[0]?.uid ?? ''
-          );
           setShowGiftTray((tray) => !tray);
         }}
         disabled={
@@ -1466,51 +1524,69 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           To
         </span>
         {giftTargets.length === 0 ? (
-          <span className="text-[9px] text-slate-400">No one else is on stage yet</span>
+          <span className="text-[9px] text-slate-400">No guests on stage yet</span>
         ) : (
-          giftTargets.map((target) => {
-            const active = activeGiftTarget?.uid === target.uid;
-            const earned = giftEarnings.get(target.uid) ?? 0;
-            return (
-              <button
-                key={target.uid}
-                type="button"
-                disabled={luckyBusy}
-                onClick={() => {
-                  setGiftTargetUid(target.uid);
-                }}
-                aria-pressed={active}
-                className={`flex h-8 shrink-0 items-center gap-1 rounded-lg border py-0.5 pl-1 pr-1.5 transition-all disabled:opacity-60 ${
-                  active
-                    ? 'border-amber-300/50 bg-[linear-gradient(120deg,rgba(251,191,36,0.16),rgba(236,72,153,0.10))]'
-                    : 'border-white/[0.07] bg-white/[0.03] hover:bg-white/[0.06]'
-                }`}
-              >
-                <Avatar
-                  name={target.name}
-                  color={target.avatarColor}
-                  avatarUrl={target.avatarUrl}
-                  size="xs"
-                  className="h-6! w-6! text-[8px]"
-                />
-                <span className="flex flex-col items-start leading-none">
-                  <span className="max-w-[56px] truncate text-[9px] font-bold text-white">
-                    {target.name}
-                  </span>
-                  <span className="mt-0.5 flex items-center gap-1 text-[6.5px] font-black tracking-wide">
-                    <span className={target.isHost ? 'text-amber-300' : 'text-sky-300'}>
+          <>
+            <button
+              type="button"
+              disabled={giftSelectionBusy}
+              onClick={() =>
+                setGiftTargetUids(
+                  allGiftTargetsSelected ? [] : giftTargets.map((target) => target.uid)
+                )
+              }
+              aria-pressed={allGiftTargetsSelected}
+              className={`flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-[9px] font-extrabold transition-all disabled:opacity-60 ${
+                allGiftTargetsSelected
+                  ? 'border-amber-300/50 bg-[linear-gradient(120deg,rgba(251,191,36,0.18),rgba(236,72,153,0.12))] text-amber-100'
+                  : 'border-white/[0.09] bg-white/[0.05] text-slate-200 hover:bg-white/[0.09]'
+              }`}
+            >
+              {allGiftTargetsSelected && <Check className="h-3 w-3" />}
+              All
+            </button>
+            {giftTargets.map((target) => {
+              const active = giftTargetUids.includes(target.uid);
+              return (
+                <button
+                  key={target.uid}
+                  type="button"
+                  disabled={giftSelectionBusy}
+                  onClick={() =>
+                    setGiftTargetUids((current) =>
+                      current.includes(target.uid)
+                        ? current.filter((uid) => uid !== target.uid)
+                        : [...current, target.uid]
+                    )
+                  }
+                  aria-label={`${active ? 'Deselect' : 'Select'} ${target.name}`}
+                  aria-pressed={active}
+                  className={`flex h-8 shrink-0 items-center gap-1 rounded-lg border py-0.5 pl-1 pr-1.5 transition-all disabled:opacity-60 ${
+                    active
+                      ? 'border-amber-300/50 bg-[linear-gradient(120deg,rgba(251,191,36,0.16),rgba(236,72,153,0.10))]'
+                      : 'border-white/[0.07] bg-white/[0.03] hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <Avatar
+                    name={target.name}
+                    color={target.avatarColor}
+                    avatarUrl={target.avatarUrl}
+                    size="xs"
+                    className="h-6! w-6! text-[8px]"
+                  />
+                  <span className="flex flex-col items-start leading-none">
+                    <span className="max-w-[56px] truncate text-[9px] font-bold text-white">
+                      {target.name}
+                    </span>
+                    <span className="mt-0.5 text-[6.5px] font-black tracking-wide text-sky-300">
                       {target.isHost ? 'HOST' : `SEAT ${target.seatNumber ?? ''}`}
                     </span>
-                    {earned > 0 && (
-                      <span className="font-bold text-cyan-300/80 tabular-nums">
-                        💎{earned.toLocaleString()}
-                      </span>
-                    )}
                   </span>
-                </span>
-              </button>
-            );
-          })
+                  {active && <Check className="h-3 w-3 shrink-0 text-amber-300" />}
+                </button>
+              );
+            })}
+          </>
         )}
       </div>
 
@@ -1520,7 +1596,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             <div className="grid grid-cols-4 gap-1.5">
             {LUCKY_GIFTS.map((box) => {
               const selected = box.giftId === luckyBoxId;
-              const affordable = box.price <= coinBalance;
+              const affordable =
+                selectedGiftTargets.length > 0 &&
+                box.price * luckyQty * selectedGiftTargets.length <= coinBalance;
               return (
                 <button
                   key={box.giftId}
@@ -1577,24 +1655,26 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               type="button"
               disabled={
                 !currentUser ||
-                luckyBusy ||
+                giftSelectionBusy ||
                 isOfflineSimulated ||
                 !giftsAllowed ||
-                !activeGiftTarget ||
-                coinBalance < luckyBox.price * luckyQty
+                selectedGiftTargets.length === 0 ||
+                coinBalance < luckyTotalCost
               }
               onClick={() => void openLucky()}
               title={
-                luckyDraws[0]
-                  ? `Last open: ×${luckyDraws[0].multiplier} · +${luckyDraws[0].value.toLocaleString()} coins`
-                  : 'Open a lucky box'
+                selectedGiftTargets.length > 0
+                  ? `Send ${luckyQty} Lucky gift${luckyQty === 1 ? '' : 's'} to each of ${
+                      selectedGiftTargets.length
+                    } selected guest${selectedGiftTargets.length === 1 ? '' : 's'}`
+                  : 'Select at least one guest'
               }
               className="inline-flex h-7 flex-1 items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 text-[10px] font-extrabold text-[#1A1206] shadow-[0_3px_12px_rgba(249,115,22,0.35)] transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Sparkles className="h-3 w-3" aria-hidden="true" />
               {luckyBusy
                 ? 'Opening…'
-                : `Open ×${luckyQty} · ${(luckyBox.price * luckyQty).toLocaleString()}`}
+                : `Open ×${luckyQty} · ${luckyTotalCost.toLocaleString()}`}
             </button>
           </div>
         </>
@@ -1630,7 +1710,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             <div className="grid grid-cols-5 gap-1.5">
             {visibleGifts.map((gift) => {
               const selected = gift.giftId === selectedGiftId;
-              const affordable = gift.price <= coinBalance;
+              const affordable =
+                selectedGiftTargets.length > 0 && gift.price * selectedGiftTargets.length <= coinBalance;
               const luxury = giftTier(gift.price) === 'luxury';
               return (
                 <button
@@ -1695,42 +1776,41 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 <div className="min-w-0 flex-1 leading-tight">
                   <p className="truncate text-[10px] font-bold text-white">{selectedGift.name}</p>
                   <p className="truncate text-[8px] text-slate-400">
-                    {activeGiftTarget
-                      ? `to ${activeGiftTarget.name}${
-                          activeGiftTarget.isHost
+                    {selectedGiftTargets.length === 1
+                      ? `to ${selectedGiftTargets[0].name}${
+                          selectedGiftTargets[0].isHost
                             ? ' · Host'
-                            : activeGiftTarget.seatNumber
-                              ? ` · Seat ${activeGiftTarget.seatNumber}`
+                            : selectedGiftTargets[0].seatNumber
+                              ? ` · Seat ${selectedGiftTargets[0].seatNumber}`
                               : ''
                         }`
-                      : 'Pick a recipient'}
+                      : selectedGiftTargets.length > 1
+                        ? `${selectedGiftTargets.length} guests selected`
+                        : 'Pick a recipient'}
                   </p>
                 </div>
                 <span
                   className={`shrink-0 font-mono text-[9px] tabular-nums ${
-                    coinBalance < selectedGift.price ? 'text-rose-300' : 'text-amber-300'
+                    coinBalance < selectedGiftTotal ? 'text-rose-300' : 'text-amber-300'
                   }`}
                 >
-                  {selectedGift.price.toLocaleString()}
+                  {selectedGiftTotal.toLocaleString()}
                 </span>
                 <button
                   type="button"
                   disabled={
                     !currentUser ||
+                    giftSelectionBusy ||
                     isOfflineSimulated ||
                     !giftsAllowed ||
-                    !activeGiftTarget ||
-                    coinBalance < selectedGift.price
+                    selectedGiftTargets.length === 0 ||
+                    coinBalance < selectedGiftTotal
                   }
-                  onClick={() => {
-                    const target = selectedGiftTarget;
-                    if (!target) return;
-                    onSendGift(room.roomId, selectedGift, target.uid);
-                  }}
+                  onClick={() => void sendSelectedGifts()}
                   className="relative inline-flex h-8 shrink-0 items-center gap-1 overflow-hidden rounded-lg bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 px-3 text-[10px] font-extrabold text-[#1A1206] shadow-[0_3px_12px_rgba(249,115,22,0.35)] transition-all hover:brightness-110 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Send className="h-3 w-3" aria-hidden="true" />
-                  Send
+                  {giftBusy ? 'Sending…' : 'Send'}
                   <span
                     className="gfx-shine-loop pointer-events-none absolute inset-0"
                     style={{
@@ -1876,77 +1956,81 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               }}
             >
             {/* Seat 1 — Host */}
-            <div className="relative col-span-2 row-span-2">
+            <div className="relative col-span-2 row-span-2 flex min-h-0 flex-col">
+              <div className="relative z-20 flex h-5 shrink-0 items-center justify-center">
+                <SeatNameRow name={host.displayName} />
+              </div>
               <div
-                className={`group absolute inset-x-0 top-0 bottom-6 rounded-[26px] p-px transition-all duration-300 sm:rounded-[28px] ${
+                className={`group relative min-h-0 flex-1 rounded-[26px] p-px transition-all duration-300 sm:rounded-[28px] ${
                   hostSpeaking
                     ? 'bg-gradient-to-br from-fuchsia-400/80 via-violet-400/30 to-sky-400/50 shadow-[0_0_0_1px_rgba(217,70,239,0.25),0_30px_70px_-28px_rgba(217,70,239,0.55)]'
                     : 'bg-gradient-to-br from-white/25 via-white/[0.07] to-white/15 shadow-[0_30px_70px_-36px_rgba(0,0,0,0.95)]'
                 }`}
               >
-              <div className="relative h-full w-full overflow-hidden rounded-[25px] bg-[#0B0D16] sm:rounded-[27px]">
-              <span className="pointer-events-none absolute inset-x-8 top-0 z-10 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
-              {isOwnerHost && mediaActive && !cameraOff && room.mode !== 'AUDIO' ? (
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  className={`absolute inset-0 w-full h-full object-cover ${
-                    cameraFacing === 'Front' && mediaPrefs.mirror ? '-scale-x-100' : ''
-                  }`}
-                />
-              ) : remoteStream && room.mode !== 'AUDIO' ? (
-                <video
-                  ref={remoteVideoRef}
-                  autoPlay
-                  playsInline
-                  muted={remoteMuted}
-                  className="absolute inset-0 w-full h-full object-cover"
-                />
-              ) : (
-                <>
-                  {remoteStream && (
+                <div className="relative h-full w-full overflow-hidden rounded-[25px] bg-[#0B0D16] sm:rounded-[27px]">
+                  <span className="pointer-events-none absolute inset-x-8 top-0 z-10 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
+                  {isOwnerHost && mediaActive && !cameraOff && room.mode !== 'AUDIO' ? (
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className={`absolute inset-0 w-full h-full object-cover ${
+                        cameraFacing === 'Front' && mediaPrefs.mirror ? '-scale-x-100' : ''
+                      }`}
+                    />
+                  ) : remoteStream && room.mode !== 'AUDIO' ? (
                     <video
                       ref={remoteVideoRef}
                       autoPlay
                       playsInline
                       muted={remoteMuted}
-                      className="hidden"
+                      className="absolute inset-0 w-full h-full object-cover"
                     />
-                  )}
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <SeatAvatar
-                      name={host.displayName}
-                      color={host.avatarColor}
-                      avatarUrl={host.avatarUrl}
-                      sizePx={Math.min(
-                        60,
-                        Math.max(
-                          32,
-                          Math.round((stageLayout.rowH * 2 + stageLayout.gap - 24) * 0.55)
-                        )
+                  ) : (
+                    <>
+                      {remoteStream && (
+                        <video
+                          ref={remoteVideoRef}
+                          autoPlay
+                          playsInline
+                          muted={remoteMuted}
+                          className="hidden"
+                        />
                       )}
-                      speaking={hostSpeaking}
-                      frameId={host.frameId}
-                      showCrown
-                    />
-                  </div>
-                </>
-              )}
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <SeatAvatar
+                          name={host.displayName}
+                          color={host.avatarColor}
+                          avatarUrl={host.avatarUrl}
+                          sizePx={Math.min(
+                            60,
+                            Math.max(
+                              32,
+                              Math.round((stageLayout.rowH * 2 + stageLayout.gap - 62) * 0.55)
+                            )
+                          )}
+                          speaking={hostSpeaking}
+                          frameId={host.frameId}
+                          showCrown
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
-              </div>
-              <div className="absolute inset-x-1 bottom-0 z-20 flex h-6 min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-lg bg-black/60 px-2 ring-1 ring-white/10 backdrop-blur-sm">
-                <SeatNameRow name={host.displayName} showHostBadge compact />
+              <div className="relative z-20 flex h-5 shrink-0 items-center justify-center">
                 <SeatGiftCounter diamonds={giftEarnings.get(host.uid) ?? 0} compact />
               </div>
             </div>
 
-            {/* Guest seats — reference design: avatar + ornate frame + name + gift counter */}
+            {/* Guest seats — name above, gift total below, click-revealed lock controls */}
             {seats.map((seat) => {
               const isOccupied = seat.status === 'OCCUPIED';
-              const isLocked = seat.status === 'LOCKED';
+              const isLocked = seat.status === 'LOCKED' || seat.isLocked === true;
               const isRequested = seat.status === 'REQUESTED';
+              const isSeatSelected = selectedSeatNumber === seat.seatNumber;
+              const canControlSeat = canModerateSeats && !isRequested;
               const isMySeat = Boolean(
                 currentUser && isOccupied && seat.occupantUid === currentUser.uid
               );
@@ -1964,250 +2048,225 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               );
               const tinySeat = stageLayout.rowH < 60;
               const seatLabelH = tinySeat ? 17 : 22;
-              const seatVisualH = Math.max(18, stageLayout.rowH - seatLabelH);
+              const seatGiftLabelH = tinySeat ? 15 : 18;
+              const seatVisualH = Math.max(
+                18,
+                stageLayout.rowH - seatLabelH - (isOccupied ? seatGiftLabelH : 0)
+              );
               const avatarPx = Math.max(
                 18,
                 Math.min(54, (seatVisualH - 8) / 1.65, stageLayout.tile - 16)
               );
+
               return (
-                <div key={seat.seatNumber} className="relative">
-                  <div
-                    className={`group absolute inset-x-0 top-0 rounded-[18px] backdrop-blur-md transition-all duration-300 sm:rounded-[22px] ${
-                      isOccupied && !seatHasVideo ? 'overflow-visible' : 'overflow-hidden'
-                    } ${
-                      isOccupied
-                        ? seatHasVideo
-                          ? seat.isSpeaking && !seat.isMuted
-                            ? 'border border-fuchsia-400/60 bg-gradient-to-b from-violet-500/[0.18] to-white/[0.02] shadow-[0_0_0_1px_rgba(217,70,239,0.3),0_18px_36px_-22px_rgba(217,70,239,0.65)]'
-                            : 'border border-white/10 bg-gradient-to-b from-violet-400/[0.12] to-white/[0.02]'
-                          : 'border border-transparent bg-transparent shadow-none'
-                        : isLocked
-                          ? compactStage
-                            ? 'border border-white/[0.07] bg-white/[0.035] opacity-90'
-                            : 'border border-white/[0.05] bg-white/[0.02] opacity-60'
-                          : isRequested
-                            ? 'border border-sky-400/40 bg-gradient-to-b from-sky-500/[0.14] to-white/[0.02]'
-                            : 'border border-white/[0.06] bg-gradient-to-b from-white/[0.04] to-white/[0.01] hover:-translate-y-0.5 hover:border-violet-300/40 hover:from-violet-500/[0.1] hover:to-white/[0.02] hover:shadow-[0_18px_38px_-24px_rgba(139,92,246,0.55)]'
-                    }`}
-                    style={{ bottom: seatLabelH }}
-                  >
-                  {!(isOccupied && !seatHasVideo) && (
-                    <span className="pointer-events-none absolute inset-x-5 top-0 z-10 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
-                  )}
-                  {compactStage && !isOccupied && (
-                    <span className="pointer-events-none absolute left-1.5 top-1 z-10 text-[8px] font-semibold tabular-nums text-white/35">
-                      {seat.seatNumber}
-                    </span>
-                  )}
-                  {isOccupied ? (
-                    <>
-                      {seatVideoStream ? (
-                        <GuestTileMedia
-                          stream={seatVideoStream}
-                          muted={isMySeat || remoteMuted || Boolean(seat.isMuted)}
+                <div key={seat.seatNumber} className="relative h-full min-w-0">
+                  <div className="flex h-full min-w-0 flex-col">
+                    <div
+                      className="relative z-20 flex shrink-0 items-center justify-center"
+                      style={{ height: seatLabelH }}
+                    >
+                      {isOccupied && (
+                        <SeatNameRow
                           name={seat.occupantName ?? 'Guest'}
-                          color={seat.occupantAvatarColor}
-                          speaking={seat.isSpeaking && !seat.isMuted}
+                          compact={compactStage || tinySeat}
                         />
-                      ) : null}
-                      {seatHasVideo ? null : (
-                        <div className="absolute inset-0 flex items-center justify-center pb-1">
-                          <SeatAvatar
-                            name={seat.occupantName ?? 'Guest'}
-                            color={seat.occupantAvatarColor}
-                            avatarUrl={seatOccupant?.avatarUrl}
-                            sizePx={avatarPx}
-                            speaking={seat.isSpeaking && !seat.isMuted}
-                            frameId={seat.occupantFrameId}
+                      )}
+                    </div>
+                    <div
+                      className={`group relative min-h-0 flex-1 rounded-[18px] backdrop-blur-md transition-all duration-300 sm:rounded-[22px] ${
+                        isOccupied && !seatHasVideo ? 'overflow-visible' : 'overflow-hidden'
+                      } ${
+                        isSeatSelected && canControlSeat
+                          ? 'ring-2 ring-amber-300/60 ring-offset-2 ring-offset-[#0B0D16]'
+                          : ''
+                      } ${
+                        isOccupied
+                          ? seatHasVideo
+                            ? seat.isSpeaking && !seat.isMuted
+                              ? 'border border-fuchsia-400/60 bg-gradient-to-b from-violet-500/[0.18] to-white/[0.02] shadow-[0_0_0_1px_rgba(217,70,239,0.3),0_18px_36px_-22px_rgba(217,70,239,0.65)]'
+                              : 'border border-white/10 bg-gradient-to-b from-violet-400/[0.12] to-white/[0.02]'
+                            : 'border border-transparent bg-transparent shadow-none'
+                          : isLocked
+                            ? compactStage
+                              ? 'border border-white/[0.07] bg-white/[0.035] opacity-90'
+                              : 'border border-white/[0.05] bg-white/[0.02] opacity-60'
+                            : isRequested
+                              ? 'border border-sky-400/40 bg-gradient-to-b from-sky-500/[0.14] to-white/[0.02]'
+                              : 'border border-white/[0.06] bg-gradient-to-b from-white/[0.04] to-white/[0.01] hover:-translate-y-0.5 hover:border-violet-300/40 hover:from-violet-500/[0.1] hover:to-white/[0.02] hover:shadow-[0_18px_38px_-24px_rgba(139,92,246,0.55)]'
+                      } ${canControlSeat ? 'cursor-pointer' : ''}`}
+                      role={canControlSeat ? 'button' : undefined}
+                      tabIndex={canControlSeat ? 0 : undefined}
+                      aria-label={
+                        canControlSeat
+                          ? `Seat ${seat.seatNumber}. ${
+                              isOccupied
+                                ? `Occupied by ${seat.occupantName ?? 'guest'}.`
+                                : isLocked
+                                  ? 'Locked.'
+                                  : 'Available.'
+                            } Click to ${isSeatSelected ? 'hide' : 'show'} lock controls.`
+                          : undefined
+                      }
+                      onClick={
+                        canControlSeat
+                          ? () =>
+                              setSelectedSeatNumber(isSeatSelected ? null : seat.seatNumber)
+                          : undefined
+                      }
+                      onKeyDown={
+                        canControlSeat
+                          ? (event) => {
+                              if (event.target !== event.currentTarget) return;
+                              if (event.key !== 'Enter' && event.key !== ' ') return;
+                              event.preventDefault();
+                              setSelectedSeatNumber(isSeatSelected ? null : seat.seatNumber);
+                            }
+                          : undefined
+                      }
+                    >
+                      {!(isOccupied && !seatHasVideo) && (
+                        <span className="pointer-events-none absolute inset-x-5 top-0 z-10 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+                      )}
+                      {isOccupied ? (
+                        <>
+                          {seatVideoStream ? (
+                            <GuestTileMedia
+                              stream={seatVideoStream}
+                              muted={isMySeat || remoteMuted || Boolean(seat.isMuted)}
+                              name={seat.occupantName ?? 'Guest'}
+                              color={seat.occupantAvatarColor}
+                              speaking={seat.isSpeaking && !seat.isMuted}
+                            />
+                          ) : null}
+                          {seatHasVideo ? null : (
+                            <div className="absolute inset-0 flex items-center justify-center">
+                              <SeatAvatar
+                                name={seat.occupantName ?? 'Guest'}
+                                color={seat.occupantAvatarColor}
+                                avatarUrl={seatOccupant?.avatarUrl}
+                                sizePx={avatarPx}
+                                speaking={seat.isSpeaking && !seat.isMuted}
+                                frameId={seat.occupantFrameId}
+                              />
+                            </div>
+                          )}
+                          {seat.isMuted && !canModerateSeats && (
+                            <span className="absolute right-1 top-1 z-10 grid h-4 w-4 place-items-center rounded-full bg-black/60 ring-1 ring-rose-300/40">
+                              <MicOff className="h-2 w-2 text-rose-300" />
+                            </span>
+                          )}
+                          {canModerateSeats && !compactStage && (
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onToggleMuteGuest(room.roomId, seat);
+                              }}
+                              aria-label={seat.isMuted ? 'Unmute guest' : 'Mute guest'}
+                              className="absolute top-1.5 right-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-slate-200 ring-1 ring-white/10 backdrop-blur-sm transition-colors hover:bg-black/75"
+                            >
+                              {seat.isMuted ? (
+                                <MicOff className="w-3 h-3" />
+                              ) : (
+                                <Mic className="w-3 h-3" />
+                              )}
+                            </button>
+                          )}
+                        </>
+                      ) : isRequested ? (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
+                          <span
+                            className={`relative flex animate-pulse items-center justify-center rounded-full p-px ${seatBadgeTone.sky.glow} ${
+                              compactStage ? 'h-8 w-8' : 'h-11 w-11'
+                            }`}
+                          >
+                            <span
+                              className={`absolute inset-0 rounded-full bg-gradient-to-br ${seatBadgeTone.sky.ring}`}
+                            />
+                            <span className="relative flex h-full w-full items-center justify-center rounded-full bg-[#0E0C1B]/90 ring-1 ring-white/10">
+                              <UserCheck
+                                className={`${seatBadgeTone.sky.icon} ${compactStage ? 'w-3 h-3' : 'w-4 h-4'}`}
+                              />
+                            </span>
+                          </span>
+                          {!compactStage && (
+                            <span className="text-[9px] font-medium text-sky-200">Requested</span>
+                          )}
+                        </div>
+                      ) : canControlSeat ? (
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          <Armchair
+                            className={`h-[62%] w-[62%] max-h-14 max-w-14 ${
+                              isLocked ? seatBadgeTone.slate.icon : seatBadgeTone.gold.icon
+                            }`}
+                            strokeWidth={1.5}
                           />
                         </div>
-                      )}
-                      <span className={`absolute left-1 top-1 z-10 rounded-full bg-black/50 font-semibold tabular-nums text-white/80 ring-1 ring-white/10 backdrop-blur-sm ${tinySeat ? 'px-1.5 py-0 text-[8px]' : 'px-2 py-0.5 text-[9px]'}`}>
-                        {seat.seatNumber}
-                      </span>
-                      {seat.isMuted && !canModerateSeats && (
-                        <span className="absolute right-1 top-1 z-10 grid h-4 w-4 place-items-center rounded-full bg-black/60 ring-1 ring-rose-300/40">
-                          <MicOff className="h-2 w-2 text-rose-300" />
-                        </span>
-                      )}
-                      {/* Seat actions: mute only (no close/remove option per request) */}
-                      <div className="absolute top-1.5 right-1.5 z-10 flex items-center gap-1">
-                        {canModerateSeats && !compactStage && (
-                          <button
-                            type="button"
-                            onClick={() => onToggleMuteGuest(room.roomId, seat)}
-                            aria-label={seat.isMuted ? 'Unmute guest' : 'Mute guest'}
-                            className="flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-slate-200 ring-1 ring-white/10 backdrop-blur-sm transition-colors hover:bg-black/75"
-                          >
-                            {seat.isMuted ? (
-                              <MicOff className="w-3 h-3" />
-                            ) : (
-                              <Mic className="w-3 h-3" />
-                            )}
-                          </button>
-                        )}
-                      </div>
-                    </>
-                  ) : isLocked ? (
-                    <div className="absolute inset-0">
-                      {/* Chair covers the whole seat; lock + label ride on top. */}
-                      <Armchair
-                        className={`absolute left-1/2 top-1/2 h-[62%] w-[62%] max-h-14 max-w-14 -translate-x-1/2 -translate-y-1/2 ${seatBadgeTone.gold.icon}`}
-                        strokeWidth={1.5}
-                      />
-                      <span className="pointer-events-none absolute right-1.5 top-1.5 z-10 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/85 ring-1 ring-white/20">
-                        <Lock className="w-2 h-2 text-slate-200" />
-                      </span>
-                      {!compactStage && (
-                        <span className="absolute bottom-1.5 left-1.5 z-10 rounded-full bg-black/45 px-2 py-0.5 text-[9px] font-medium text-slate-300 ring-1 ring-white/10 backdrop-blur-sm">
-                          Locked
-                        </span>
-                      )}
-                      {canModerateSeats &&
-                        (compactStage ? (
-                          <button
-                            type="button"
-                            onClick={() => onToggleSeatLock(room.roomId, seat)}
-                            aria-label={`Unlock seat ${seat.seatNumber}`}
-                            className="absolute bottom-1.5 right-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-white/[0.06] text-slate-300 ring-1 ring-white/10 transition-colors hover:text-white"
-                          >
-                            <Unlock className="w-2.5 h-2.5" />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => onToggleSeatLock(room.roomId, seat)}
-                            className="absolute bottom-1.5 right-1.5 z-10 inline-flex items-center gap-0.5 rounded-full bg-white/[0.06] px-2 py-0.5 text-[9px] text-slate-300 ring-1 ring-white/10 transition-colors hover:text-white"
-                          >
-                            <Unlock className="w-2.5 h-2.5" />
-                            <span>Unlock</span>
-                          </button>
-                        ))}
-                    </div>
-                  ) : isRequested ? (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
-                      <span
-                        className={`relative flex animate-pulse items-center justify-center rounded-full p-px ${seatBadgeTone.sky.glow} ${
-                          compactStage ? 'h-8 w-8' : 'h-11 w-11'
-                        }`}
-                      >
-                        <span
-                          className={`absolute inset-0 rounded-full bg-gradient-to-br ${seatBadgeTone.sky.ring}`}
-                        />
-                        <span className="relative flex h-full w-full items-center justify-center rounded-full bg-[#0E0C1B]/90 ring-1 ring-white/10">
-                          <UserCheck
-                            className={`${seatBadgeTone.sky.icon} ${compactStage ? 'w-3 h-3' : 'w-4 h-4'}`}
-                          />
-                        </span>
-                      </span>
-                      {!compactStage && (
-                        <span className="text-[9px] font-medium text-sky-200">Requested</span>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="absolute inset-0">
-                      {/* Chair covers the whole seat; labels ride on top. */}
-                      {isOwnerHost ? (
-                        <>
+                      ) : allowGuestRequests && !mySeat ? (
+                        <button
+                          type="button"
+                          disabled={isOfflineSimulated}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onRequestSeat(room.roomId, seat.seatNumber);
+                          }}
+                          aria-label={`Request seat ${seat.seatNumber}, host approval required`}
+                          title="Request seat — the host approves guests"
+                          className={`absolute inset-0 h-full w-full transition-all active:scale-[0.98] disabled:opacity-40 ${seatBadgeTone.gold.glow}`}
+                        >
                           <Armchair
                             className={`absolute left-1/2 top-1/2 h-[62%] w-[62%] max-h-14 max-w-14 -translate-x-1/2 -translate-y-1/2 ${seatBadgeTone.gold.icon}`}
                             strokeWidth={1.5}
                           />
-                          {!compactStage && (
-                            <span className="absolute bottom-1.5 left-1.5 z-10 rounded-full bg-black/45 px-2 py-0.5 text-[9px] font-medium text-slate-300 ring-1 ring-white/10 backdrop-blur-sm">
-                              Seat {seat.seatNumber}
-                            </span>
-                          )}
-                        </>
-                      ) : allowGuestRequests || canModerateSeats ? (
-                        <>
-                          <button
-                            type="button"
-                            disabled={isOfflineSimulated || Boolean(mySeat)}
-                            onClick={() => onRequestSeat(room.roomId, seat.seatNumber)}
-                            aria-label={
-                              canModerateSeats
-                                ? `Take seat ${seat.seatNumber}`
-                                : `Request seat ${seat.seatNumber}, host approval required`
-                            }
-                            title={
-                              canModerateSeats
-                                ? 'Take this seat'
-                                : 'Request seat — the host approves guests'
-                            }
-                            className={`absolute inset-0 h-full w-full transition-all active:scale-[0.98] disabled:opacity-40 ${
-                              seatBadgeTone.gold.glow
+                          <span
+                            className={`pointer-events-none absolute right-1.5 top-1.5 z-10 flex items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-violet-600 font-bold text-white ring-1 ring-black/50 ${
+                              compactStage ? 'h-4 w-4 text-[9px]' : 'h-5 w-5 text-[11px]'
                             }`}
                           >
-                            <Armchair
-                              className={`absolute left-1/2 top-1/2 h-[62%] w-[62%] max-h-14 max-w-14 -translate-x-1/2 -translate-y-1/2 ${seatBadgeTone.gold.icon}`}
-                              strokeWidth={1.5}
-                            />
-                            <span
-                              className={`pointer-events-none absolute right-1.5 top-1.5 z-10 flex items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-violet-600 font-bold text-white ring-1 ring-black/50 ${
-                                compactStage ? 'h-4 w-4 text-[9px]' : 'h-5 w-5 text-[11px]'
-                              }`}
-                            >
-                              +
-                            </span>
-                          </button>
-                          {!compactStage && (
-                            <span className="pointer-events-none absolute bottom-1.5 left-1.5 z-10 rounded-full bg-black/45 px-2 py-0.5 text-[9px] font-medium text-slate-300 ring-1 ring-white/10 backdrop-blur-sm">
-                              Seat {seat.seatNumber}
-                            </span>
-                          )}
-                        </>
+                            +
+                          </span>
+                        </button>
                       ) : (
-                        <>
+                        <div className="absolute inset-0 flex items-center justify-center">
                           <Armchair
-                            className={`absolute left-1/2 top-1/2 h-[62%] w-[62%] max-h-14 max-w-14 -translate-x-1/2 -translate-y-1/2 ${seatBadgeTone.slate.icon}`}
+                            className={`h-[62%] w-[62%] max-h-14 max-w-14 ${seatBadgeTone.slate.icon}`}
                             strokeWidth={1.5}
                           />
-                          {!compactStage && (
-                            <span className="absolute bottom-1.5 left-1.5 z-10 rounded-full bg-black/45 px-2 py-0.5 text-[9px] font-medium text-slate-300 ring-1 ring-white/10 backdrop-blur-sm">
-                              Requests off
-                            </span>
-                          )}
-                        </>
+                        </div>
                       )}
-                      {canModerateSeats &&
-                        (compactStage ? (
-                          <button
-                            type="button"
-                            onClick={() => onToggleSeatLock(room.roomId, seat)}
-                            aria-label={`Lock seat ${seat.seatNumber}`}
-                            className="absolute bottom-1.5 right-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-white/[0.06] text-slate-400 ring-1 ring-white/10 transition-colors hover:text-white"
-                          >
-                            <Lock className="w-2.5 h-2.5" />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => onToggleSeatLock(room.roomId, seat)}
-                            className="absolute bottom-1.5 right-1.5 z-10 inline-flex items-center gap-0.5 rounded-full bg-white/[0.06] px-2 py-0.5 text-[9px] text-slate-400 ring-1 ring-white/10 transition-colors hover:text-white"
-                          >
-                            <Lock className="w-2.5 h-2.5" />
-                            <span>Lock</span>
-                          </button>
-                        ))}
+
+                      {canControlSeat && isSeatSelected && (
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onToggleSeatLock(room.roomId, seat);
+                            setSelectedSeatNumber(null);
+                          }}
+                          aria-label={`${isLocked ? 'Unlock' : 'Lock'} seat ${seat.seatNumber}`}
+                          className="absolute bottom-1.5 left-1/2 z-20 inline-flex h-7 -translate-x-1/2 items-center gap-1 rounded-full bg-[#171321]/95 px-2.5 text-[9px] font-bold text-white ring-1 ring-amber-300/40 shadow-lg backdrop-blur-md transition-colors hover:bg-[#241B32]"
+                        >
+                          {isLocked ? (
+                            <Unlock className="h-3 w-3 text-emerald-300" />
+                          ) : (
+                            <Lock className="h-3 w-3 text-amber-300" />
+                          )}
+                          {isLocked ? 'Unlock' : 'Lock'}
+                        </button>
+                      )}
                     </div>
-                  )}
+                    {isOccupied && (
+                      <div
+                        className="relative z-20 flex shrink-0 items-center justify-center"
+                        style={{ height: seatGiftLabelH }}
+                      >
+                        <SeatGiftCounter
+                          diamonds={seat.occupantUid ? giftEarnings.get(seat.occupantUid) ?? 0 : 0}
+                          compact={compactStage || tinySeat}
+                        />
+                      </div>
+                    )}
                   </div>
-                  {isOccupied && (
-                    <div
-                      className="absolute inset-x-0 bottom-0 z-20 flex min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-lg bg-black/60 px-1 ring-1 ring-white/10 backdrop-blur-sm"
-                      style={{ height: seatLabelH }}
-                    >
-                      <SeatNameRow
-                        name={seat.occupantName ?? 'Guest'}
-                        compact={compactStage || tinySeat}
-                      />
-                      <SeatGiftCounter
-                        diamonds={seat.occupantUid ? giftEarnings.get(seat.occupantUid) ?? 0 : 0}
-                        compact
-                      />
-                    </div>
-                  )}
                 </div>
               );
             })}
@@ -2785,9 +2844,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   return;
                 }
                 if (!giftsAllowed || (!isOwnerHost && giftTargets.length === 0)) return;
-                setGiftTargetUid((uid) =>
-                  giftTargets.some((t) => t.uid === uid) ? uid : giftTargets[0]?.uid ?? ''
-                );
                 setShowGiftTray((tray) => !tray);
               }}
               disabled={

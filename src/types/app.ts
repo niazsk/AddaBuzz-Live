@@ -100,6 +100,7 @@ export interface GuestSeat {
   occupantUsername?: string;
   occupantAvatarColor?: string;
   occupantFrameId?: string;
+  isLocked?: boolean;
   isMuted?: boolean;
   isSpeaking?: boolean;
 }
@@ -155,7 +156,7 @@ export interface LiveRoom {
   lastHeartbeatMs: number;
   isFeatured?: boolean;
   isPrivateFollowersOnly?: boolean;
-  seatCount?: number; // Multi-guest capacity: 8, 12, 16 or 24
+  seatCount?: number; // New multi-guest rooms: 8, 12 or 16; legacy rooms may have 24
   allowGuestRequests?: boolean; // Host can stop new seat requests
   allowViewerComments?: boolean; // Host can stop viewer chat (host/mods keep posting)
   allowGifts?: boolean; // Host can disable gifting in the room
