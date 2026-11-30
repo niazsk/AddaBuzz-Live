@@ -174,7 +174,7 @@ export const RightRail: React.FC<RightRailProps> = ({
                 {user.accountType === 'SUPER_AGENT'
                   ? isBdAgentProfile(user)
                     ? 'BD AGENT'
-                    : 'SUPER AGENT'
+                    : 'SP'
                   : user.accountType === 'AGENT'
                   ? 'AGENT'
                   : 'USER'}

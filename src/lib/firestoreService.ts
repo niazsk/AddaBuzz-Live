@@ -122,7 +122,7 @@ export function isBdAgentProfile(user: UserProfile | null | undefined): boolean 
 export function accountRoleLabel(user: UserProfile | null | undefined): string {
   if (!user) return 'User';
   if (isBdAgentProfile(user)) return 'BD Agent';
-  if (user.accountType === 'SUPER_AGENT') return 'Super Agent';
+  if (user.accountType === 'SUPER_AGENT') return 'SP';
   if (user.accountType === 'AGENT') return 'Agent';
   return 'User';
 }
@@ -686,7 +686,7 @@ export async function updateOwnProfile(
             agentProfile.accountType === 'SUPER_AGENT' ||
             agentProfile.isHost === true);
         if (!agentProfile || !eligible) {
-          throw new Error('This user is not an Agent, Super Agent, or Host.');
+          throw new Error('This user is not an Agent, SP, or Host.');
         }
         payload.superAgentUid = agentUid;
         payload.hostAgencyUid = agentProfile.isHost ? agentUid : '';
@@ -2812,9 +2812,9 @@ export async function transferCoins(
       senderRole === 'AGENT'
         ? 'Agents can only transfer coins to Users.'
         : senderRole === 'SUPER_AGENT'
-        ? 'Super Agents can only transfer coins to Agents or Users.'
+        ? 'SPs can only transfer coins to Agents or Users.'
         : senderRole === 'BD_AGENT'
-        ? 'The main BD Agent can only transfer coins to Super Agents or Agents.'
+        ? 'The main BD Agent can only transfer coins to SPs or Agents.'
         : 'This recipient is not allowed for your role.'
     );
   }
@@ -3139,7 +3139,7 @@ export async function withdrawDiamondsToSelf(
     sender.accountType === 'SUPER_AGENT' ||
     isBdAgentProfile(sender);
   if (!isAgency) {
-    throw new Error('Only the BD Agent, Super Agents and Agents can withdraw diamonds to their own ID.');
+    throw new Error('Only the BD Agent, SPs and Agents can withdraw diamonds to their own ID.');
   }
 
   const tradingCoinsCredited = Math.floor(diamonds * 0.9);

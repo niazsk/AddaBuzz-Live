@@ -1460,7 +1460,7 @@ export default function App() {
     try {
       await promoteUserDoc(me, target, afterType);
       pushToast(
-        `Promoted @${target.username} to ${afterType === 'SUPER_AGENT' ? 'Super Agent' : 'Agent'}`,
+        `Promoted @${target.username} to ${afterType === 'SUPER_AGENT' ? 'SP' : 'Agent'}`,
         'Immutable promotion audit record saved.',
         'success'
       );

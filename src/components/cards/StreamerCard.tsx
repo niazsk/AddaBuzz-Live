@@ -66,7 +66,7 @@ export const StreamerCard: React.FC<StreamerCardProps> = ({
           {user.accountType === 'SUPER_AGENT'
             ? isBdAgentProfile(user)
               ? 'BD Agent'
-              : 'Super Agent'
+              : 'SP'
             : user.accountType === 'AGENT'
             ? 'Agent Host'
             : 'Creator'}

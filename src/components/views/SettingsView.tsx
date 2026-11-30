@@ -89,7 +89,7 @@ const INFO_CONTENT: Record<Exclude<InfoSheet, null>, { title: string; body: stri
     body: [
       'AddaBuzz Live is a social live streaming and chat platform. By using the app you agree to treat other members with respect and to follow the community rules: no harassment, hate speech, spam, scams, or sharing of illegal content.',
       'Virtual items — Coins, Diamonds, gifts, rewards and deposits — have no cash value outside the app and are non-transferable except through the in-app tools provided. Purchases and transfers are final once confirmed.',
-      'Account roles (Agent, Super Agent, BD Agent) are granted by the platform. Misuse of agency tools, commission abuse or attempts to tamper with wallets leads to suspension.',
+      'Account roles (Agent, SP, BD Agent) are granted by the platform. Misuse of agency tools, commission abuse or attempts to tamper with wallets leads to suspension.',
       'We may update these terms as the service evolves. Continued use after an update means you accept the revised terms.',
     ],
   },

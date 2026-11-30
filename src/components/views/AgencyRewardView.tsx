@@ -71,7 +71,7 @@ export const AgencyRewardView: React.FC<AgencyRewardViewProps> = ({
   };
 
   const roleLabel =
-    status?.role === 'SUPER_AGENT' ? 'Super Agent' : status?.role === 'AGENT' ? 'Agent' : 'Not eligible';
+    status?.role === 'SUPER_AGENT' ? 'SP' : status?.role === 'AGENT' ? 'Agent' : 'Not eligible';
 
   return (
     <div className="space-y-6 pb-12 max-w-2xl mx-auto">
@@ -141,7 +141,7 @@ export const AgencyRewardView: React.FC<AgencyRewardViewProps> = ({
           </div>
         ) : (
           <p className="text-xs text-slate-400">
-            Only Super Agents and Agents with a qualifying 15-day deposit can earn agency rewards.
+            Only SPs and Agents with a qualifying 15-day deposit can earn agency rewards.
           </p>
         )}
 

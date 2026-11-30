@@ -136,7 +136,7 @@ const SUPER_AGENT_TILES: Tile[] = [
 ];
 
 const BD_AGENT_TILES: Tile[] = [
-  { id: 'super-agent-list', label: 'Super Agent List', icon: BadgeCheck, tone: 'sky', section: 'super-agent-list' },
+  { id: 'super-agent-list', label: 'SP List', icon: BadgeCheck, tone: 'sky', section: 'super-agent-list' },
   { id: 'agent-list', label: 'Agent List', icon: Users, tone: 'indigo', section: 'agent-list' },
   { id: 'my-agent', label: 'My Agent', icon: Users, tone: 'violet', section: 'my-agent' },
   { id: 'my-host', label: 'My Host', icon: Mic, tone: 'rose', section: 'my-host' },
