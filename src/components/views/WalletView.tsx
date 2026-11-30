@@ -178,7 +178,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
           {/* Option to Withdraw Diamonds */}
           <button
             type="button"
-            onClick={() => onOpenSection?.('salary')}
+            onClick={() => onOpenSection?.('withdraw')}
             className="w-full py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-xs font-bold text-sky-300 flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
           >
             <Send className="w-3.5 h-3.5" />

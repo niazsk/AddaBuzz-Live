@@ -2623,7 +2623,7 @@ export default function App() {
           onOpenUserProfile={(u) => setInspectedUser(u)}
           onStartDirectMessage={handleStartDirectMessage}
           onOpenCoinsConvert={() => setActiveSection('coins-convert')}
-          onOpenDiamondsWithdraw={() => setActiveSection('salary')}
+          onOpenDiamondsWithdraw={() => setActiveSection('withdraw')}
           onOpenWallet={handleToggleWallet}
           hideWallet={isBdAgent}
         />
