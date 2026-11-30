@@ -431,27 +431,14 @@ service cloud.firestore {
         data.giftAmount is int && data.giftAmount > 0 && data.giftAmount <= 1000000 &&
         data.recipientDiamonds is int && data.recipientDiamonds >= 0 &&
         (
-          // Normal gift: recipient keeps exactly 70% of the paid value.
-          (
-            data.recipientDiamonds * 10 == data.giftAmount * 7 &&
-            !('luckyValue' in data) &&
-            !('luckyMultiplier' in data)
-          ) ||
-          // Lucky open: the sender pays the box price and wins the revealed
-          // value back as Coins; the recipient keeps 2% of it as Diamonds.
-          // Values are multiples of 50, so diamonds = value / 50 exactly. The
-          // revealed value is bounded by price x 520 (the top ladder rung) so
-          // a forged receipt can never mint more than the biggest jackpot.
-          (
-            data.giftId.matches('^lucky_[a-z]+$') &&
-            'luckyValue' in data &&
-            data.luckyValue is int && data.luckyValue >= 50 && data.luckyValue <= 1000000 &&
-            data.luckyValue % 50 == 0 &&
-            'luckyMultiplier' in data &&
-            data.luckyMultiplier is int && data.luckyMultiplier >= 1 && data.luckyMultiplier <= 5200 &&
-            data.luckyValue <= data.giftAmount * 520 &&
-            data.recipientDiamonds * 50 == data.luckyValue
-          )
+          // Normal gift only: the recipient keeps exactly 70% of the paid
+          // value. Lucky opens are written by the Admin SDK from the
+          // `openLuckyGift` function, which bypasses these rules, so clients
+          // can no longer create a lucky receipt (and therefore cannot forge
+          // a jackpot).
+          data.recipientDiamonds * 10 == data.giftAmount * 7 &&
+          !('luckyValue' in data) &&
+          !('luckyMultiplier' in data)
         ) &&
         data.createdAt == request.time &&
         (
@@ -459,7 +446,7 @@ service cloud.firestore {
             data.giftCurrency == 'COIN' &&
             get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.coinBalance -
               getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.coinBalance ==
-              data.giftAmount - (('luckyValue' in data) ? data.luckyValue : 0)
+              data.giftAmount
           ) ||
           (
             data.giftCurrency == 'DIAMOND' &&
@@ -1798,23 +1785,8 @@ service cloud.firestore {
             incoming().diamondBalance <= existing().diamondBalance &&
             (incoming().coinBalance < existing().coinBalance || incoming().diamondBalance < existing().diamondBalance)
           ) ||
-          (
-            // Lucky open: the owner's Coins net the revealed win against the
-            // box price paid, and the sender wallet is tagged with the receipt
-            // id created in this same batch so both numbers are bound.
-            isOwner(uid) &&
-            'lastGiftEventId' in incoming() &&
-            incoming().lastGiftEventId is string &&
-            isValidId(incoming().lastGiftEventId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'lastGiftEventId', 'updatedAt']) &&
-            !exists(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)) &&
-            existsAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)) &&
-            getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data.senderUid == request.auth.uid &&
-            'luckyValue' in getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data &&
-            incoming().coinBalance - existing().coinBalance ==
-              getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data.luckyValue -
-              getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data.giftAmount
-          ) ||
+          // Lucky wins/debits are applied by the Admin SDK (openLuckyGift),
+          // which bypasses rules. Clients can only self-debit above.
           (
             // Agency daily reward share credit (15-day deposit qualified):
             // the coin/diamond increase must equal the share doc created in
@@ -2053,19 +2025,6 @@ service cloud.firestore {
                     getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data.commissionAmount
                 )
               )
-            ) ||
-            (
-              // Lucky win ledger: the sender's own Coin credit equals the
-              // revealed value on the receipt created in this batch.
-              isOwner(uid) &&
-              incoming().direction == 'CREDIT' &&
-              incoming().currency == 'COIN' &&
-              incoming().idempotencyKey.matches('^gift_.*$') &&
-              existsAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)) &&
-              getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data.senderUid == request.auth.uid &&
-              'luckyValue' in getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data.luckyValue
             ) ||
             (
               isOwner(uid) &&

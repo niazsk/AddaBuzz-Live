@@ -36,7 +36,7 @@ import {
   NAME_FRAME_CHANGE_EVENT,
   syncNameFrameStateFromServer,
 } from './data/profileNameFrames';
-import type { LuckyGiftBox, LuckyRoll } from './data/luckyGifts';
+import type { LuckyGiftBox, LuckyOpenResult } from './data/luckyGifts';
 import { auth } from './lib/firebase';
 import {
   addRoomModeratorDoc,
@@ -61,7 +61,7 @@ import {
   requestRoomSeatDoc,
   resendVerificationEmail,
   resolveReportDoc,
-  sendLuckyGiftTransaction,
+  openLuckyGiftTransaction,
   sendPasswordReset,
   sendVirtualGiftTransaction,
   settleAgencyDailyRewardShares,
@@ -1069,13 +1069,15 @@ export default function App() {
     const seat = seatPool.find(
       (s) => s.status === 'OCCUPIED' && s.occupantUid === targetUid
     );
-    if (targetUid !== room.hostUid && !seat) {
+    const profile = users.find((u) => u.uid === targetUid);
+    // Stage gifts need the target on the host/guest seats. The host of the
+    // room may also gift a connected viewer in a solo (video) room.
+    if (targetUid !== room.hostUid && !seat && !profile && room.hostUid !== me.uid) {
       pushToast('Gift failed', 'That guest is no longer on stage.', 'warning');
       return null;
     }
 
     const host = users.find((u) => u.uid === room.hostUid);
-    const profile = users.find((u) => u.uid === targetUid);
     return {
       recipient: {
         uid: targetUid,
@@ -1155,33 +1157,34 @@ export default function App() {
     return sent;
   };
 
-  const handleSendLuckyGift = async (
+  const handleOpenLuckyGift = async (
     roomId: string,
     box: LuckyGiftBox,
-    roll: LuckyRoll,
-    recipientUid?: string
-  ): Promise<number | null> => {
+    recipientUid: string,
+    requestId: string
+  ): Promise<LuckyOpenResult | null> => {
     const me = requireSignedIn();
     if (!me) return null;
+    // Client-side sanity check only; the callable re-validates the stage and
+    // the wallet before charging anything.
     const resolved = resolveGiftRecipient(me, roomId, recipientUid);
     if (!resolved) return null;
 
     try {
-      const result = await sendLuckyGiftTransaction(
-        { type: 'ROOM', id: roomId },
-        me,
-        resolved.recipient,
+      const result = await openLuckyGiftTransaction(
+        roomId,
         box,
-        roll
+        resolved.recipient.uid,
+        requestId
       );
       void bumpRewardProgress(me.uid, 'giftsSent', 1);
       // Level is driven by cumulative coins gifted: re-check immediately.
       recordGiftedCoins(me.uid, box.price);
-      return result.recipientDiamonds;
+      return result;
     } catch (err) {
       pushToast(
         'Lucky open failed',
-        err instanceof Error ? err.message : 'Unable to process lucky gift.',
+        err instanceof Error ? err.message : 'Unable to open the Lucky gift.',
         'warning'
       );
       return null;
@@ -1902,7 +1905,7 @@ export default function App() {
           onToggleFollow={handleToggleFollow}
           onSendComment={handleSendRoomComment}
           onSendGift={handleSendGift}
-          onSendLuckyGift={handleSendLuckyGift}
+          onOpenLuckyGift={handleOpenLuckyGift}
           pushToast={pushToast}
           onRequestSeat={handleRequestSeat}
           onApproveJoinRequest={handleApproveJoinRequest}

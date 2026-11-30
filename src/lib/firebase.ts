@@ -8,6 +8,7 @@ import {
   persistentMultipleTabManager,
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
+import { getFunctions } from 'firebase/functions';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { classifySyncError } from './sync';
 
@@ -26,6 +27,9 @@ export const db = initializeFirestore(
 );
 export const auth = getAuth(app);
 export const storage = getStorage(app);
+// Lucky gifts are rolled by the `openLuckyGift` callable so a modified client
+// can never forge a jackpot.
+export const functions = getFunctions(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 

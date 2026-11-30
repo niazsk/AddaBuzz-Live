@@ -82,8 +82,8 @@ import {
   LUCKY_BY_ID,
   LUCKY_GIFTS,
   LuckyGiftBox,
-  LuckyRoll,
-  rollLucky,
+  LuckyOpenResult,
+  luckyMaxPayout,
 } from '../../data/luckyGifts';
 import { FruitManorLiveBoard } from '../games/FruitManorLiveBoard';
 import { GoldenFlowerLiveBoard } from '../games/GoldenFlowerLiveBoard';
@@ -266,6 +266,133 @@ const GuestTileMedia: React.FC<{
   );
 };
 
+type LuckyDrawEntry = LuckyOpenResult & {
+  key: string;
+  recipientUid: string;
+  recipientName: string;
+};
+
+const LUCKY_TIER_META: Record<
+  string,
+  { label: string; text: string; ring: string }
+> = {
+  small: { label: 'Small return', text: 'text-slate-300', ring: 'ring-slate-400/30' },
+  nice: { label: 'Nice win', text: 'text-emerald-300', ring: 'ring-emerald-300/40' },
+  big: { label: 'Big win', text: 'text-amber-300', ring: 'ring-amber-300/45' },
+  mega: { label: 'Mega win', text: 'text-fuchsia-300', ring: 'ring-fuchsia-300/50' },
+  jackpot: { label: 'JACKPOT', text: 'text-yellow-200', ring: 'ring-yellow-300/70' },
+};
+
+function formatLuckyMultiplier(multiplier: number): string {
+  return Number.isInteger(multiplier) ? String(multiplier) : multiplier.toFixed(1);
+}
+
+/** Result sheet for one batch of Lucky opens (server-returned values only). */
+const LuckyResultOverlay: React.FC<{
+  draws: LuckyDrawEntry[];
+  busy: boolean;
+  onClose: () => void;
+}> = ({ draws, busy, onClose }) => {
+  const totalCoins = draws.reduce((sum, draw) => sum + draw.value, 0);
+  const totalDiamonds = draws.reduce((sum, draw) => sum + draw.diamonds, 0);
+  const newestFirst = [...draws].reverse();
+
+  return (
+    <div
+      className="absolute inset-0 z-40 flex items-end justify-center bg-black/60 px-3 pb-[calc(env(safe-area-inset-bottom)+7rem)] pt-20 backdrop-blur-sm sm:items-center sm:pb-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Lucky open results"
+      onClick={onClose}
+    >
+      <div
+        className="gfx-sheet w-full max-w-sm overflow-hidden rounded-3xl border border-amber-300/25 bg-[#0B0D16]/95 shadow-[0_24px_80px_-20px_rgba(251,191,36,0.45)]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center gap-2 border-b border-white/10 bg-gradient-to-r from-amber-400/15 via-orange-500/10 to-pink-500/15 px-3 py-2.5">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-amber-300 to-orange-500 text-[#1A1206]">
+            <Sparkles className="h-3.5 w-3.5" />
+          </span>
+          <div className="min-w-0">
+            <p className="font-display text-sm font-black tracking-tight text-white">
+              Lucky Open
+            </p>
+            <p className="text-[9px] text-amber-100/70">
+              {busy ? 'Opening…' : `${draws.length} result${draws.length === 1 ? '' : 's'}`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Lucky results"
+            className="ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.06] text-slate-300 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="max-h-[46vh] space-y-1 overflow-y-auto p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {newestFirst.map((draw) => {
+            const meta = LUCKY_TIER_META[draw.tier] ?? LUCKY_TIER_META.small;
+            return (
+              <div
+                key={draw.key}
+                className={`flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.03] px-2 py-1.5 ring-1 ${meta.ring}`}
+              >
+                <span
+                  className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/10 bg-[#0A1626] font-display text-[11px] font-black italic ${meta.text}`}
+                >
+                  ×{formatLuckyMultiplier(draw.multiplier)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[11px] font-bold text-white">
+                    {draw.recipientName}
+                  </p>
+                  <p className={`text-[8.5px] font-bold uppercase tracking-[0.12em] ${meta.text}`}>
+                    {meta.label}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="font-mono text-[11px] font-black tabular-nums text-amber-300">
+                    +{draw.value.toLocaleString()}
+                  </p>
+                  <p className="font-mono text-[8.5px] font-bold tabular-nums text-cyan-300">
+                    💎 {draw.diamonds.toLocaleString()}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="border-t border-white/10 px-3 py-2">
+          <div className="flex items-center justify-between text-[10px] font-semibold">
+            <span className="text-slate-400">
+              Total won
+            </span>
+            <span className="font-mono text-[12px] font-black tabular-nums text-amber-200">
+              +{totalCoins.toLocaleString()} Coins
+            </span>
+          </div>
+          <div className="mt-0.5 flex items-center justify-between text-[9px]">
+            <span className="text-slate-500">Recipients keep 2% as Diamonds</span>
+            <span className="font-mono font-bold tabular-nums text-cyan-300">
+              +{totalDiamonds.toLocaleString()} 💎
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="mt-2 h-8 w-full rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 text-[11px] font-extrabold text-[#1A1206] transition-all hover:brightness-110 active:scale-[0.99]"
+          >
+            Collect
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 interface LiveRoomViewProps {
   room: LiveRoom;
   seats: GuestSeat[];
@@ -286,12 +413,12 @@ interface LiveRoomViewProps {
   onToggleFollow: (uid: string) => void;
   onSendComment: (roomId: string, text: string) => void | Promise<void>;
   onSendGift: (roomId: string, gift: GiftCatalogItem, recipientUids: string[]) => Promise<number>;
-  onSendLuckyGift: (
+  onOpenLuckyGift: (
     roomId: string,
     box: LuckyGiftBox,
-    roll: LuckyRoll,
-    recipientUid?: string
-  ) => Promise<number | null>;
+    recipientUid: string,
+    requestId: string
+  ) => Promise<LuckyOpenResult | null>;
   pushToast: (title: string, description?: string, tone?: ToastMessage['tone']) => void;
   onRequestSeat: (roomId: string, seatNumber: number) => void;
   onApproveJoinRequest: (roomId: string, request: JoinRequest) => void;
@@ -332,7 +459,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   onToggleFollow,
   onSendComment,
   onSendGift,
-  onSendLuckyGift,
+  onOpenLuckyGift,
   pushToast,
   onRequestSeat,
   onApproveJoinRequest,
@@ -433,7 +560,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [luckyBoxId, setLuckyBoxId] = useState<string>(LUCKY_GIFTS[0].giftId);
   const [luckyQty, setLuckyQty] = useState<1 | 5 | 10>(1);
   const [luckyBusy, setLuckyBusy] = useState(false);
-  const [luckyDraws, setLuckyDraws] = useState<Array<LuckyRoll & { key: string }>>([]);
+  const [luckyDraws, setLuckyDraws] = useState<LuckyDrawEntry[]>([]);
+  const [luckyResultOpen, setLuckyResultOpen] = useState(false);
   const luckyBox = LUCKY_GIFTS.find((b) => b.giftId === luckyBoxId) ?? LUCKY_GIFTS[0];
   const selectedGift = gifts.find((g) => g.giftId === selectedGiftId) ?? null;
   const visibleGifts =
@@ -449,6 +577,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       avatarColor?: string;
       avatarUrl?: string;
       isHost: boolean;
+      isViewer?: boolean;
       seatNumber?: number;
     }> = [];
 
@@ -485,8 +614,38 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         }
       });
     }
+    // Video live room: the host can gift the connected viewers, otherwise the
+    // host would have no gift target at all (they cannot gift themselves).
+    if (isSolo && (isOwnerHost || isAdminUser)) {
+      const byUid = new Map(users.map((u) => [u.uid, u]));
+      viewerUids.forEach((uid) => {
+        if (!uid || uid === currentUser?.uid || uid === host.uid) return;
+        if (list.some((t) => t.uid === uid)) return;
+        const profile = byUid.get(uid);
+        const comment = comments.find((c) => c.uid === uid);
+        list.push({
+          uid,
+          name: profile?.displayName ?? comment?.displayName ?? 'Viewer',
+          username: profile?.username ?? comment?.username ?? `viewer_${uid.slice(0, 6)}`,
+          avatarColor: profile?.avatarColor ?? '#6366F1',
+          avatarUrl: profile?.avatarUrl,
+          isHost: false,
+          isViewer: true,
+        });
+      });
+    }
     return list;
-  }, [host, seats, currentUser?.uid, isSolo, users]);
+  }, [
+    host,
+    seats,
+    currentUser?.uid,
+    isSolo,
+    isOwnerHost,
+    isAdminUser,
+    users,
+    viewerUids,
+    comments,
+  ]);
 
   const selectedGiftTargets = giftTargets.filter((target) =>
     giftTargetUids.includes(target.uid)
@@ -648,30 +807,62 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     }
 
     setLuckyBusy(true);
+    setLuckyDraws([]);
+    setLuckyResultOpen(false);
+    const collected: LuckyDrawEntry[] = [];
+    let opened = 0;
+    let failed = 0;
+    let won = 0;
+    let diamonds = 0;
+
     try {
       for (let i = 0; i < deliveries.length; i += 1) {
         const target = deliveries[i];
-        const roll = rollLucky(luckyBox);
-        const diamonds = await onSendLuckyGift(room.roomId, luckyBox, roll, target.uid);
-        if (diamonds === null) break;
-        setLuckyDraws((prev) =>
-          [
-            {
-              ...roll,
-              diamonds,
-              recipientUid: target.uid,
-              recipientName: target.name,
-              key: `d${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
-            },
-            ...prev,
-          ].slice(0, 12)
+        // Unique idempotency key: a retried call returns the original roll
+        // instead of charging the sender twice.
+        const requestId = `lk_${Date.now()}_${i}_${Math.random()
+          .toString(36)
+          .slice(2, 8)}`;
+        const result = await onOpenLuckyGift(
+          room.roomId,
+          luckyBox,
+          target.uid,
+          requestId
         );
+        if (!result) {
+          failed = deliveries.length - i;
+          break;
+        }
+        opened += 1;
+        won += result.value;
+        diamonds += result.diamonds;
+        collected.push({
+          ...result,
+          key: `d${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+          recipientUid: target.uid,
+          recipientName: target.name,
+        });
+        // Show every result as soon as the server returns it.
+        setLuckyDraws([...collected]);
+        setLuckyResultOpen(true);
         if (i < deliveries.length - 1) {
           await new Promise((resolve) => setTimeout(resolve, 380));
         }
       }
     } finally {
       setLuckyBusy(false);
+      if (opened > 0) {
+        const spent = luckyBox.price * opened;
+        pushToast(
+          failed > 0 ? 'Lucky opened partially' : 'Lucky opened',
+          `${opened} opened · won ${won.toLocaleString()} Coins · +${diamonds.toLocaleString()} Diamonds · spent ${spent.toLocaleString()} Coins.${
+            failed > 0 ? ` ${failed} could not be opened.` : ''
+          }`,
+          failed > 0 ? 'warning' : won >= spent ? 'success' : 'info'
+        );
+      } else if (!failed) {
+        pushToast('Lucky open', 'No Lucky gift was opened.', 'info');
+      }
     }
   };
 
@@ -1439,7 +1630,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         onClick={() => {
           toggleGiftTray();
         }}
-        disabled={isOfflineSimulated || !giftsAllowed || giftTargets.length === 0}
+        disabled={isOfflineSimulated || !giftsAllowed || (giftTargets.length === 0 && !isOwnerHost)}
         aria-label="Browse gifts"
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 disabled:opacity-40 ${
           showGiftTray
@@ -1555,7 +1746,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           To
         </span>
         {giftTargets.length === 0 ? (
-          <span className="text-[9px] text-slate-400">No guests on stage yet</span>
+          <span className="text-[9px] text-slate-400">
+            {isOwnerHost ? 'No viewers to gift yet' : 'No guests on stage yet'}
+          </span>
         ) : (
           <>
             <button
@@ -1610,7 +1803,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       {target.name}
                     </span>
                     <span className="mt-0.5 text-[6.5px] font-black tracking-wide text-sky-300">
-                      {target.isHost ? 'HOST' : `SEAT ${target.seatNumber ?? ''}`}
+                      {target.isHost ? 'HOST' : target.isViewer ? 'VIEWER' : `SEAT ${target.seatNumber ?? ''}`}
                     </span>
                   </span>
                   {active && <Check className="h-3 w-3 shrink-0 text-amber-300" />}
@@ -1636,7 +1829,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   type="button"
                   disabled={luckyBusy}
                   onClick={() => setLuckyBoxId(box.giftId)}
-                  aria-label={`Select ${box.name}, ${box.price} coins`}
+                  title={`${box.name} — up to ×520 (${luckyMaxPayout(box).toLocaleString()} Coins)`}
+                  aria-label={`Select ${box.name}, ${box.price} coins, up to ${luckyMaxPayout(
+                    box
+                  ).toLocaleString()} coins`}
                   className={`relative flex w-full flex-col items-center gap-0.5 rounded-xl border px-1 py-1.5 transition-all disabled:opacity-60 ${
                     selected
                       ? 'border-amber-300/60 bg-[linear-gradient(180deg,rgba(251,191,36,0.16),rgba(236,72,153,0.07))] shadow-[0_0_12px_rgba(251,191,36,0.20)]'
@@ -2453,6 +2649,15 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       {/* Gift effects overlay (particles + banners + cinematic gifts) */}
       <GiftEffectsOverlay fx={giftFx} onExpire={handleGiftFxExpire} />
 
+      {/* Lucky results (server-rolled): shown as soon as each open returns */}
+      {luckyResultOpen && luckyDraws.length > 0 && (
+        <LuckyResultOverlay
+          draws={luckyDraws}
+          busy={luckyBusy}
+          onClose={() => setLuckyResultOpen(false)}
+        />
+      )}
+
       {/* Recipient feedback: exact Diamonds earned */}
       {receivedNotice && (
         <div className="pointer-events-none absolute inset-x-0 top-16 z-30 flex justify-center px-4">
@@ -2489,7 +2694,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       <div className={`${isSolo ? 'absolute inset-x-0 bottom-0' : 'relative order-3 h-[calc(min(32dvh,320px)+5rem)] shrink-0'} z-10 flex min-h-0 flex-col justify-end gap-2 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:px-4`}>
         {/* Live game board header (solo rooms; multi-guest shows the seat strip instead) */}
         {boardTab !== 'chat' && isSolo && (
-          <div className="flex items-center justify-between pb-1">
+          <div className="mx-auto flex w-full max-w-md items-center justify-between pb-1">
             <span className="text-[11px] font-bold text-violet-300 flex items-center gap-1.5">
               <Gamepad2 className="w-3.5 h-3.5" />
               {boardTab === 'fruit' ? 'Fruit Manor Live' : 'Golden Flower Live'}
@@ -2510,7 +2715,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             {giftTrayContent}
           </div>
         ) : !isSolo && boardTab !== 'chat' ? (
-          <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto rounded-2xl border border-white/10 bg-[#0B0D16]/90 shadow-2xl backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/90 shadow-2xl backdrop-blur-2xl">
             {gameBoardContent}
           </div>
         ) : boardTab === 'chat' && !showGiftTray ? (
@@ -2675,7 +2880,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           </div>
         )
         ) : isSolo && !showGiftTray ? (
-          <div className="w-full max-w-md max-h-[50vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#0B0D16]/90 shadow-2xl backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="mx-auto w-full max-w-md max-h-[50vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#0B0D16]/90 shadow-2xl backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {!currentUser ? (
               <button
                 type="button"
@@ -2707,7 +2912,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
         {/* Gift / Lucky tray (solo rooms; compact in-flow panel) */}
         {isSolo && showGiftTray && (
-          <div className="gfx-sheet flex max-h-[46vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
+          <div className="gfx-sheet mx-auto flex max-h-[46vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
             {giftTrayContent}
           </div>
         )}
@@ -2887,13 +3092,15 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               onClick={() => {
                 toggleGiftTray();
               }}
-              disabled={isOfflineSimulated || !giftsAllowed || giftTargets.length === 0}
+              disabled={isOfflineSimulated || !giftsAllowed || (giftTargets.length === 0 && !isOwnerHost)}
               aria-label="Browse gifts"
               title={
                 !giftsAllowed
                   ? 'Gifts are turned off for this room'
                   : giftTargets.length === 0
-                  ? 'Wait for someone to join the stage'
+                  ? isOwnerHost
+                    ? 'Gift catalog — waiting for viewers'
+                    : 'Wait for someone to join the stage'
                   : 'Send a gift'
               }
               className={`relative w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center transition-all active:scale-95 disabled:opacity-40 ${
@@ -3560,7 +3767,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               </span>
               <div className="min-w-0">
                 <p className="text-xs font-bold text-white group-hover:text-amber-300 transition-colors">Golden Flower</p>
-                <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">Dragon vs Phoenix live cards battle</p>
+                <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">Three-card poker — shared live pot</p>
                 <span className="inline-block mt-2 px-1.5 py-0.5 rounded-md bg-amber-400/10 text-amber-300 text-[9px] font-semibold">
                   Live Multiplayer
                 </span>

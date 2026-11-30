@@ -5,11 +5,16 @@ interface Props {
   card?: CardModel | null;
   faceDown?: boolean;
   small?: boolean;
+  tiny?: boolean;
   delay?: number;
 }
 
-export const GfCardView: React.FC<Props> = ({ card, faceDown, small, delay = 0 }) => {
-  const size = small ? 'h-12 w-9 text-[10px]' : 'h-20 w-14 text-sm';
+export const GfCardView: React.FC<Props> = ({ card, faceDown, small, tiny, delay = 0 }) => {
+  const size = tiny
+    ? 'h-10 w-7 text-[8px]'
+    : small
+    ? 'h-12 w-9 text-[10px]'
+    : 'h-20 w-14 text-sm';
   if (faceDown || !card) {
     return (
       <div

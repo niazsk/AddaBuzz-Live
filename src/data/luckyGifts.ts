@@ -1,5 +1,4 @@
 import { GiftCatalogItem } from '../types/app';
-import { randomUnit } from '../games/arcade/wallet';
 
 /**
  * Poppo-style Lucky gifts: the sender buys a box at a fixed price and each
@@ -247,31 +246,21 @@ export const LUCKY_GIFTS: LuckyGiftBox[] = [
 export const LUCKY_BY_ID = new Map(LUCKY_GIFTS.map((box) => [box.giftId, box]));
 
 export const LUCKY_MAX_MULTIPLIER = 520;
-export const LUCKY_MAX_VALUE = 1_000_000;
+export const LUCKY_MIN_VALUE = 50;
 
-// Weighted ladder, ~95% expected value (5% house edge). Values are percents
-// and must add up to 100.
-const LUCKY_LADDER: Array<{ mult: number; weight: number }> = [
-  { mult: 0.1, weight: 35 },
-  { mult: 0.3, weight: 30 },
-  { mult: 0.6, weight: 18 },
-  { mult: 1, weight: 10 },
-  { mult: 2, weight: 3.5 },
-  { mult: 5, weight: 2 },
-  { mult: 10, weight: 0.8 },
-  { mult: 20, weight: 0.4 },
-  { mult: 50, weight: 0.2 },
-  { mult: 100, weight: 0.08 },
-  { mult: 520, weight: 0.02 },
-];
+/**
+ * The value ladder lives on the server (functions/src/lucky.ts). The client
+ * only displays results, so the weighted table is intentionally not shipped
+ * here. Payouts scale with the box price up to x520 for every box, which keeps
+ * the return-to-player rate uniform (~94.7%) instead of silently shrinking
+ * the jackpot on expensive boxes.
+ */
 
 export type LuckyTier = 'small' | 'nice' | 'big' | 'mega' | 'jackpot';
 
-export interface LuckyRoll {
-  multiplier: number;
-  value: number;
-  diamonds: number;
-  tier: LuckyTier;
+/** True maximum win for a box, shown in the tray so the odds are honest. */
+export function luckyMaxPayout(box: Pick<LuckyGiftBox, 'price'>): number {
+  return box.price * LUCKY_MAX_MULTIPLIER;
 }
 
 export function luckyTier(multiplier: number): LuckyTier {
@@ -282,27 +271,11 @@ export function luckyTier(multiplier: number): LuckyTier {
   return 'small';
 }
 
-export function rollLucky(box: LuckyGiftBox): LuckyRoll {
-  const roll = randomUnit() * 100;
-  let acc = 0;
-  let multiplier = LUCKY_LADDER[0].mult;
-  for (const step of LUCKY_LADDER) {
-    acc += step.weight;
-    if (roll < acc) {
-      multiplier = step.mult;
-      break;
-    }
-  }
-  // Gift receipts stay whole coins in multiples of 50 so the 2% Diamond
-  // split is always an exact integer (value / 50).
-  const value = Math.min(
-    LUCKY_MAX_VALUE,
-    Math.max(50, Math.round((box.price * multiplier) / 50) * 50)
-  );
-  return {
-    multiplier,
-    value,
-    diamonds: Math.floor(value / 50),
-    tier: luckyTier(multiplier),
-  };
+/** One server-authoritative open, returned by the `openLuckyGift` function. */
+export interface LuckyOpenResult {
+  value: number;
+  multiplier: number;
+  diamonds: number;
+  tier: LuckyTier;
+  coinBalance: number;
 }
