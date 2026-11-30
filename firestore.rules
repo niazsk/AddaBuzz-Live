@@ -2164,8 +2164,8 @@ service cloud.firestore {
               incoming().direction == 'CREDIT' &&
               incoming().currency == 'COIN' &&
               (
-                (incoming().idempotencyKey.matches('^(cf|bb|pl|cr|mn|hl|rl)-[A-Z0-9]+-w$') && incoming().amount <= 1900000) ||
-                (incoming().idempotencyKey.matches('^(mn|hl)-[A-Z0-9]+-r$') && incoming().amount <= 5000)
+                (incoming().idempotencyKey.matches('^(cf|bb|pl|cr|mn|hl|rl)-[A-Za-z0-9]+-w$') && incoming().amount <= 1900000) ||
+                (incoming().idempotencyKey.matches('^(mn|hl)-[A-Za-z0-9]+-r$') && incoming().amount <= 5000)
               ) &&
               incoming().amount ==
                 getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -

@@ -95,6 +95,7 @@ import {
   updateOwnProfile,
   updateSeatStateDoc,
 } from './lib/firestoreService';
+import { flushArcadeCredits } from './games/arcade/wallet';
 import { classifySyncError, subscribeSyncStatus, type SyncStatus } from './lib/sync';
 import {
   acceptFriendRequestDoc,
@@ -434,6 +435,9 @@ export default function App() {
         setTradingCoinBalance(tradingCoins);
       }
     );
+    // Flush any arcade win/refund credits that failed earlier (e.g. before
+    // the rules fix). Safe to call repeatedly; only retries queued items.
+    void flushArcadeCredits(currentUser.uid);
 
     const unsubSocial = subscribeFollowsAndBlocks(
       currentUser.uid,
