@@ -1,4 +1,5 @@
 import { GiftCatalogItem } from '../types/app';
+import { randomUnit } from '../games/arcade/wallet';
 
 /**
  * Poppo-style Lucky gifts: the sender buys a box at a fixed price and each
@@ -278,4 +279,51 @@ export interface LuckyOpenResult {
   diamonds: number;
   tier: LuckyTier;
   coinBalance: number;
+}
+
+export const LUCKY_MAX_VALUE = 1_000_000;
+
+// Weighted ladder, ~94.7% expected value (5.3% house edge). Percent weights.
+const LUCKY_LADDER: Array<{ mult: number; weight: number }> = [
+  { mult: 0.1, weight: 35 },
+  { mult: 0.3, weight: 30 },
+  { mult: 0.6, weight: 18 },
+  { mult: 1, weight: 10 },
+  { mult: 2, weight: 3.5 },
+  { mult: 5, weight: 2 },
+  { mult: 10, weight: 0.8 },
+  { mult: 20, weight: 0.4 },
+  { mult: 50, weight: 0.2 },
+  { mult: 100, weight: 0.08 },
+  { mult: 520, weight: 0.02 },
+];
+
+export type LuckyRoll = {
+  multiplier: number;
+  value: number;
+  diamonds: number;
+  tier: LuckyTier;
+};
+
+export function rollLucky(box: LuckyGiftBox): LuckyRoll {
+  const roll = randomUnit() * 100;
+  let acc = 0;
+  let multiplier = LUCKY_LADDER[0].mult;
+  for (const step of LUCKY_LADDER) {
+    acc += step.weight;
+    if (roll < acc) {
+      multiplier = step.mult;
+      break;
+    }
+  }
+  const value = Math.min(
+    LUCKY_MAX_VALUE,
+    Math.max(50, Math.round((box.price * multiplier) / 50) * 50)
+  );
+  return {
+    multiplier,
+    value,
+    diamonds: Math.floor(value / 50),
+    tier: luckyTier(multiplier),
+  };
 }

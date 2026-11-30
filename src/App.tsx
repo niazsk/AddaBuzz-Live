@@ -36,7 +36,7 @@ import {
   NAME_FRAME_CHANGE_EVENT,
   syncNameFrameStateFromServer,
 } from './data/profileNameFrames';
-import type { LuckyGiftBox, LuckyOpenResult } from './data/luckyGifts';
+import type { LuckyGiftBox, LuckyRoll } from './data/luckyGifts';
 import { auth } from './lib/firebase';
 import {
   addRoomModeratorDoc,
@@ -61,7 +61,7 @@ import {
   requestRoomSeatDoc,
   resendVerificationEmail,
   resolveReportDoc,
-  openLuckyGiftTransaction,
+  sendLuckyGiftTransaction,
   sendPasswordReset,
   sendVirtualGiftTransaction,
   settleAgencyDailyRewardShares,
@@ -1157,34 +1157,33 @@ export default function App() {
     return sent;
   };
 
-  const handleOpenLuckyGift = async (
+  const handleSendLuckyGift = async (
     roomId: string,
     box: LuckyGiftBox,
-    recipientUid: string,
-    requestId: string
-  ): Promise<LuckyOpenResult | null> => {
+    roll: LuckyRoll,
+    recipientUid?: string
+  ): Promise<number | null> => {
     const me = requireSignedIn();
     if (!me) return null;
-    // Client-side sanity check only; the callable re-validates the stage and
-    // the wallet before charging anything.
     const resolved = resolveGiftRecipient(me, roomId, recipientUid);
     if (!resolved) return null;
 
     try {
-      const result = await openLuckyGiftTransaction(
-        roomId,
+      const result = await sendLuckyGiftTransaction(
+        { type: 'ROOM', id: roomId },
+        me,
+        resolved.recipient,
         box,
-        resolved.recipient.uid,
-        requestId
+        roll
       );
       void bumpRewardProgress(me.uid, 'giftsSent', 1);
       // Level is driven by cumulative coins gifted: re-check immediately.
       recordGiftedCoins(me.uid, box.price);
-      return result;
+      return result.recipientDiamonds;
     } catch (err) {
       pushToast(
         'Lucky open failed',
-        err instanceof Error ? err.message : 'Unable to open the Lucky gift.',
+        err instanceof Error ? err.message : 'Unable to process lucky gift.',
         'warning'
       );
       return null;
@@ -1905,7 +1904,7 @@ export default function App() {
           onToggleFollow={handleToggleFollow}
           onSendComment={handleSendRoomComment}
           onSendGift={handleSendGift}
-          onOpenLuckyGift={handleOpenLuckyGift}
+          onSendLuckyGift={handleSendLuckyGift}
           pushToast={pushToast}
           onRequestSeat={handleRequestSeat}
           onApproveJoinRequest={handleApproveJoinRequest}

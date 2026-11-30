@@ -82,8 +82,9 @@ import {
   LUCKY_BY_ID,
   LUCKY_GIFTS,
   LuckyGiftBox,
-  LuckyOpenResult,
+  LuckyRoll,
   luckyMaxPayout,
+  rollLucky,
 } from '../../data/luckyGifts';
 import { FruitManorLiveBoard } from '../games/FruitManorLiveBoard';
 import { GoldenFlowerLiveBoard } from '../games/GoldenFlowerLiveBoard';
@@ -266,7 +267,7 @@ const GuestTileMedia: React.FC<{
   );
 };
 
-type LuckyDrawEntry = LuckyOpenResult & {
+type LuckyDrawEntry = LuckyRoll & {
   key: string;
   recipientUid: string;
   recipientName: string;
@@ -413,12 +414,12 @@ interface LiveRoomViewProps {
   onToggleFollow: (uid: string) => void;
   onSendComment: (roomId: string, text: string) => void | Promise<void>;
   onSendGift: (roomId: string, gift: GiftCatalogItem, recipientUids: string[]) => Promise<number>;
-  onOpenLuckyGift: (
+  onSendLuckyGift: (
     roomId: string,
     box: LuckyGiftBox,
-    recipientUid: string,
-    requestId: string
-  ) => Promise<LuckyOpenResult | null>;
+    roll: LuckyRoll,
+    recipientUid?: string
+  ) => Promise<number | null>;
   pushToast: (title: string, description?: string, tone?: ToastMessage['tone']) => void;
   onRequestSeat: (roomId: string, seatNumber: number) => void;
   onApproveJoinRequest: (roomId: string, request: JoinRequest) => void;
@@ -459,7 +460,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   onToggleFollow,
   onSendComment,
   onSendGift,
-  onOpenLuckyGift,
+  onSendLuckyGift,
   pushToast,
   onRequestSeat,
   onApproveJoinRequest,
@@ -818,31 +819,22 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     try {
       for (let i = 0; i < deliveries.length; i += 1) {
         const target = deliveries[i];
-        // Unique idempotency key: a retried call returns the original roll
-        // instead of charging the sender twice.
-        const requestId = `lk_${Date.now()}_${i}_${Math.random()
-          .toString(36)
-          .slice(2, 8)}`;
-        const result = await onOpenLuckyGift(
-          room.roomId,
-          luckyBox,
-          target.uid,
-          requestId
-        );
-        if (!result) {
+        const roll = rollLucky(luckyBox);
+        const returned = await onSendLuckyGift(room.roomId, luckyBox, roll, target.uid);
+        if (returned === null) {
           failed = deliveries.length - i;
           break;
         }
         opened += 1;
-        won += result.value;
-        diamonds += result.diamonds;
+        won += roll.value;
+        diamonds += returned;
         collected.push({
-          ...result,
+          ...roll,
+          diamonds: returned,
           key: `d${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
           recipientUid: target.uid,
           recipientName: target.name,
         });
-        // Show every result as soon as the server returns it.
         setLuckyDraws([...collected]);
         setLuckyResultOpen(true);
         if (i < deliveries.length - 1) {
@@ -860,8 +852,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           }`,
           failed > 0 ? 'warning' : won >= spent ? 'success' : 'info'
         );
-      } else if (!failed) {
-        pushToast('Lucky open', 'No Lucky gift was opened.', 'info');
       }
     }
   };

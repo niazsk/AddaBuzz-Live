@@ -88,7 +88,7 @@ import {
   HOST_VALID_DAY_SECONDS,
   HostTaskId,
 } from '../rewards/hostConfig';
-import type { LuckyGiftBox, LuckyOpenResult } from '../data/luckyGifts';
+import type { LuckyGiftBox, LuckyOpenResult, LuckyRoll } from '../data/luckyGifts';
 import type { RoomCommentKind } from '../types/app';
 
 export const ADMIN_BOOTSTRAP_EMAIL = 'niazskapp@gmail.com';
@@ -1797,6 +1797,28 @@ export async function sendVirtualGiftTransaction(
   return sendGiftTransactionCore(context, sender, recipient, gift);
 }
 
+export async function sendLuckyGiftTransaction(
+  context: GiftContext,
+  sender: UserProfile,
+  recipient: GiftRecipient,
+  box: LuckyGiftBox,
+  roll: LuckyRoll
+): Promise<{ recipientDiamonds: number }> {
+  const gift: GiftCatalogItem = {
+    giftId: box.giftId,
+    name: `${box.name} ×${roll.multiplier}`,
+    currency: 'COIN',
+    price: box.price,
+    accentHex: box.accentHex,
+    imageUrl: box.imageUrl,
+    effect: box.effect,
+  };
+  return sendGiftTransactionCore(context, sender, recipient, gift, {
+    luckyValue: roll.value,
+    luckyMultiplier: Math.round(roll.multiplier * 10),
+  });
+}
+
 function friendlyLuckyError(error: unknown): string {
   const err = error as { code?: string; message?: string };
   const code = err?.code ?? '';
@@ -1840,11 +1862,14 @@ export async function openLuckyGiftTransaction(
   }
 }
 
+type LuckyReceiptExtras = { luckyValue: number; luckyMultiplier: number };
+
 async function sendGiftTransactionCore(
   context: GiftContext,
   sender: UserProfile,
   recipient: GiftRecipient,
-  gift: GiftCatalogItem
+  gift: GiftCatalogItem,
+  lucky?: LuckyReceiptExtras
 ): Promise<{ recipientDiamonds: number }> {
   if (recipient.uid === sender.uid) {
     throw new Error('You cannot send a gift to yourself.');
@@ -1868,10 +1893,14 @@ async function sendGiftTransactionCore(
       ? doc(db, 'conversations', context.id)
       : null;
 
-  // Recipient keeps 70% of the gift value as Diamonds. Lucky opens are paid
-  // out by the `openLuckyGift` function, never through this path.
-  const recipientDiamonds = Math.floor(gift.price * 0.7);
-  const giftMessage = `Sent ${gift.name} to @${recipient.username} (+${recipientDiamonds.toLocaleString()} Diamonds)`;
+  // Recipient keeps 70% of the gift value as Diamonds. A Lucky open pays 2%
+  // of the revealed value instead (the sender wins the rest back as Coins).
+  const recipientDiamonds = lucky
+    ? Math.floor(lucky.luckyValue / 50)
+    : Math.floor(gift.price * 0.7);
+  const giftMessage = lucky
+    ? `Opened ${gift.name} · won ${lucky.luckyValue.toLocaleString()} Coins · @${recipient.username} +${recipientDiamonds.toLocaleString()} Diamonds`
+    : `Sent ${gift.name} to @${recipient.username} (+${recipientDiamonds.toLocaleString()} Diamonds)`;
 
   try {
     await runTransaction(db, async (tx) => {
@@ -1929,12 +1958,16 @@ async function sendGiftTransactionCore(
         }
       }
 
-      // 1. Debit the sender.
+      // 1. Debit the sender. A Lucky open spends the box price and credits
+      // the revealed win straight back as Coins, so the wallet nets
+      // luckyValue - price.
+      const luckyWinCoins = lucky ? lucky.luckyValue : 0;
       const senderCoinBalance =
-        gift.currency === 'COIN' ? coins - gift.price : coins;
+        gift.currency === 'COIN' ? coins - gift.price + luckyWinCoins : coins;
       tx.update(senderWalletRef, {
         coinBalance: senderCoinBalance,
         diamondBalance: gift.currency === 'DIAMOND' ? diamonds - gift.price : diamonds,
+        ...(lucky ? { lastGiftEventId: eventId } : {}),
         updatedAt: serverTimestamp(),
       });
 
@@ -1949,6 +1982,20 @@ async function sendGiftTransactionCore(
         idempotencyKey: eventId,
         createdAt: serverTimestamp(),
       });
+
+      if (lucky) {
+        const winTxId = `tx_w_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        tx.set(doc(db, 'wallets', sender.uid, 'transactions', winTxId), {
+          transactionId: winTxId,
+          uid: sender.uid,
+          currency: 'COIN',
+          direction: 'CREDIT',
+          amount: lucky.luckyValue,
+          reason: clampStr(`Lucky win: ${gift.name}`, 160),
+          idempotencyKey: eventId,
+          createdAt: serverTimestamp(),
+        });
+      }
 
       // 2. Credit the recipient with Diamonds.
       const recipientWalletData = recipientWalletSnap.data();
@@ -2033,6 +2080,9 @@ async function sendGiftTransactionCore(
         recipientDiamonds,
         ...(commissionUid
           ? { commissionUid, commissionAmount, commissionRate }
+          : {}),
+        ...(lucky
+          ? { luckyValue: lucky.luckyValue, luckyMultiplier: lucky.luckyMultiplier }
           : {}),
         createdAt: serverTimestamp(),
       });
