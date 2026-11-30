@@ -31,7 +31,7 @@ import {
   FRAME_CHANGE_EVENT,
   syncFrameStateFromServer,
 } from './data/profileFrames';
-import { computeLevel, trackedGiftedCoins } from './lib/honor';
+import { computeLevel, recordGiftedCoins, trackedGiftedCoins } from './lib/honor';
 import {
   NAME_FRAME_CHANGE_EVENT,
   syncNameFrameStateFromServer,
@@ -1119,6 +1119,8 @@ export default function App() {
           gift
         );
         void bumpRewardProgress(me.uid, 'giftsSent', 1);
+        // Level is driven by cumulative coins gifted: re-check immediately.
+        if (gift.currency === 'COIN') recordGiftedCoins(me.uid, gift.price);
         sent += 1;
         if (targets.length === 1) {
           pushToast(
@@ -1172,6 +1174,8 @@ export default function App() {
         roll
       );
       void bumpRewardProgress(me.uid, 'giftsSent', 1);
+      // Level is driven by cumulative coins gifted: re-check immediately.
+      recordGiftedCoins(me.uid, box.price);
       return result.recipientDiamonds;
     } catch (err) {
       pushToast(

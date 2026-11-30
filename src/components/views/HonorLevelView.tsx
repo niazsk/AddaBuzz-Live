@@ -13,10 +13,11 @@ import {
   computeLevel,
   giftActivity,
   honorBadges,
+  levelFloor,
   levelLadder,
+  LEVEL_STEP_COINS,
+  LEVEL_THRESHOLDS,
   trackedGiftedCoins,
-  LEVEL_GIFT_STEP,
-  LEVEL_STEP_GAIN,
 } from '../../lib/honor';
 
 interface HonorLevelViewProps {
@@ -46,7 +47,7 @@ export const HonorLevelView: React.FC<HonorLevelViewProps> = ({
     currentUser.accountType !== 'USER' || Boolean(currentUser.isHost)
   );
   const activity = giftActivity(transactions).slice(0, 10);
-  const ladder = levelLadder(progress.step);
+  const ladder = levelLadder(progress.level);
 
   return (
     <div className="space-y-5 pb-12">
@@ -100,7 +101,8 @@ export const HonorLevelView: React.FC<HonorLevelViewProps> = ({
             />
           </div>
           <p className="text-[10px] text-slate-500">
-            Every {LEVEL_GIFT_STEP.toLocaleString()} coins you gift = +{LEVEL_STEP_GAIN} Levels.
+            Levels follow the milestone table: 10K → L2, 25K → L3, 60K → L4, 1,00,000 → L5,
+            6 Lakh → L6, 18 Lakh → L7, then +1 Level per 20 Lakh coins gifted.
           </p>
         </div>
       </div>
@@ -122,12 +124,12 @@ export const HonorLevelView: React.FC<HonorLevelViewProps> = ({
           <div className="rounded-2xl bg-white/[0.035] border border-white/[0.06] p-3">
             <TrendingUp className="w-4 h-4 text-emerald-300" />
             <p className="text-sm font-bold text-white mt-2 tabular-nums">
-              +{LEVEL_STEP_GAIN} Levels
+              {LEVEL_THRESHOLDS.map((t) => t.toLocaleString()).slice(0, 6).join(' → ')}
             </p>
-            <p className="text-[11px] text-slate-300">Per {LEVEL_GIFT_STEP.toLocaleString()} gifted</p>
+            <p className="text-[11px] text-slate-300">Level floors 1-6</p>
             <p className="text-[10px] text-slate-500">
-              {(Math.floor(gifted / LEVEL_GIFT_STEP) * LEVEL_STEP_GAIN).toLocaleString()} levels
-              earned from gifts so far
+              Level 7 at {(levelFloor(7) / 100_000).toLocaleString()} Lakh · after that +1 Level per{' '}
+              {(LEVEL_STEP_COINS / 100_000).toLocaleString()} Lakh
             </p>
           </div>
         </div>

@@ -1,28 +1,92 @@
 import { WalletTransaction } from '../types/app';
 
-// Level grows only from coins gifted: every 100,000 gifted coins = +5 levels.
-// The gifted total is derived from the wallet ledger (sender debits) and kept
-// in a monotonic localStorage high-water mark so the level never drops when
-// older ledger rows age out of the loaded history.
+// ---------------------------------------------------------------------------
+// User leveling (see user_level_system_rules.md)
+// Level grows only from TOTAL CUMULATIVE coins gifted. Fixed thresholds for
+// Level 1-7, then +1 level per 2,000,000 coins forever.
+// ---------------------------------------------------------------------------
 
-export const LEVEL_GIFT_STEP = 100000;
-export const LEVEL_STEP_GAIN = 5;
+/** Fixed milestone coins for levels 1..7 (index = level - 1). */
+export const LEVEL_THRESHOLDS = [0, 10_000, 25_000, 60_000, 100_000, 600_000, 1_800_000] as const;
+
+/** Coins required for each additional level beyond Level 7. */
+export const LEVEL_STEP_COINS = 2_000_000;
 
 export const LEVEL_TITLES = [
-  'Newcomer',
-  'Supporter',
-  'Patron',
-  'Benefactor',
-  'Celebrity',
-  'Magnate',
-  'Sovereign',
-  'Legend',
+  'Newcomer',        // L1
+  'Supporter',       // L2
+  'Patron',          // L3
+  'Benefactor',      // L4
+  'Celebrity',       // L5
+  'Magnate',         // L6
+  'Sovereign',       // L7
+  'Legend',          // L8+
 ];
 
+function titleFor(level: number): string {
+  if (level <= LEVEL_TITLES.length) return LEVEL_TITLES[level - 1];
+  return `${LEVEL_TITLES[LEVEL_TITLES.length - 1]} ${level - LEVEL_TITLES.length + 1}`;
+}
+
+export interface UserLevelInfo {
+  totalCoinsGifted: number;
+  currentLevel: number;
+  nextLevel: number;
+  /** Coins required for the next level (0 when already at the top tier). */
+  coinsNeededForNextLevel: number;
+  /** Progress toward the next level, 0-100 (float). */
+  progressPercentage: number;
+}
+
+/** Coin floor of a level. */
+export function levelFloor(level: number): number {
+  if (level <= LEVEL_THRESHOLDS.length) return LEVEL_THRESHOLDS[level - 1];
+  return LEVEL_THRESHOLDS[LEVEL_THRESHOLDS.length - 1] + (level - LEVEL_THRESHOLDS.length) * LEVEL_STEP_COINS;
+}
+
+/**
+ * Core helper: total cumulative coins gifted -> level + progress.
+ * Negative / null / non-finite values safely default to Level 1.
+ * Multi-level jumps (e.g. 0 -> 100,000 in one gift) land on Level 5 directly.
+ */
+export function calculateUserLevel(totalCoinsGifted: number): UserLevelInfo {
+  const gifted = Number.isFinite(totalCoinsGifted) ? Math.max(0, Math.floor(totalCoinsGifted)) : 0;
+
+  // Fixed thresholds (levels 1..7)
+  let level = 1;
+  for (let lv = LEVEL_THRESHOLDS.length; lv >= 1; lv -= 1) {
+    if (gifted >= LEVEL_THRESHOLDS[lv - 1]) {
+      level = lv;
+      break;
+    }
+  }
+  // Dynamic progression (level 8+)
+  if (gifted >= LEVEL_THRESHOLDS[LEVEL_THRESHOLDS.length - 1]) {
+    const beyond = gifted - LEVEL_THRESHOLDS[LEVEL_THRESHOLDS.length - 1];
+    level = LEVEL_THRESHOLDS.length + Math.floor(beyond / LEVEL_STEP_COINS);
+  }
+
+  const floor = levelFloor(level);
+  const nextLevel = level + 1;
+  const nextFloor = levelFloor(nextLevel);
+  const span = nextFloor - floor;
+  const progressPercentage = span > 0 ? Math.min(100, Math.max(0, ((gifted - floor) / span) * 100)) : 100;
+
+  return {
+    totalCoinsGifted: gifted,
+    currentLevel: level,
+    nextLevel,
+    coinsNeededForNextLevel: Math.max(0, nextFloor - gifted),
+    progressPercentage,
+  };
+}
+
+/** Backwards-compatible shape used by profile / honor / chat-badge UI. */
 export interface LevelProgress {
   level: number;
   title: string;
   giftedCoins: number;
+  /** Index of the milestone range (0-based); kept for the honor screen. */
   step: number;
   nextLevel: number;
   nextTitle: string;
@@ -31,19 +95,16 @@ export interface LevelProgress {
 }
 
 export function computeLevel(giftedCoins: number): LevelProgress {
-  const gifted = Math.max(0, Math.floor(giftedCoins));
-  const step = Math.floor(gifted / LEVEL_GIFT_STEP);
-  const within = gifted % LEVEL_GIFT_STEP;
-  const level = 1 + step * LEVEL_STEP_GAIN;
+  const info = calculateUserLevel(giftedCoins);
   return {
-    level,
-    title: LEVEL_TITLES[Math.min(step, LEVEL_TITLES.length - 1)],
-    giftedCoins: gifted,
-    step,
-    nextLevel: level + LEVEL_STEP_GAIN,
-    nextTitle: LEVEL_TITLES[Math.min(step + 1, LEVEL_TITLES.length - 1)],
-    coinsToNextLevel: LEVEL_GIFT_STEP - within,
-    progressPercent: Math.round((within / LEVEL_GIFT_STEP) * 100),
+    level: info.currentLevel,
+    title: titleFor(info.currentLevel),
+    giftedCoins: info.totalCoinsGifted,
+    step: Math.max(0, info.currentLevel - 1),
+    nextLevel: info.nextLevel,
+    nextTitle: titleFor(info.nextLevel),
+    coinsToNextLevel: info.coinsNeededForNextLevel,
+    progressPercent: Math.round(info.progressPercentage),
   };
 }
 
@@ -53,14 +114,20 @@ export interface LevelRung {
   minCoins: number;
 }
 
-/** Level ladder around the current step (always at least 5 rungs). */
-export function levelLadder(step: number, extra = 3): LevelRung[] {
-  const last = Math.max(4, step + extra);
-  return Array.from({ length: last + 1 }, (_, i) => ({
-    level: 1 + i * LEVEL_STEP_GAIN,
-    title: LEVEL_TITLES[Math.min(i, LEVEL_TITLES.length - 1)],
-    minCoins: i * LEVEL_GIFT_STEP,
-  }));
+/** Level ladder starting at the given level (always at least 5 rungs). */
+export function levelLadder(fromLevel: number, extra = 3): LevelRung[] {
+  const from = Math.max(1, Math.floor(fromLevel) || 1);
+  const last = Math.max(from + 4, from + extra);
+  return Array.from({ length: last - from + 1 }, (_, i) => {
+    const level = from + i;
+    return { level, title: titleFor(level), minCoins: levelFloor(level) };
+  });
+}
+
+/** Coin milestone needed to reach the given level (null when out of range). */
+export function thresholdForLevel(level: number): number | null {
+  if (level < 1) return null;
+  return levelFloor(level);
 }
 
 /** Coins actually spent on gifts (sender debits) in the loaded wallet ledger. */
@@ -92,6 +159,31 @@ export function trackedGiftedCoins(uid: string, transactions: WalletTransaction[
     }
   }
   return total;
+}
+
+/**
+ * Immediate high-water bump right after a successful gift transaction so the
+ * level re-checks without waiting for the ledger/transaction state to refresh.
+ */
+export function recordGiftedCoins(uid: string, coins: number): void {
+  if (!uid || !Number.isFinite(coins) || coins <= 0) return;
+  let stored = 0;
+  try {
+    stored = Number(localStorage.getItem(giftedHighWaterKey(uid)) ?? 0) || 0;
+  } catch {
+    /* ignore */
+  }
+  const total = stored + Math.floor(coins);
+  try {
+    localStorage.setItem(giftedHighWaterKey(uid), String(total));
+  } catch {
+    /* ignore quota */
+  }
+}
+
+/** Level for the user right now (ledger + high-water). */
+export function currentUserLevel(uid: string, transactions: WalletTransaction[]): number {
+  return calculateUserLevel(trackedGiftedCoins(uid, transactions)).currentLevel;
 }
 
 export interface HonorInput {

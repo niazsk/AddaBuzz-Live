@@ -77,7 +77,7 @@ export const AdminGamesTab: React.FC<AdminSharedProps> = ({ theme, currentUser, 
             <Sparkles className="w-4 h-4 text-amber-400" /> Levels & Rankings
           </h4>
           <p className={`text-xs ${t.textSecondary}`}>
-            Levels grow +5 for every 100,000 coins gifted; host/user rankings come from verified coin/diamond activity and live room engagement.
+            Levels follow milestones on cumulative coins gifted (10K → L2, 25K → L3, 60K → L4, 1,00,000 → L5, 6 Lakh → L6, 18 Lakh → L7, then +1 level per 20 Lakh); host/user rankings come from verified coin/diamond activity and live room engagement.
           </p>
         </div>
       </div>
