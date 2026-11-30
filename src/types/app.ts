@@ -54,6 +54,7 @@ export type AppSection =
   | 'salary'
   | 'reward'
   | 'host-rewards'
+  | 'agency-reward'
   | 'withdraw'
   | 'profile'
   | 'edit-profile'

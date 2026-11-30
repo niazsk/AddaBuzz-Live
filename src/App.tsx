@@ -123,6 +123,7 @@ import { DiscoverView } from './components/views/DiscoverView';
 import { FriendsView } from './components/views/FriendsView';
 import { LiveRoomView } from './components/views/LiveRoomView';
 import { WalletView } from './components/views/WalletView';
+import { AgencyRewardView } from './components/views/AgencyRewardView';
 import { CoinsTradingView } from './components/views/CoinsTradingView';
 import { AgentDirectoryView } from './components/views/AgentDirectoryView';
 import { MessagesView } from './components/views/MessagesView';
@@ -518,7 +519,7 @@ export default function App() {
   useEffect(() => {
     if (!currentUser) return;
     if (
-      !['wallet', 'coins-trading', 'salary', 'withdraw', 'reward', 'store', 'honor'].includes(
+      !['wallet', 'coins-trading', 'salary', 'withdraw', 'reward', 'store', 'honor', 'agency-reward'].includes(
         activeSection
       )
     ) {
@@ -2312,6 +2313,14 @@ export default function App() {
               currentUser={currentUser}
               onOpenSection={handleSelectSection}
               onBack={() => handleToggleWallet()}
+              onToast={pushToast}
+            />
+          )}
+
+          {activeSection === 'agency-reward' && currentUser && (
+            <AgencyRewardView
+              currentUser={currentUser}
+              onBack={() => setActiveSection('wallet')}
               onToast={pushToast}
             />
           )}

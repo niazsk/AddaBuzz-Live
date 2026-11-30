@@ -204,6 +204,30 @@ export const WalletView: React.FC<WalletViewProps> = ({
         </span>
       </div>
 
+      {/* Agency Reward (15-Day Deposit) banner for Agents/Super Agents */}
+      {isAgencyUser && (
+        <div className="rounded-2xl bg-[#111420] border border-violet-500/30 p-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-violet-500/20 flex items-center justify-center text-violet-400">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-white">Agency Reward (15-Day Deposit)</p>
+              <p className="text-[11px] text-slate-400">
+                10% of member rewards shared over 15 days.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenSection?.('agency-reward')}
+            className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition-colors"
+          >
+            Open
+          </button>
+        </div>
+      )}
+
       {/* Agency Coins Trading Balance banner for Agents */}
       {isAgencyUser && (
         <div className="rounded-2xl bg-[#111420] border border-violet-500/30 p-4 flex items-center justify-between gap-3">
