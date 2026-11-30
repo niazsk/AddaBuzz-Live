@@ -9,7 +9,7 @@ import {
   Save,
   XCircle,
 } from 'lucide-react';
-import { GenderOption, UserProfile, UserSettings } from '../../types/app';
+import { UserProfile, UserSettings } from '../../types/app';
 import { Avatar } from '../ui/Avatar';
 import { compressProfileImage, ProfileImageKind } from '../../lib/profileImages';
 import {
@@ -53,7 +53,7 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
   const [username, setUsername] = useState(currentUser.username);
   const [bio, setBio] = useState(currentUser.bio ?? '');
   const [country, setCountry] = useState(currentUser.country || 'United States');
-  const [gender, setGender] = useState<GenderOption>(currentUser.gender ?? 'Prefer not to say');
+  // Gender is no longer editable from the profile (removed per product decision).
   const [showPresence, setShowPresence] = useState(currentUser.showPresence ?? true);
   const [language, setLanguage] = useState(settings?.language ?? 'en');
 
@@ -168,7 +168,6 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
         displayName: cleanName,
         bio: bio.trim(),
         country,
-        gender,
         showPresence,
         ...(avatarPreview ? { avatarUrl: avatarPreview } : {}),
       });
@@ -403,18 +402,6 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
                   {c}
                 </option>
               ))}
-            </select>
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-slate-300">Gender</span>
-            <select
-              value={gender}
-              onChange={(e) => setGender(e.target.value as GenderOption)}
-              className="w-full h-11 px-3 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-violet-500/60 focus:outline-none"
-            >
-              <option value="Male">Male</option>
-              <option value="Female">Female</option>
-              <option value="Prefer not to say">Prefer not to say</option>
             </select>
           </label>
         </div>
