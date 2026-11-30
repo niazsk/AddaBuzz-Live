@@ -67,7 +67,8 @@ export async function arcadeDebit(
 }
 
 export function creditArcade(uid: string, amount: number, reason: string, key: string) {
-  void gameCoinCredit(uid, capPayout(amount), reason, key).catch(() => {
+  void gameCoinCredit(uid, capPayout(amount), reason, key).catch((err) => {
+    console.error('[arcade] credit failed, queued for retry:', key, err);
     const list = readPending(uid);
     if (!list.some((p) => p.key === key)) {
       list.push({ key, amount, reason });
