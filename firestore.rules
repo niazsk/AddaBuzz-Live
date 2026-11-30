@@ -604,9 +604,9 @@ service cloud.firestore {
         get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.principalWithdrawn == false &&
         (
           (data.recipientRole == 'SUPER_AGENT' &&
-            get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.amount >= 700000) ||
+            get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.amount >= 800000) ||
           (data.recipientRole == 'AGENT' &&
-            get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.amount >= 500000)
+            get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.amount >= 600000)
         ) &&
         data.windowStartMillis is int && data.windowStartMillis > 0 &&
         data.windowEndMillis is int &&

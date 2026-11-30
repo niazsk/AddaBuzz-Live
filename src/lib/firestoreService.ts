@@ -5044,8 +5044,8 @@ export async function withdrawDepositPrincipal(
 
 export const AGENCY_SHARE_PERCENT = 10;
 export const AGENCY_SHARE_VALIDITY_DAYS = 15;
-export const AGENCY_SHARE_SUPER_AGENT_DEPOSIT = 700000;
-export const AGENCY_SHARE_AGENT_DEPOSIT = 500000;
+export const AGENCY_SHARE_SUPER_AGENT_DEPOSIT = 800000;
+export const AGENCY_SHARE_AGENT_DEPOSIT = 600000;
 export const REWARD_SHARE_PREFIX = 'rs_';
 
 const AGENCY_SHARE_DAY_MS = 24 * 60 * 60 * 1000;
