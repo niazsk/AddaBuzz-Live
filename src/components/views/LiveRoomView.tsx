@@ -439,7 +439,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const visibleGifts =
     giftTab === 'all' ? gifts : giftTab === 'lucky' ? [] : gifts.filter((g) => giftTier(g.price) === giftTab);
 
-  // Solo rooms gift the host; multi-guest rooms target occupied guests only.
+  // Anyone on stage can receive: the host plus every occupied guest seat.
+  // Guests AND plain viewers see the same list, so both can send gifts/lucky.
   const giftTargets = useMemo(() => {
     const list: Array<{
       uid: string;
@@ -451,7 +452,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       seatNumber?: number;
     }> = [];
 
-    if (isSolo && host.uid !== currentUser?.uid) {
+    if (host.uid !== currentUser?.uid) {
       list.push({
         uid: host.uid,
         name: host.displayName,
@@ -495,6 +496,46 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const selectedGiftTotal = selectedGift ? selectedGift.price * selectedGiftTargets.length : 0;
   const luckyTotalCost = luckyBox.price * luckyQty * selectedGiftTargets.length;
   const giftSelectionBusy = giftBusy || luckyBusy;
+
+  // Single entry point for every "send a gift" affordance (option strip button,
+  // seat tap, host tile tap). Opening the tray always preselects a real target
+  // so guests and viewers can send in one tap instead of hunting for a chip.
+  const openGiftTray = (preferredUid?: string) => {
+    if (!currentUser) {
+      onOpenAuth();
+      return;
+    }
+    if (!giftsAllowed) {
+      pushToast(
+        'Gifts are off',
+        'The host has turned off gifts in this room.',
+        'warning'
+      );
+      return;
+    }
+    setGiftTargetUids((current) => {
+      if (preferredUid) return [preferredUid];
+      if (current.some((uid) => giftTargets.some((t) => t.uid === uid))) return current;
+      const fallback = giftTargets[0]?.uid;
+      return fallback ? [fallback] : [];
+    });
+    setChatInputOpen(false);
+    setShowGiftTray(true);
+  };
+
+  const toggleGiftTray = () => {
+    if (showGiftTray) {
+      setShowGiftTray(false);
+      return;
+    }
+    openGiftTray();
+  };
+
+  // Tapping a host/guest seat opens the gift + lucky tray targeted at them.
+  const openGiftForUid = (uid: string) => {
+    if (!uid || uid === currentUser?.uid) return;
+    openGiftTray(uid);
+  };
 
   const giftEarnings = useMemo(() => {
     const totals = new Map<string, number>();
@@ -1396,19 +1437,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       <button
         type="button"
         onClick={() => {
-          if (!currentUser) {
-            onOpenAuth();
-            return;
-          }
-          if (!giftsAllowed || (!isOwnerHost && giftTargets.length === 0)) return;
-          if (!showGiftTray) setChatInputOpen(false);
-          setShowGiftTray((tray) => !tray);
+          toggleGiftTray();
         }}
-        disabled={
-          isOfflineSimulated ||
-          !giftsAllowed ||
-          (!isOwnerHost && currentUser !== null && giftTargets.length === 0)
-        }
+        disabled={isOfflineSimulated || !giftsAllowed || giftTargets.length === 0}
         aria-label="Browse gifts"
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 disabled:opacity-40 ${
           showGiftTray
@@ -1956,7 +1987,13 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               }}
             >
             {/* Seat 1 — Host */}
-            <div className="relative col-span-2 row-span-2 flex min-h-0 flex-col">
+            <div
+              className="relative col-span-2 row-span-2 flex min-h-0 flex-col"
+              onClick={(event) => {
+                if ((event.target as HTMLElement).closest('button')) return;
+                openGiftForUid(host.uid);
+              }}
+            >
               <div className="relative z-20 flex h-5 shrink-0 items-center justify-center">
                 <SeatNameRow name={host.displayName} />
               </div>
@@ -2059,7 +2096,16 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               );
 
               return (
-                <div key={seat.seatNumber} className="relative h-full min-w-0">
+                <div
+                  key={seat.seatNumber}
+                  className="relative h-full min-w-0"
+                  onClick={(event) => {
+                    if ((event.target as HTMLElement).closest('button')) return;
+                    if (canControlSeat) return; // host tap = moderation controls
+                    if (!isOccupied || !seat.occupantUid || isMySeat) return;
+                    openGiftForUid(seat.occupantUid);
+                  }}
+                >
                   <div className="flex h-full min-w-0 flex-col">
                     <div
                       className="relative z-20 flex shrink-0 items-center justify-center"
@@ -2839,26 +2885,15 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (!currentUser) {
-                  onOpenAuth();
-                  return;
-                }
-                if (!giftsAllowed || (!isOwnerHost && giftTargets.length === 0)) return;
-                setShowGiftTray((tray) => !tray);
+                toggleGiftTray();
               }}
-              disabled={
-                isOfflineSimulated ||
-                !giftsAllowed ||
-                (!isOwnerHost && currentUser !== null && giftTargets.length === 0)
-              }
+              disabled={isOfflineSimulated || !giftsAllowed || giftTargets.length === 0}
               aria-label="Browse gifts"
               title={
                 !giftsAllowed
                   ? 'Gifts are turned off for this room'
-                  : giftTargets.length === 0 && !isOwnerHost
-                  ? 'No one else on stage to gift yet'
-                  : isOwnerHost && giftTargets.length === 0
-                  ? 'Browse gifts — you cannot gift yourself'
+                  : giftTargets.length === 0
+                  ? 'Wait for someone to join the stage'
                   : 'Send a gift'
               }
               className={`relative w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center transition-all active:scale-95 disabled:opacity-40 ${

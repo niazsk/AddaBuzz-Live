@@ -1065,7 +1065,8 @@ export default function App() {
       return null;
     }
 
-    const seat = activeSeats.find(
+    const seatPool = activeSeats.length > 0 ? activeSeats : room.seats;
+    const seat = seatPool.find(
       (s) => s.status === 'OCCUPIED' && s.occupantUid === targetUid
     );
     if (targetUid !== room.hostUid && !seat) {
