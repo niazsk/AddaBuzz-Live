@@ -31,12 +31,14 @@ export const PRESENCE_ONLINE_WINDOW_MS = 2 * 60 * 1000;
 const PRESENCE_HEARTBEAT_MS = 60 * 1000;
 const TYPING_FRESH_MS = 6000;
 
-const toMillis = (value: unknown): number =>
-  value instanceof Timestamp ? value.toMillis() : 0;
+const toMillis = (value: unknown): number => {
+  if (value instanceof Timestamp) return (value as Timestamp).toMillis();
+  return 0;
+};
 
 const formatClock = (value: unknown): string => {
   if (value instanceof Timestamp) {
-    return value.toDate().toLocaleTimeString([], {
+    return (value as Timestamp).toDate().toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
     });

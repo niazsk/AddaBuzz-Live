@@ -82,7 +82,7 @@ import {
   LUCKY_BY_ID,
   LUCKY_GIFTS,
   LuckyGiftBox,
-  LuckyRoll,
+  LuckyRollV2 as LuckyRoll,
   luckyMaxPayout,
   rollLucky,
 } from '../../data/luckyGifts';
@@ -271,6 +271,7 @@ type LuckyDrawEntry = LuckyRoll & {
   key: string;
   recipientUid: string;
   recipientName: string;
+  value: number;
 };
 
 const LUCKY_TIER_META: Record<
@@ -563,7 +564,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [luckyBusy, setLuckyBusy] = useState(false);
   const [luckyDraws, setLuckyDraws] = useState<LuckyDrawEntry[]>([]);
   const [luckyResultOpen, setLuckyResultOpen] = useState(false);
-  const luckyBox = LUCKY_GIFTS.find((b) => b.giftId === luckyBoxId) ?? LUCKY_GIFTS[0];
+  const luckyBox = Object.values(LUCKY_GIFTS).find((b) => b.giftId === luckyBoxId) ?? Object.values(LUCKY_GIFTS)[0];
   const selectedGift = gifts.find((g) => g.giftId === selectedGiftId) ?? null;
   const visibleGifts =
     giftTab === 'all' ? gifts : giftTab === 'lucky' ? [] : gifts.filter((g) => giftTier(g.price) === giftTab);
@@ -741,8 +742,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     if (newest.id !== seenGiftIdRef.current) {
       seenGiftIdRef.current = newest.id;
       const gift =
-        (newest.giftId ? GIFT_BY_ID.get(newest.giftId) : undefined) ??
-        (newest.giftId ? LUCKY_BY_ID.get(newest.giftId) : undefined) ??
+        (newest.giftId ? GIFT_BY_ID[newest.giftId] : undefined) ??
+        (newest.giftId ? LUCKY_BY_ID[newest.giftId] : undefined) ??
         gifts.find((g) => g.name === newest.giftName);
       if (!gift) return;
 
@@ -819,17 +820,19 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     try {
       for (let i = 0; i < deliveries.length; i += 1) {
         const target = deliveries[i];
-        const roll = rollLucky(luckyBox);
+        const rawRoll = rollLucky(luckyBox);
+        const roll: LuckyRoll = { ...rawRoll, senderReturnCoins: rawRoll.value, netSenderCoinDelta: rawRoll.value - luckyBox.price };
         const returned = await onSendLuckyGift(room.roomId, luckyBox, roll, target.uid);
         if (returned === null) {
           failed = deliveries.length - i;
           break;
         }
         opened += 1;
-        won += roll.value;
+        won += roll.senderReturnCoins;
         diamonds += returned;
         collected.push({
           ...roll,
+          value: roll.senderReturnCoins,
           diamonds: returned,
           key: `d${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
           recipientUid: target.uid,
@@ -1092,9 +1095,15 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     }
     const stream = mediaHandleRef.current?.stream;
     if (!stream) return;
-    const stopBroadcast = startHostBroadcast(room.roomId, stream, setPeerCount);
+    let cleanup: (() => void) | null = null;
+    let cancelled = false;
+    startHostBroadcast(room.roomId, stream, setPeerCount).then((stop) => {
+      if (cancelled) { stop(); return; }
+      cleanup = stop;
+    });
     return () => {
-      stopBroadcast();
+      cancelled = true;
+      cleanup?.();
       setPeerCount(0);
     };
   }, [isOwnerHost, mediaActive, isOfflineSimulated, room.roomId, room.status]);
@@ -1105,8 +1114,16 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     if (!mySeatUid || !mediaActive || room.status !== 'LIVE' || isOfflineSimulated) return;
     const stream = mediaHandleRef.current?.stream;
     if (!stream) return;
-    const stopBroadcast = startGuestBroadcast(room.roomId, mySeatUid, stream);
-    return stopBroadcast;
+    let cleanup: (() => void) | null = null;
+    let cancelled = false;
+    startGuestBroadcast(room.roomId, mySeatUid, stream).then((stop) => {
+      if (cancelled) { stop(); return; }
+      cleanup = stop;
+    });
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
   }, [mySeatUid, mediaActive, isOfflineSimulated, room.roomId, room.status]);
 
   // Everyone except the host receives the host's live stream; every signed-in
@@ -1125,7 +1142,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       return;
     }
     let retryTimer: number | undefined;
-    const leave = joinViewerStream(
+    let cleanup: (() => void) | null = null;
+    let cancelled = false;
+    joinViewerStream(
       room.roomId,
       viewerUid,
       (stream) => {
@@ -1139,10 +1158,14 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           retryTimer = window.setTimeout(() => setReconnectTick((t) => t + 1), 3000);
         }
       }
-    );
+    ).then((leave) => {
+      if (cancelled) { leave(); return; }
+      cleanup = leave;
+    });
     return () => {
+      cancelled = true;
       if (retryTimer) window.clearTimeout(retryTimer);
-      leave();
+      cleanup?.();
     };
   }, [receivesHost, viewerUid, room.roomId, room.status, isOfflineSimulated, reconnectTick]);
 
@@ -1177,8 +1200,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     }
     const uids = guestUidsKey ? guestUidsKey.split(',') : [];
     const leaves: Array<() => void> = [];
+    let cancelled = false;
     uids.forEach((uid) => {
-      const leave = joinGuestStream(
+      joinGuestStream(
         room.roomId,
         uid,
         viewerUid,
@@ -1191,10 +1215,13 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           });
         },
         () => {}
-      );
-      leaves.push(leave);
+      ).then((leave) => {
+        if (cancelled) { leave(); return; }
+        leaves.push(leave);
+      });
     });
     return () => {
+      cancelled = true;
       leaves.forEach((l) => l());
       setGuestStreams({});
     };
@@ -1808,7 +1835,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         <>
           <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <div className="grid grid-cols-4 gap-1.5">
-            {LUCKY_GIFTS.map((box) => {
+            {Object.values(LUCKY_GIFTS).map((box) => {
               const selected = box.giftId === luckyBoxId;
               const affordable =
                 selectedGiftTargets.length > 0 &&
@@ -1833,7 +1860,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     <span className="absolute right-1 top-1 h-1 w-1 rounded-full bg-amber-300 shadow-[0_0_5px_rgba(251,191,36,0.9)]" />
                   )}
                   <GiftArtwork
-                    src={box.imageUrl}
+                    src={(box as LuckyGiftBox).imageUrl}
                     alt={box.name}
                     size={24}
                     className={affordable ? '' : 'opacity-40 saturate-50'}
@@ -2738,12 +2765,12 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           <span className="mr-2 text-xs font-bold text-amber-200">
                             {comment.displayName}
                           </span>
-                          {(GIFT_BY_ID.get(comment.giftId) ??
-                            LUCKY_BY_ID.get(comment.giftId)) && (
+                          {(GIFT_BY_ID[comment.giftId] ??
+                            LUCKY_BY_ID[comment.giftId]) && (
                             <GiftArtwork
                               src={
-                                (GIFT_BY_ID.get(comment.giftId) ??
-                                  LUCKY_BY_ID.get(comment.giftId))!.imageUrl
+                                (GIFT_BY_ID[comment.giftId] ??
+                                  LUCKY_BY_ID[comment.giftId])!.imageUrl
                               }
                               size={22}
                               className="mr-1.5 inline-block align-middle"
@@ -2838,12 +2865,12 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           className="inline-flex w-fit max-w-full flex-wrap items-center gap-x-1 gap-y-0.5 rounded-[10px] bg-amber-950/25 px-2 py-1 ring-1 ring-amber-300/15 backdrop-blur-sm"
                         >
                           {comment.giftId &&
-                            (GIFT_BY_ID.get(comment.giftId) ??
-                              LUCKY_BY_ID.get(comment.giftId)) && (
+                            (GIFT_BY_ID[comment.giftId] ??
+                              LUCKY_BY_ID[comment.giftId]) && (
                               <GiftArtwork
                                 src={
-                                  (GIFT_BY_ID.get(comment.giftId) ??
-                                    LUCKY_BY_ID.get(comment.giftId))!.imageUrl
+                                  (GIFT_BY_ID[comment.giftId] ??
+                                    LUCKY_BY_ID[comment.giftId])!.imageUrl
                                 }
                                 size={16}
                                 className="shrink-0"

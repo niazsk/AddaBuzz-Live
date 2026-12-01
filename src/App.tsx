@@ -36,7 +36,7 @@ import {
   NAME_FRAME_CHANGE_EVENT,
   syncNameFrameStateFromServer,
 } from './data/profileNameFrames';
-import type { LuckyGiftBox, LuckyRoll } from './data/luckyGifts';
+import type { LuckyGiftBox, LuckyRollV2 as LuckyRoll } from './data/luckyGifts';
 import { auth } from './lib/firebase';
 import {
   addRoomModeratorDoc,

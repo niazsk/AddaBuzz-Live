@@ -88,7 +88,7 @@ import {
   HOST_VALID_DAY_SECONDS,
   HostTaskId,
 } from '../rewards/hostConfig';
-import type { LuckyGiftBox, LuckyOpenResult, LuckyRoll } from '../data/luckyGifts';
+import type { LuckyGiftBox, LuckyOpenResult, LuckyRollV2 as LuckyRoll } from '../data/luckyGifts';
 import type { RoomCommentKind } from '../types/app';
 
 export const ADMIN_BOOTSTRAP_EMAIL = 'niazskapp@gmail.com';
@@ -1811,10 +1811,10 @@ export async function sendLuckyGiftTransaction(
     price: box.price,
     accentHex: box.accentHex,
     imageUrl: box.imageUrl,
-    effect: box.effect,
+    effect: (box.effect ?? 'burst') as import('../types/app').GiftEffectKind,
   };
   return sendGiftTransactionCore(context, sender, recipient, gift, {
-    luckyValue: roll.value,
+    luckyValue: (roll as any).value ?? 0,
     luckyMultiplier: Math.round(roll.multiplier * 10),
   });
 }
@@ -5498,5 +5498,9 @@ export function subscribeAgencyRewardSharePayouts(
     () => onData([])
   );
 }
+
+
+
+
 
 

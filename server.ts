@@ -135,7 +135,31 @@ async function startServer() {
         return;
       }
 
-      const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY ?? '{}');
+      const rawKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY?.trim();
+      if (!rawKey) {
+        console.warn('[FCM] FIREBASE_SERVICE_ACCOUNT_KEY is not set — push notification skipped.');
+        res.status(503).json({
+          error: 'Push notifications are not configured on this server.',
+          hint: 'Set FIREBASE_SERVICE_ACCOUNT_KEY in your .env file.',
+        });
+        return;
+      }
+
+      let serviceAccount: Record<string, string>;
+      try {
+        serviceAccount = JSON.parse(rawKey);
+      } catch {
+        console.error('[FCM] FIREBASE_SERVICE_ACCOUNT_KEY is not valid JSON.');
+        res.status(500).json({ error: 'Server FCM configuration is invalid.' });
+        return;
+      }
+
+      if (!serviceAccount.project_id) {
+        console.error('[FCM] Service account JSON is missing project_id.');
+        res.status(500).json({ error: 'Server FCM configuration is missing project_id.' });
+        return;
+      }
+
       const auth = new google.auth.GoogleAuth({
         credentials: serviceAccount,
         scopes: ['https://www.googleapis.com/auth/firebase.messaging'],
@@ -172,6 +196,38 @@ async function startServer() {
       console.error('FCM send error:', err);
       res.status(500).json({ error: 'Internal server error' });
     }
+  });
+
+  // ICE server config endpoint — returns STUN + optional TURN credentials
+  app.get('/api/rtc/ice-servers', (_req, res) => {
+    const iceServers: object[] = [
+      {
+        urls: [
+          'stun:stun.l.google.com:19302',
+          'stun:stun1.l.google.com:19302',
+        ],
+      },
+    ];
+
+    const turnUrl = process.env.TURN_URL?.trim();
+    const turnUsername = process.env.TURN_USERNAME?.trim();
+    const turnCredential = process.env.TURN_CREDENTIAL?.trim();
+
+    if (turnUrl && turnUsername && turnCredential) {
+      iceServers.push({
+        urls: [
+          `turn:${turnUrl}`,
+          `turn:${turnUrl}?transport=tcp`,
+          `turns:${turnUrl}`,
+        ],
+        username: turnUsername,
+        credential: turnCredential,
+      });
+    } else {
+      console.info('[RTC] TURN_URL/TURN_USERNAME/TURN_CREDENTIAL not set — STUN only. Cross-NAT connections may fail.');
+    }
+
+    res.json({ iceServers });
   });
 
   if (!isProduction) {

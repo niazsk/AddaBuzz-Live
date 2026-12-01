@@ -10,27 +10,41 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 
-const RTC_CONFIG: RTCConfiguration = {
-  iceServers: [
-    {
-      urls: [
-        'stun:stun.l.google.com:19302',
-        'stun:stun1.l.google.com:19302',
-        'stun:stun.turnix.io:3478',
-      ],
-    },
-    {
-      urls: [
-        'turn:turn.turnix.io:3478',
-        'turn:turn.turnix.io:3478?transport=tcp',
-        'turn:turn.turnix.io:443',
-        'turns:turn.turnix.io:443?transport=tcp',
-      ],
-      username: 'addabuzz-live',
-      credential: '02e4e0a196ff8b78f14ed3d3685bff57',
-    },
-  ],
-};
+const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
+  {
+    urls: [
+      'stun:stun.l.google.com:19302',
+      'stun:stun1.l.google.com:19302',
+    ],
+  },
+];
+
+let cachedIceServers: RTCIceServer[] | null = null;
+let iceFetchedAt = 0;
+const ICE_CACHE_MS = 5 * 60 * 1000; // 5 minutes
+
+async function getIceServers(): Promise<RTCIceServer[]> {
+  const now = Date.now();
+  if (cachedIceServers && now - iceFetchedAt < ICE_CACHE_MS) {
+    return cachedIceServers;
+  }
+  try {
+    const res = await fetch('/api/rtc/ice-servers');
+    if (res.ok) {
+      const data = await res.json() as { iceServers: RTCIceServer[] };
+      cachedIceServers = data.iceServers;
+      iceFetchedAt = now;
+      return cachedIceServers;
+    }
+  } catch {
+    // Fallback to default STUN if API unreachable
+  }
+  return DEFAULT_ICE_SERVERS;
+}
+
+function getRtcConfig(iceServers: RTCIceServer[]): RTCConfiguration {
+  return { iceServers };
+}
 
 type SessionDescriptionJSON = { type: RTCSdpType; sdp: string; sessionId: string };
 
@@ -49,15 +63,15 @@ function serializeCandidate(candidate: RTCIceCandidate): string {
   return JSON.stringify(candidate.toJSON());
 }
 
-// Publisher: one RTCPeerConnection per viewer. `docIdToViewer` maps a signaling
-// doc id to the viewer uid it belongs to (null = not this publisher's doc).
-function startPublisherBroadcast(
+// Publisher: one RTCPeerConnection per viewer.
+async function startPublisherBroadcast(
   roomId: string,
   colName: string,
   docIdToViewer: (docId: string) => string | null,
   stream: MediaStream,
   onPeers?: (count: number) => void
-): () => void {
+): Promise<() => void> {
+  const iceServers = await getIceServers();
   const sessionId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const peers = new Map<string, { pc: RTCPeerConnection; unsub: () => void }>();
   let stopped = false;
@@ -74,7 +88,7 @@ function startPublisherBroadcast(
   const attachViewer = (docId: string, viewerUid: string) => {
     if (stopped || peers.has(viewerUid)) return;
     const ref = signalDoc(roomId, colName, docId);
-    const pc = new RTCPeerConnection(RTC_CONFIG);
+    const pc = new RTCPeerConnection(getRtcConfig(iceServers));
     stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
     pc.onicecandidate = (event) => {
@@ -156,13 +170,14 @@ function startPublisherBroadcast(
 export type ViewerStreamState = 'connecting' | 'live' | 'ended';
 
 // Viewer: receive one publisher's stream over WebRTC from a signaling doc.
-function joinPublisherStream(
+async function joinPublisherStream(
   roomId: string,
   colName: string,
   docId: string,
   onStream: (stream: MediaStream | null) => void,
   onState: (state: ViewerStreamState) => void
-): () => void {
+): Promise<() => void> {
+  const iceServers = await getIceServers();
   const ref = signalDoc(roomId, colName, docId);
   let pc: RTCPeerConnection | null = null;
   let answeredSessionId: string | null = null;
@@ -172,7 +187,7 @@ function joinPublisherStream(
   const setupPeer = () => {
     pc?.close();
     appliedHostCandidates = 0;
-    const peer = new RTCPeerConnection(RTC_CONFIG);
+    const peer = new RTCPeerConnection(getRtcConfig(iceServers));
     pc = peer;
 
     peer.ontrack = (event) => {
@@ -244,20 +259,20 @@ function joinPublisherStream(
 }
 
 // Host: broadcast to every viewer via liveRooms/{roomId}/rtc/{viewerUid}
-export function startHostBroadcast(
+export async function startHostBroadcast(
   roomId: string,
   stream: MediaStream,
   onPeers?: (count: number) => void
-): () => void {
+): Promise<() => void> {
   return startPublisherBroadcast(roomId, 'rtc', (id) => id, stream, onPeers);
 }
 
 // Seated guest: broadcast via liveRooms/{roomId}/guestRtc/{guestUid}__{viewerUid}
-export function startGuestBroadcast(
+export async function startGuestBroadcast(
   roomId: string,
   guestUid: string,
   stream: MediaStream
-): () => void {
+): Promise<() => void> {
   const prefix = `${guestUid}__`;
   return startPublisherBroadcast(
     roomId,
@@ -268,23 +283,23 @@ export function startGuestBroadcast(
 }
 
 // Viewer: receive the host's live stream
-export function joinViewerStream(
+export async function joinViewerStream(
   roomId: string,
   viewerUid: string,
   onStream: (stream: MediaStream | null) => void,
   onState: (state: ViewerStreamState) => void
-): () => void {
+): Promise<() => void> {
   return joinPublisherStream(roomId, 'rtc', viewerUid, onStream, onState);
 }
 
 // Viewer: receive one seated guest's live stream
-export function joinGuestStream(
+export async function joinGuestStream(
   roomId: string,
   guestUid: string,
   viewerUid: string,
   onStream: (stream: MediaStream | null) => void,
   onState: (state: ViewerStreamState) => void
-): () => void {
+): Promise<() => void> {
   return joinPublisherStream(
     roomId,
     'guestRtc',
