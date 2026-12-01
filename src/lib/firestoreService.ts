@@ -4114,31 +4114,41 @@ export async function adminAdjustWallet(
       ? 'tradingCoinBalance'
       : 'diamondBalance';
   const txId = `tx_admin_${Date.now()}_${targetUid.slice(0, 8)}`;
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'wallets', targetUid), {
-    [field]: increment(direction === 'CREDIT' ? value : -value),
-    updatedAt: serverTimestamp(),
-  });
-  batch.set(doc(db, 'wallets', targetUid, 'transactions', txId), {
-    transactionId: txId,
-    uid: targetUid,
-    currency,
-    direction,
-    amount: value,
-    reason: clampStr(reason || `Admin ${direction.toLowerCase()}`, 160),
-    counterparty: clampStr(`Admin @${actor.username}`, 64),
-    idempotencyKey: clampStr(`admin_adjust_${targetUid}_${Date.now()}`, 128),
-    createdAt: serverTimestamp(),
-  });
-  addAudit(
-    batch,
-    actor,
-    direction === 'CREDIT' ? 'GRANT_BALANCE' : 'DEDUCT_BALANCE',
-    targetUid,
-    `${direction} ${value.toLocaleString()} ${currency} — ${reason}`
-  );
+  const walletRef = doc(db, 'wallets', targetUid);
+  const txRef = doc(db, 'wallets', targetUid, 'transactions', txId);
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(walletRef);
+      if (!snap.exists()) throw new Error('Wallet not initialized.');
+      const cur = Number(snap.data()?.[field] ?? 0);
+      const next = direction === 'CREDIT' ? cur + value : cur - value;
+      if (next < 0) throw new Error('Insufficient balance for this deduction.');
+      tx.update(walletRef, {
+        [field]: next,
+        updatedAt: serverTimestamp(),
+      });
+      tx.set(txRef, {
+        transactionId: txId,
+        uid: targetUid,
+        currency,
+        direction,
+        amount: value,
+        reason: clampStr(reason || `Admin ${direction.toLowerCase()}`, 160),
+        counterparty: clampStr(`Admin @${actor.username}`, 64),
+        idempotencyKey: clampStr(`admin_adjust_${targetUid}_${Date.now()}`, 128),
+        createdAt: serverTimestamp(),
+      });
+    });
+    // Audit log (best-effort, outside the transaction).
+    const auditBatch = writeBatch(db);
+    addAudit(
+      auditBatch,
+      actor,
+      direction === 'CREDIT' ? 'GRANT_BALANCE' : 'DEDUCT_BALANCE',
+      targetUid,
+      `${direction} ${value.toLocaleString()} ${currency} - ${reason}`
+    );
+    await auditBatch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `wallets/${targetUid}`);
   }
