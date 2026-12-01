@@ -35,7 +35,7 @@ export const AdminGamesTab: React.FC<AdminSharedProps> = ({ theme, currentUser, 
       <div className={`${t.card} p-4 space-y-4`}>
         <div className="flex items-center justify-between">
           <h3 className={`text-sm font-bold flex items-center gap-2 ${t.textPrimary}`}>
-            <Gamepad2 className="w-4 h-4 text-violet-400" />
+            <Gamepad2 className="w-4 h-4 text-emerald-400" />
             Golden Flower & Game Configuration
           </h3>
           <button onClick={handleSave} disabled={saving} className={t.btnPrimary}>
@@ -51,7 +51,7 @@ export const AdminGamesTab: React.FC<AdminSharedProps> = ({ theme, currentUser, 
               type="checkbox"
               checked={gfConfig.enabled}
               onChange={(e) => setGfConfig({ ...gfConfig, enabled: e.target.checked })}
-              className="accent-violet-500"
+              className="accent-emerald-500"
             />
           </label>
           <div className={`${t.subCard} p-3`}>

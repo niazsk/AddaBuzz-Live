@@ -21,7 +21,7 @@ export const AdminAuditTab: React.FC<AdminSharedProps> = ({ theme, auditLogs }) 
     <div className="space-y-4">
       <div className={`${t.card} p-3.5 flex flex-wrap items-center justify-between gap-2.5`}>
         <h3 className={`text-sm font-bold flex items-center gap-2 ${t.textPrimary}`}>
-          <ScrollText className="w-4 h-4 text-violet-400" />
+          <ScrollText className="w-4 h-4 text-emerald-400" />
           Immutable Audit Logs ({filtered.length})
         </h3>
         <div className="relative w-64">

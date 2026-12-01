@@ -66,17 +66,17 @@ export const getThemeClasses = (theme: AdminTheme) => {
   return {
     isDark,
     shell: isDark
-      ? 'bg-[#07090E] text-slate-100'
-      : 'bg-slate-50 text-slate-900',
+      ? 'bg-[#060f10] text-slate-100'
+      : 'bg-[#f4f7f6] text-slate-900',
     sidebar: isDark
-      ? 'bg-[#0B0E16] border-white/[0.06]'
-      : 'bg-white border-slate-200',
+      ? 'bg-[#0a1412] border-emerald-900/30'
+      : 'bg-white border-emerald-100',
     topbar: isDark
-      ? 'bg-[#0B0E16]/90 border-white/[0.06]'
-      : 'bg-white/90 border-slate-200',
+      ? 'bg-[#0a1412]/90 border-emerald-900/30'
+      : 'bg-white/90 border-emerald-100',
     card: isDark
-      ? 'rounded-xl border border-white/[0.06] bg-[#0D111A]/90 shadow-sm'
-      : 'rounded-xl border border-slate-200 bg-white shadow-sm',
+      ? 'rounded-xl border border-emerald-900/30 bg-[#0c1a17]/90 shadow-sm'
+      : 'rounded-xl border border-emerald-100 bg-white shadow-sm',
     subCard: isDark
       ? 'rounded-lg border border-white/[0.05] bg-white/[0.02]'
       : 'rounded-lg border border-slate-200 bg-slate-50',
@@ -94,7 +94,7 @@ export const getThemeClasses = (theme: AdminTheme) => {
       ? 'border-b border-white/[0.04] hover:bg-white/[0.02]'
       : 'border-b border-slate-100 hover:bg-slate-50',
     btnPrimary:
-      'h-9 px-3.5 rounded-lg bg-gradient-to-r from-violet-600 to-blue-600 hover:from-violet-500 hover:to-blue-500 text-xs font-semibold text-white shadow-md shadow-violet-900/20 transition-all active:scale-[0.98] inline-flex items-center justify-center gap-1.5 disabled:opacity-50',
+      'h-9 px-3.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-xs font-semibold text-white shadow-md shadow-emerald-900/20 transition-all active:scale-[0.98] inline-flex items-center justify-center gap-1.5 disabled:opacity-50',
     btnGhost: isDark
       ? 'h-9 px-3 rounded-lg border border-white/[0.08] bg-white/[0.03] text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.08] transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-50'
       : 'h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100 transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-50',

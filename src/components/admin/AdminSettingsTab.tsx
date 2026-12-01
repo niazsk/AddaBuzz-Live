@@ -33,7 +33,7 @@ export const AdminSettingsTab: React.FC<AdminSharedProps> = ({
 
         <div className={`${t.card} p-4 space-y-2.5`}>
           <h3 className={`text-sm font-bold flex items-center gap-2 ${t.textPrimary}`}>
-            <Sliders className="w-4 h-4 text-violet-400" />
+            <Sliders className="w-4 h-4 text-emerald-400" />
             Platform & LiveKit Configuration
           </h3>
           <p className={`text-xs ${t.textSecondary}`}>

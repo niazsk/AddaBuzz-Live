@@ -96,12 +96,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     <div className="flex flex-col h-full">
       <div className={`px-4 py-4 border-b ${t.border} flex items-center justify-between`}>
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-600 to-blue-600 flex items-center justify-center text-white shadow-md shadow-violet-900/30">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center text-white shadow-md shadow-emerald-900/30">
             <ShieldCheck className="w-4 h-4" />
           </div>
           <div>
             <p className={`text-xs font-bold tracking-tight ${t.textPrimary}`}>AddaBuzz Admin</p>
-            <p className="text-[10px] text-violet-400 font-medium">Super Admin Console</p>
+            <p className="text-[10px] text-emerald-400 font-medium">Super Admin Console</p>
           </div>
         </div>
         {isMobile && (
@@ -134,7 +134,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                       }}
                       className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${
                         active
-                          ? 'bg-gradient-to-r from-violet-600/20 to-blue-600/15 text-violet-400 border border-violet-500/25'
+                          ? 'bg-gradient-to-r from-emerald-600/20 to-teal-600/15 text-emerald-400 border border-emerald-500/25'
                           : `${t.textSecondary} hover:bg-white/[0.04] hover:text-white border border-transparent`
                       }`}
                     >
@@ -143,7 +143,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                         <span className="truncate">{item.label}</span>
                       </span>
                       {typeof item.badge === 'number' && item.badge > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-violet-600/25 text-violet-300">
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600/25 text-emerald-300">
                           {item.badge}
                         </span>
                       )}
@@ -224,7 +224,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             {/* Theme Toggle */}
             <button
               onClick={onToggleTheme}
-              className={`p-2 rounded-lg border ${t.border} ${t.textSecondary} hover:text-violet-400 transition-colors`}
+              className={`p-2 rounded-lg border ${t.border} ${t.textSecondary} hover:text-emerald-400 transition-colors`}
               title={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -237,7 +237,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   setNotifOpen((v) => !v);
                   setProfileOpen(false);
                 }}
-                className={`p-2 rounded-lg border ${t.border} ${t.textSecondary} hover:text-violet-400 relative`}
+                className={`p-2 rounded-lg border ${t.border} ${t.textSecondary} hover:text-emerald-400 relative`}
               >
                 <Bell className="w-4 h-4" />
                 {openReportsCount + pendingTxCount > 0 && (
@@ -303,7 +303,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   <p className={`text-[11px] font-semibold leading-tight ${t.textPrimary}`}>
                     {currentUser?.displayName || 'Super Admin'}
                   </p>
-                  <p className="text-[9px] text-violet-400 font-medium">SUPER ADMIN</p>
+                  <p className="text-[9px] text-emerald-400 font-medium">SUPER ADMIN</p>
                 </div>
               </button>
               {profileOpen && (

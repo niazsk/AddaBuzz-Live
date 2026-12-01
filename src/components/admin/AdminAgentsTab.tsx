@@ -88,7 +88,7 @@ export const AdminAgentsTab: React.FC<AdminSharedProps> = ({
                     </p>
                   </div>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/15 text-violet-300">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300">
                   {isBdAgentProfile(u) ? 'BD AGENT' : u.accountType}
                 </span>
               </div>

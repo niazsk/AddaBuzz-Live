@@ -162,7 +162,7 @@ export const AdminUsersTab: React.FC<AdminSharedProps & { globalSearch?: string 
                       </div>
                     </td>
                     <td className="py-2.5 px-4">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/25">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
                         {isBdAgentProfile(u) ? 'BD AGENT' : u.accountType}
                       </span>
                     </td>

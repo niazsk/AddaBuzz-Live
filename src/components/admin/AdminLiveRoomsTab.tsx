@@ -145,7 +145,7 @@ export const AdminLiveRoomsTab: React.FC<AdminSharedProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
         {filtered.length === 0 ? (
           <div className={`${t.card} p-10 text-center col-span-full ${t.textMuted}`}>
-            <Radio className="w-8 h-8 mx-auto mb-2 opacity-40 text-violet-400" />
+            <Radio className="w-8 h-8 mx-auto mb-2 opacity-40 text-emerald-400" />
             <p className="text-sm font-semibold">No live rooms found</p>
             <p className="text-xs mt-1">Try adjusting your filters or search keywords.</p>
           </div>
@@ -160,14 +160,14 @@ export const AdminLiveRoomsTab: React.FC<AdminSharedProps> = ({
             return (
               <div
                 key={room.roomId}
-                className={`${t.card} p-4 flex flex-col justify-between space-y-3.5 hover:border-violet-500/30 transition-all`}
+                className={`${t.card} p-4 flex flex-col justify-between space-y-3.5 hover:border-emerald-500/30 transition-all`}
               >
                 {/* Header: Title, Category & Live Status */}
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 mb-1">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/20">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/20">
                           {room.category}
                         </span>
                         <span className="text-[10px] text-slate-400 flex items-center gap-1">
@@ -223,7 +223,7 @@ export const AdminLiveRoomsTab: React.FC<AdminSharedProps> = ({
                     {host && (
                       <button
                         onClick={() => onOpenUserProfile(host)}
-                        className="text-[10px] font-semibold text-violet-400 hover:text-violet-300 shrink-0 px-2 py-1 rounded-md hover:bg-violet-500/10 transition-colors"
+                        className="text-[10px] font-semibold text-emerald-400 hover:text-emerald-300 shrink-0 px-2 py-1 rounded-md hover:bg-emerald-500/10 transition-colors"
                       >
                         Profile
                       </button>
@@ -371,7 +371,7 @@ export const AdminLiveRoomsTab: React.FC<AdminSharedProps> = ({
           <div className={`${t.card} w-full max-w-xl max-h-[85vh] overflow-y-auto p-5 space-y-4`}>
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.07]">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-violet-400">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
                   Live Room Details
                 </span>
                 <h3 className={`text-base font-bold ${t.textPrimary}`}>{selectedRoom.title}</h3>
@@ -469,7 +469,7 @@ export const AdminLiveRoomsTab: React.FC<AdminSharedProps> = ({
                         key={seat.seatNumber}
                         className={`p-2 rounded-lg border text-center text-xs ${
                           isOccupied
-                            ? 'bg-violet-500/10 border-violet-500/25'
+                            ? 'bg-emerald-500/10 border-emerald-500/25'
                             : 'bg-white/[0.02] border-white/[0.05] opacity-60'
                         }`}
                       >

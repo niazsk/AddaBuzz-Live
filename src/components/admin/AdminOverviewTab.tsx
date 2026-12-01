@@ -102,9 +102,9 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     };
     const total = Math.max(1, users.length);
     return [
-      { label: 'Normal Users', count: counts.USER, pct: Math.round((counts.USER / total) * 100), color: 'bg-blue-500' },
+      { label: 'Normal Users', count: counts.USER, pct: Math.round((counts.USER / total) * 100), color: 'bg-teal-500' },
       { label: 'Agents', count: counts.AGENT, pct: Math.round((counts.AGENT / total) * 100), color: 'bg-emerald-500' },
-      { label: 'Super Agents', count: counts.SUPER_AGENT, pct: Math.round((counts.SUPER_AGENT / total) * 100), color: 'bg-violet-500' },
+      { label: 'Super Agents', count: counts.SUPER_AGENT, pct: Math.round((counts.SUPER_AGENT / total) * 100), color: 'bg-emerald-500' },
       { label: 'BD Agents', count: counts.BD_AGENT, pct: Math.round((counts.BD_AGENT / total) * 100), color: 'bg-amber-500' },
     ];
   }, [users, stats]);
@@ -134,14 +134,14 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   }
 
   const statCards = [
-    { label: 'Total Users', value: stats.totalUsers, icon: <Users className="w-4 h-4 text-blue-400" /> },
+    { label: 'Total Users', value: stats.totalUsers, icon: <Users className="w-4 h-4 text-teal-400" /> },
     { label: 'Online Users', value: stats.onlineUsers, icon: <Activity className="w-4 h-4 text-emerald-400" /> },
-    { label: 'Total Live Rooms', value: stats.totalRooms, icon: <Radio className="w-4 h-4 text-violet-400" /> },
+    { label: 'Total Live Rooms', value: stats.totalRooms, icon: <Radio className="w-4 h-4 text-emerald-400" /> },
     { label: 'Active Live Rooms', value: stats.activeRooms, icon: <Radio className="w-4 h-4 text-rose-400" /> },
     { label: 'Total Viewers', value: stats.totalViewers, icon: <TrendingUp className="w-4 h-4 text-cyan-400" /> },
     { label: 'Total Hosts', value: stats.hosts, icon: <UserCheck className="w-4 h-4 text-indigo-400" /> },
     { label: 'Total Agents', value: stats.agents, icon: <UserPlus className="w-4 h-4 text-emerald-400" /> },
-    { label: 'Super Agents', value: stats.superAgents, icon: <UserCheck className="w-4 h-4 text-violet-400" /> },
+    { label: 'Super Agents', value: stats.superAgents, icon: <UserCheck className="w-4 h-4 text-emerald-400" /> },
     { label: 'BD Agents', value: stats.bdAgents, icon: <UserCheck className="w-4 h-4 text-amber-400" /> },
     { label: 'Open Reports', value: stats.openReports, icon: <ShieldAlert className="w-4 h-4 text-rose-400" /> },
     { label: 'Suspended Users', value: stats.suspendedUsers, icon: <UserX className="w-4 h-4 text-amber-400" /> },
@@ -181,7 +181,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   onClick={() => setActivityWindow(w)}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-medium capitalize ${
                     activityWindow === w
-                      ? 'bg-violet-600 text-white'
+                      ? 'bg-emerald-600 text-white'
                       : `${t.textSecondary} hover:bg-white/5`
                   }`}
                 >
@@ -195,7 +195,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               <div key={i} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
                 <div className="w-full flex items-end justify-center gap-1 h-32">
                   <div
-                    className="w-3 rounded-t bg-gradient-to-t from-violet-600 to-blue-500 transition-all"
+                    className="w-3 rounded-t bg-gradient-to-t from-emerald-600 to-teal-500 transition-all"
                     style={{ height: `${Math.max(6, (g.regs / maxGrowth) * 100)}%` }}
                     title={`Registrations: ${g.regs}`}
                   />
@@ -210,8 +210,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             ))}
           </div>
           <div className="flex items-center gap-4 mt-3 text-[11px]">
-            <span className="flex items-center gap-1.5 text-violet-400">
-              <span className="w-2.5 h-2.5 rounded-xs bg-violet-500" /> Registrations
+            <span className="flex items-center gap-1.5 text-emerald-400">
+              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" /> Registrations
             </span>
             <span className="flex items-center gap-1.5 text-emerald-400">
               <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" /> Transactions
@@ -311,7 +311,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 <button
                   key={u.uid}
                   onClick={() => onOpenUserProfile(u)}
-                  className={`${t.subCard} w-full p-2.5 flex items-center justify-between gap-2 text-left hover:border-violet-500/40`}
+                  className={`${t.subCard} w-full p-2.5 flex items-center justify-between gap-2 text-left hover:border-emerald-500/40`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Avatar src={u.avatarUrl} name={u.displayName} size="sm" />

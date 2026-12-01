@@ -38,9 +38,9 @@ export const AdminBroadcastTab: React.FC<AdminSharedProps> = ({
   return (
     <div className="space-y-4">
       {activeAnnouncement && (
-        <div className={`${t.card} p-4 border-l-4 border-l-violet-500 flex items-center justify-between gap-3`}>
+        <div className={`${t.card} p-4 border-l-4 border-l-emerald-500 flex items-center justify-between gap-3`}>
           <div>
-            <p className="text-[10px] font-bold uppercase text-violet-400">Active Platform Banner</p>
+            <p className="text-[10px] font-bold uppercase text-emerald-400">Active Platform Banner</p>
             <p className={`text-sm font-bold ${t.textPrimary}`}>{activeAnnouncement.title}</p>
             <p className={`text-xs ${t.textSecondary}`}>{activeAnnouncement.message}</p>
           </div>
@@ -66,7 +66,7 @@ export const AdminBroadcastTab: React.FC<AdminSharedProps> = ({
 
       <form onSubmit={handlePublish} className={`${t.card} p-4 space-y-3`}>
         <h3 className={`text-sm font-bold flex items-center gap-2 ${t.textPrimary}`}>
-          <Megaphone className="w-4 h-4 text-violet-400" />
+          <Megaphone className="w-4 h-4 text-emerald-400" />
           Broadcast Global or Targeted Announcement
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">

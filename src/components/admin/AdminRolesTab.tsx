@@ -58,7 +58,7 @@ export const AdminRolesTab: React.FC<AdminSharedProps> = ({
       {/* Role & Permission Matrix */}
       <div className={`${t.card} p-4`}>
         <h3 className={`text-sm font-bold mb-3 flex items-center gap-2 ${t.textPrimary}`}>
-          <ShieldCheck className="w-4 h-4 text-violet-400" />
+          <ShieldCheck className="w-4 h-4 text-emerald-400" />
           Role-Based Access Control (RBAC) Matrix
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -75,7 +75,7 @@ export const AdminRolesTab: React.FC<AdminSharedProps> = ({
       <div className={`${t.card} p-4 space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className={`text-sm font-bold flex items-center gap-2 ${t.textPrimary}`}>
-            <Shield className="w-4 h-4 text-blue-400" />
+            <Shield className="w-4 h-4 text-teal-400" />
             Manage Privileged & User Roles
           </h3>
           <div className="flex items-center gap-2">

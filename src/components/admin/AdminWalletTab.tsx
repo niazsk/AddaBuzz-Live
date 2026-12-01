@@ -92,7 +92,7 @@ export const AdminWalletTab: React.FC<AdminSharedProps> = ({
         </div>
         <div className={`${t.card} p-4`}>
           <p className={`text-[11px] ${t.textSecondary} flex items-center gap-1.5`}>
-            <RefreshCw className="w-3.5 h-3.5 text-blue-400" /> Trading Coin Balance
+            <RefreshCw className="w-3.5 h-3.5 text-teal-400" /> Trading Coin Balance
           </p>
           <p className={`text-xl font-bold mt-1.5 ${t.textPrimary}`}>{totals.tradingCoins.toLocaleString()}</p>
         </div>
@@ -154,7 +154,7 @@ export const AdminWalletTab: React.FC<AdminSharedProps> = ({
 
         <div className={`${t.card} p-4 space-y-2 text-xs`}>
           <h3 className={`text-sm font-bold flex items-center gap-1.5 ${t.textPrimary}`}>
-            <ShieldCheck className="w-4 h-4 text-violet-400" /> Economy Rules (Server-Enforced)
+            <ShieldCheck className="w-4 h-4 text-emerald-400" /> Economy Rules (Server-Enforced)
           </h3>
           <p className={t.textSecondary}>• Coin → Diamond: 1,000 Coins = 300 Diamonds</p>
           <p className={t.textSecondary}>• Diamond → Agent Point: Backend-configured deduction</p>
