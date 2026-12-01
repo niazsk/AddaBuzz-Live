@@ -2470,6 +2470,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           >
                             +
                           </span>
+                          {!compactStage && (
+                            <span className="pointer-events-none absolute bottom-1 left-1/2 z-10 -translate-x-1/2 text-[8px] font-bold text-amber-200">
+                              Request
+                            </span>
+                          )}
                         </button>
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center">
