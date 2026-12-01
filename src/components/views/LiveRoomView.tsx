@@ -2919,15 +2919,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 />
               </div>
             </div>
-            <button
-              type="button"
-              onClick={stopLocalMedia}
-              aria-label="Stop preview"
-              className="flex h-8 items-center gap-1.5 rounded-xl bg-white/[0.06] px-2.5 text-[10px] font-semibold text-amber-300 ring-1 ring-white/10 backdrop-blur transition-colors hover:bg-white/[0.12]"
-            >
-              {room.mode === 'AUDIO' ? <MicOff className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
-              Stop preview
-            </button>
+            {/* "Stop preview" button hidden per product decision */}
           </div>
         )}
 
