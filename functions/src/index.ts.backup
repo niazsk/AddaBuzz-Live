@@ -1,0 +1,400 @@
+import { randomBytes } from 'node:crypto';
+import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { initializeApp } from 'firebase-admin/app';
+import type { DocumentReference } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { luckyBoxFor, luckyTier, rollLucky } from './lucky';
+
+initializeApp();
+const db = getFirestore();
+
+const REGION = 'us-central1';
+const MIN_INTERVAL_MS = 300;
+const MAX_OPENS_PER_MINUTE = 60;
+const ADMIN_EMAILS = ['niazskapp@gmail.com', 'fayselsk@gmail.com'];
+
+function randomId(): string {
+  return randomBytes(6).toString('hex');
+}
+
+function asString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function clampText(value: unknown, max: number): string {
+  const text = typeof value === 'string' ? value : '';
+  return text.slice(0, max);
+}
+
+interface OpenLuckyData {
+  roomId?: unknown;
+  boxId?: unknown;
+  recipientUid?: unknown;
+  requestId?: unknown;
+}
+
+/**
+ * Authoritative Lucky gift open.
+ *
+ * The client sends only which box and who receives it. The price comes from
+ * the server catalog and the outcome is rolled here, then written with the
+ * Admin SDK in a single transaction (wallets + ledger + receipt + room
+ * message). Firestore rules no longer accept client-created lucky receipts,
+ * so a modified client cannot claim a jackpot.
+ */
+export const openLuckyGift = onCall({ region: REGION }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) {
+    throw new HttpsError('unauthenticated', 'Sign in to open a Lucky gift.');
+  }
+
+  const data = (request.data ?? {}) as OpenLuckyData;
+  const roomId = asString(data.roomId).trim();
+  const boxId = asString(data.boxId).trim();
+  const recipientUid = asString(data.recipientUid).trim();
+  const requestId = asString(data.requestId).trim();
+
+  if (!/^[A-Za-z0-9_-]{3,128}$/.test(roomId)) {
+    throw new HttpsError('invalid-argument', 'Invalid room.');
+  }
+  if (!/^[A-Za-z0-9_-]{3,128}$/.test(recipientUid)) {
+    throw new HttpsError('invalid-argument', 'Invalid recipient.');
+  }
+  if (requestId && !/^[A-Za-z0-9_-]{8,64}$/.test(requestId)) {
+    throw new HttpsError('invalid-argument', 'Invalid request id.');
+  }
+  if (recipientUid === uid) {
+    throw new HttpsError('failed-precondition', 'You cannot open a Lucky gift for yourself.');
+  }
+
+  const box = luckyBoxFor(boxId);
+  if (!box) {
+    throw new HttpsError('invalid-argument', 'Unknown Lucky box.');
+  }
+
+  const eventId = `gift_${requestId || `${Date.now()}_${randomId()}`}`;
+  const nowMs = Date.now();
+  const minuteKey = Math.floor(nowMs / 60_000);
+
+  const senderWalletRef = db.doc(`wallets/${uid}`);
+  const senderUserRef = db.doc(`users/${uid}`);
+  const recipientWalletRef = db.doc(`wallets/${recipientUid}`);
+  const recipientUserRef = db.doc(`users/${recipientUid}`);
+  const roomRef = db.doc(`liveRooms/${roomId}`);
+  const eventRef = db.doc(`giftEvents/${eventId}`);
+  const rateRef = db.doc(`luckyRateLimits/${uid}`);
+
+  try {
+    return await db.runTransaction(async (tx) => {
+      // ---- Reads (must all happen before the first write) ----
+      const [
+        senderWalletSnap,
+        senderUserSnap,
+        recipientWalletSnap,
+        recipientUserSnap,
+        roomSnap,
+        eventSnap,
+        rateSnap,
+      ] = await Promise.all([
+        tx.get(senderWalletRef),
+        tx.get(senderUserRef),
+        tx.get(recipientWalletRef),
+        tx.get(recipientUserRef),
+        tx.get(roomRef),
+        tx.get(eventRef),
+        tx.get(rateRef),
+      ]);
+
+      if (!senderWalletSnap.exists) {
+        throw new HttpsError('failed-precondition', 'Wallet not initialized.');
+      }
+      if (!recipientWalletSnap.exists) {
+        throw new HttpsError('failed-precondition', 'Recipient wallet is not initialized.');
+      }
+
+      const senderWallet = senderWalletSnap.data() ?? {};
+      const coins = Number(senderWallet.coinBalance ?? 0);
+
+      // Idempotent retry: the same request id returns the original outcome.
+      if (eventSnap.exists) {
+        const existing = eventSnap.data() ?? {};
+        if (existing.senderUid !== uid || existing.recipientUid !== recipientUid) {
+          throw new HttpsError('failed-precondition', 'This request id is already in use.');
+        }
+        const multTenths = Number(existing.luckyMultiplier ?? 10);
+        const multiplier = multTenths / 10;
+        return {
+          value: Number(existing.luckyValue ?? 0),
+          multiplier,
+          diamonds: Number(existing.recipientDiamonds ?? 0),
+          tier: luckyTier(multiplier),
+          coinBalance: coins,
+        };
+      }
+
+      // Rate limit per account so a script cannot hammer the function.
+      const rate = rateSnap.data() ?? {};
+      const lastAt = rate.lastAt instanceof Timestamp ? rate.lastAt.toMillis() : 0;
+      if (nowMs - lastAt < MIN_INTERVAL_MS) {
+        throw new HttpsError('resource-exhausted', 'Slow down a little and try again.');
+      }
+      const minuteCount = rate.minuteKey === minuteKey ? Number(rate.minuteCount ?? 0) : 0;
+      if (minuteCount >= MAX_OPENS_PER_MINUTE) {
+        throw new HttpsError('resource-exhausted', 'Too many Lucky opens. Try again in a minute.');
+      }
+
+      const room = roomSnap.data();
+      if (!room) {
+        throw new HttpsError('not-found', 'This live room no longer exists.');
+      }
+      if (room.status && room.status !== 'LIVE') {
+        throw new HttpsError('failed-precondition', 'This live room has ended.');
+      }
+
+      const senderUser = senderUserSnap.data() ?? {};
+      const senderEmail = String(senderUser.email ?? request.auth?.token.email ?? '');
+      const isAdminSender = ADMIN_EMAILS.includes(senderEmail);
+      const giftsAllowed =
+        room.allowGifts !== false || room.hostUid === uid || isAdminSender;
+      if (!giftsAllowed) {
+        throw new HttpsError('failed-precondition', 'Gifts are turned off in this room.');
+      }
+
+      const seatList = Array.isArray(room.seats) ? room.seats : [];
+      const recipientSeat = seatList.find(
+        (seat) => seat && seat.status === 'OCCUPIED' && seat.occupantUid === recipientUid
+      );
+      const isHostRecipient = room.hostUid === recipientUid;
+      const hostGiftingViewer =
+        room.hostUid === uid && room.mode === 'VIDEO' && recipientUserSnap.exists;
+      if (!isHostRecipient && !recipientSeat && !hostGiftingViewer) {
+        throw new HttpsError('failed-precondition', 'That guest is no longer on stage.');
+      }
+
+      if (coins < box.price) {
+        throw new HttpsError(
+          'failed-precondition',
+          `Insufficient Coins (need ${box.price.toLocaleString()}).`
+        );
+      }
+
+      const recipientUser = recipientUserSnap.data() ?? {};
+      const recipientUsername = clampText(
+        recipientUser.username ?? recipientSeat?.occupantUsername ?? 'user',
+        32
+      );
+      const recipientDisplayName = clampText(
+        recipientUser.displayName ??
+          recipientSeat?.occupantName ??
+          recipientUsername,
+        64
+      );
+      const senderUsername = clampText(
+        senderUser.username ?? request.auth?.token.name ?? 'user',
+        32
+      );
+      const senderDisplayName = clampText(
+        senderUser.displayName ?? request.auth?.token.name ?? senderUsername,
+        64
+      );
+      const senderAccountType =
+        senderUser.accountType === 'AGENT' || senderUser.accountType === 'SUPER_AGENT'
+          ? senderUser.accountType
+          : 'USER';
+
+      // Agency commission is resolved from the recipient's profile.
+      let commissionUid: string | undefined;
+      let commissionAmount = 0;
+      let commissionRate = 0;
+      let commissionWalletRef: DocumentReference | null = null;
+      let commissionBalance = 0;
+
+      const agencyUid = recipientUser.superAgentUid || recipientUser.hostAgencyUid;
+      if (
+        typeof agencyUid === 'string' &&
+        agencyUid &&
+        agencyUid !== recipientUid &&
+        agencyUid !== uid
+      ) {
+        const ratePct = recipientUser.accountType === 'AGENT' ? 5 : 10;
+        const amount = Math.max(1, Math.floor((box.price * ratePct) / 100));
+        const agencyWalletRef = db.doc(`wallets/${agencyUid}`);
+        const agencyWalletSnap = await tx.get(agencyWalletRef);
+        if (agencyWalletSnap.exists) {
+          commissionUid = agencyUid;
+          commissionAmount = amount;
+          commissionRate = ratePct;
+          commissionWalletRef = agencyWalletRef;
+          commissionBalance = Number(agencyWalletSnap.data()?.diamondBalance ?? 0);
+        }
+      }
+
+      // ---- Roll + writes ----
+      const roll = rollLucky(box.price);
+      const senderCoinBalance = coins - box.price + roll.value;
+      const giftName = `${box.name} \u00d7${roll.multiplier}`;
+      const senderTxId = `tx_${nowMs}_${randomId()}`;
+      const winTxId = `tx_w_${nowMs}_${randomId()}`;
+      const recipientTxId = `tx_r_${nowMs}_${randomId()}`;
+
+      tx.update(senderWalletRef, {
+        coinBalance: senderCoinBalance,
+        lastGiftEventId: eventId,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(db.doc(`wallets/${uid}/transactions/${senderTxId}`), {
+        transactionId: senderTxId,
+        uid,
+        currency: 'COIN',
+        direction: 'DEBIT',
+        amount: box.price,
+        reason: clampText(`Opened ${giftName} for @${recipientUsername}`, 160),
+        counterparty: clampText(`@${recipientUsername}`, 64),
+        idempotencyKey: eventId,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(db.doc(`wallets/${uid}/transactions/${winTxId}`), {
+        transactionId: winTxId,
+        uid,
+        currency: 'COIN',
+        direction: 'CREDIT',
+        amount: roll.value,
+        reason: clampText(`Lucky win: ${giftName}`, 160),
+        idempotencyKey: eventId,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      const recipientDiamonds = Number(recipientWalletSnap.data()?.diamondBalance ?? 0);
+      tx.update(recipientWalletRef, {
+        diamondBalance: recipientDiamonds + roll.diamonds,
+        lastGiftEventId: eventId,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(db.doc(`wallets/${recipientUid}/transactions/${recipientTxId}`), {
+        transactionId: recipientTxId,
+        uid: recipientUid,
+        currency: 'DIAMOND',
+        direction: 'CREDIT',
+        amount: roll.diamonds,
+        reason: clampText(`Received ${giftName} from @${senderUsername}`, 160),
+        counterparty: clampText(`@${senderUsername}`, 64),
+        idempotencyKey: eventId,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      if (commissionUid && commissionAmount > 0 && commissionWalletRef) {
+        tx.update(commissionWalletRef, {
+          diamondBalance: commissionBalance + commissionAmount,
+          lastGiftEventId: eventId,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        const commissionTxId = `tx_c_${nowMs}_${randomId()}`;
+        tx.set(db.doc(`wallets/${commissionUid}/transactions/${commissionTxId}`), {
+          transactionId: commissionTxId,
+          uid: commissionUid,
+          currency: 'DIAMOND',
+          direction: 'CREDIT',
+          amount: commissionAmount,
+          reason: clampText(
+            `Agency Commission (${commissionRate}%): @${recipientUsername} opened ${giftName}`,
+            160
+          ),
+          counterparty: clampText(`@${recipientUsername}`, 64),
+          idempotencyKey: eventId,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+
+        const d = new Date(nowMs);
+        const dateKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(
+          2,
+          '0'
+        )}-${String(d.getUTCDate()).padStart(2, '0')}`;
+        const storyRef = db.collection('agencyCommissions').doc();
+        tx.set(storyRef, {
+          id: storyRef.id,
+          eventId,
+          superAgentUid: commissionUid,
+          memberUid: recipientUid,
+          memberUsername: clampText(recipientUsername, 32),
+          memberDisplayName: clampText(recipientDisplayName, 64),
+          memberType: recipientUser.accountType === 'AGENT' ? 'AGENT' : 'HOST',
+          giftName: clampText(giftName, 48),
+          giftPrice: box.price,
+          commissionRate: commissionRate / 100,
+          commissionAmount,
+          dateKey,
+          createdAt: FieldValue.serverTimestamp(),
+          timestampMillis: nowMs,
+        });
+      }
+
+      tx.set(eventRef, {
+        eventId,
+        contextType: 'ROOM',
+        contextId: roomId,
+        senderUid: uid,
+        senderUsername,
+        recipientUid,
+        recipientUsername,
+        recipientDisplayName,
+        giftId: box.giftId,
+        giftName: clampText(giftName, 48),
+        giftCurrency: 'COIN',
+        giftAmount: box.price,
+        recipientDiamonds: roll.diamonds,
+        luckyValue: roll.value,
+        luckyMultiplier: Math.round(roll.multiplier * 10),
+        ...(commissionUid
+          ? { commissionUid, commissionAmount, commissionRate }
+          : {}),
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      const msgId = `msg_gift_${nowMs}_${randomId()}`;
+      tx.set(db.doc(`liveRooms/${roomId}/messages/${msgId}`), {
+        id: msgId,
+        roomId,
+        uid,
+        username: senderUsername,
+        displayName: senderDisplayName,
+        accountType: senderAccountType,
+        text: clampText(
+          `Opened ${giftName} \u00b7 won ${roll.value.toLocaleString()} Coins \u00b7 @${recipientUsername} +${roll.diamonds.toLocaleString()} Diamonds`,
+          400
+        ),
+        isGiftEvent: true,
+        giftId: box.giftId,
+        giftName: clampText(giftName, 48),
+        giftCurrency: 'COIN',
+        giftAmount: box.price,
+        giftRecipientUid: recipientUid,
+        giftRecipientName: clampText(recipientDisplayName, 64),
+        giftRecipientDiamonds: roll.diamonds,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      tx.set(
+        rateRef,
+        {
+          lastAt: Timestamp.fromMillis(nowMs),
+          minuteKey,
+          minuteCount: minuteCount + 1,
+        },
+        { merge: true }
+      );
+
+      return {
+        value: roll.value,
+        multiplier: roll.multiplier,
+        diamonds: roll.diamonds,
+        tier: roll.tier,
+        coinBalance: senderCoinBalance,
+      };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    console.error('openLuckyGift failed', error);
+    throw new HttpsError('internal', 'Could not open the Lucky gift. Please try again.');
+  }
+});
+

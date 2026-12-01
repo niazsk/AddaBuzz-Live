@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+﻿import { randomBytes } from 'node:crypto';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
 import type { DocumentReference } from 'firebase-admin/firestore';
@@ -231,11 +231,19 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
 
       // ---- Roll + writes ----
       const roll = rollLucky(box.price);
-      const senderCoinBalance = coins - box.price + roll.value;
+      // senderReturnCoins: coins returned to sender (gift_price × multiplier, rounded)
+      const senderReturnCoins = roll.senderReturnCoins;
+      // netSenderCoinDelta: -giftPrice + senderReturnCoins (may be negative = loss, positive = profit)
+      const netSenderCoinDelta = roll.netSenderCoinDelta;
+      // Recipient diamonds are ALWAYS 2% of gift_price (deterministic, NOT based on multiplier)
+      const recipientDiamonds = roll.diamonds;
       const giftName = `${box.name} \u00d7${roll.multiplier}`;
       const senderTxId = `tx_${nowMs}_${randomId()}`;
       const winTxId = `tx_w_${nowMs}_${randomId()}`;
       const recipientTxId = `tx_r_${nowMs}_${randomId()}`;
+
+      // Net sender coin change: -gift_price + senderReturnCoins
+      const senderCoinBalance = coins + netSenderCoinDelta;
 
       tx.update(senderWalletRef, {
         coinBalance: senderCoinBalance,
@@ -252,21 +260,24 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
         counterparty: clampText(`@${recipientUsername}`, 64),
         idempotencyKey: eventId,
         createdAt: FieldValue.serverTimestamp(),
+        // Ledger entries
+        netSenderCoinDelta,
+        senderReturnCoins,
       });
       tx.set(db.doc(`wallets/${uid}/transactions/${winTxId}`), {
         transactionId: winTxId,
         uid,
         currency: 'COIN',
         direction: 'CREDIT',
-        amount: roll.value,
-        reason: clampText(`Lucky win: ${giftName}`, 160),
+        amount: senderReturnCoins,
+        reason: clampText(`Lucky return: ${giftName} (${roll.tier})`, 160),
         idempotencyKey: eventId,
         createdAt: FieldValue.serverTimestamp(),
       });
 
-      const recipientDiamonds = Number(recipientWalletSnap.data()?.diamondBalance ?? 0);
+      const recipientCurrentDiamonds = Number(recipientWalletSnap.data()?.diamondBalance ?? 0);
       tx.update(recipientWalletRef, {
-        diamondBalance: recipientDiamonds + roll.diamonds,
+        diamondBalance: recipientCurrentDiamonds + recipientDiamonds,
         lastGiftEventId: eventId,
         updatedAt: FieldValue.serverTimestamp(),
       });
@@ -275,11 +286,13 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
         uid: recipientUid,
         currency: 'DIAMOND',
         direction: 'CREDIT',
-        amount: roll.diamonds,
-        reason: clampText(`Received ${giftName} from @${senderUsername}`, 160),
+        amount: recipientDiamonds,
+        reason: clampText(`Received 2% Diamond reward from ${giftName}`, 160),
         counterparty: clampText(`@${senderUsername}`, 64),
         idempotencyKey: eventId,
         createdAt: FieldValue.serverTimestamp(),
+        // Ledger: recipient_diamonds_awarded
+        recipientDiamondsAwarded: recipientDiamonds,
       });
 
       if (commissionUid && commissionAmount > 0 && commissionWalletRef) {
@@ -359,7 +372,7 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
         displayName: senderDisplayName,
         accountType: senderAccountType,
         text: clampText(
-          `Opened ${giftName} \u00b7 won ${roll.value.toLocaleString()} Coins \u00b7 @${recipientUsername} +${roll.diamonds.toLocaleString()} Diamonds`,
+          `Opened ${giftName} \u00b7 ${roll.tier} multiplier\n          Net sender coins: ${netSenderCoinDelta > 0 ? `+${netSenderCoinDelta.toLocaleString()}` : netSenderCoinDelta.toLocaleString()} ${netSenderCoinDelta === 0 ? '(break-even)' : ''}\n          Recipient diamonds: ${roll.diamonds.toLocaleString()} (2% of ${box.price.toLocaleString()} gift price)`,
           400
         ),
         isGiftEvent: true,
@@ -384,11 +397,14 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
       );
 
       return {
-        value: roll.value,
         multiplier: roll.multiplier,
+        senderReturnCoins: roll.senderReturnCoins,
+        netSenderCoinDelta: roll.netSenderCoinDelta,
         diamonds: roll.diamonds,
         tier: roll.tier,
         coinBalance: senderCoinBalance,
+        // Recipient 2% diamond reward (deterministic, independent of multiplier)
+        recipientDiamondsAwarded: roll.diamonds,
       };
     });
   } catch (error) {
@@ -397,3 +413,4 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
     throw new HttpsError('internal', 'Could not open the Lucky gift. Please try again.');
   }
 });
+

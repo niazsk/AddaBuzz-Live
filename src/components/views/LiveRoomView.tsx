@@ -809,8 +809,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
     setLuckyBusy(true);
     setLuckyDraws([]);
-    setLuckyResultOpen(false);
-    const collected: LuckyDrawEntry[] = [];
+    const collected: LuckyDrawEntry[] = []
+    // luckyResultOpen will be set to true when first delivery succeeds;
     let opened = 0;
     let failed = 0;
     let won = 0;
