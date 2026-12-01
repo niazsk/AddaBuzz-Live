@@ -48,9 +48,13 @@ export const AdminWalletTab: React.FC<AdminSharedProps> = ({
   const handleManualAdjust = (e: React.FormEvent) => {
     e.preventDefault();
     console.log('[AdminWallet] handleManualAdjust called', { targetUid, amount, currency, reason });
-    const num = Number(amount);
-    if (!targetUid.trim() || !Number.isFinite(num) || num === 0) {
-      onToast('Invalid input', 'Enter a valid UID and non-zero amount.', 'warning');
+    const num = Number(String(amount).trim());
+    if (!targetUid.trim()) {
+      onToast('Invalid input', 'Target UID is empty.', 'warning');
+      return;
+    }
+    if (!Number.isFinite(num) || num === 0) {
+      onToast('Invalid input', `Amount "${amount}" is not a valid non-zero number.`, 'warning');
       return;
     }
     const targetUser = users.find((u) => u.uid === targetUid.trim() || u.username === targetUid.trim());
