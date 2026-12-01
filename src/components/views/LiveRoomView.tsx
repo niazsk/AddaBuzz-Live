@@ -2404,6 +2404,19 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                               )}
                             </button>
                           )}
+                          {canModerateSeats && isOccupied && !compactStage && (
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onRemoveGuest(room.roomId, seat.seatNumber);
+                              }}
+                              aria-label="Remove guest from seat"
+                              className="absolute top-1.5 left-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-rose-300 ring-1 ring-rose-300/30 backdrop-blur-sm transition-colors hover:bg-rose-500/30"
+                            >
+                              <UserMinus className="w-3 h-3" />
+                            </button>
+                          )}
                         </>
                       ) : isRequested ? (
                         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
