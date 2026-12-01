@@ -121,9 +121,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     if (!confirmState) return;
     setConfirmBusy(true);
     try {
+      console.log('[AdminPanel] handleConfirmRun executing', confirmState?.title);
       await confirmState.run();
       setConfirmState(null);
     } catch (err) {
+      console.error('[AdminPanel] handleConfirmRun failed', err);
       onToast(
         'Action failed',
         err instanceof Error ? err.message : 'Operation failed',
