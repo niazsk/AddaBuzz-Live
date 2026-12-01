@@ -2935,9 +2935,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 type="text"
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
-                onFocus={() =>
-                  window.setTimeout(() => chatInputRef.current?.scrollIntoView({ block: 'nearest' }), 120)
-                }
+                onFocus={() => {
+                  // Keep the page scroll position fixed; let the keyboard
+                  // overlay the content instead of resizing/repositioning it.
+                }}
                 disabled={isOfflineSimulated || !canComment}
                 maxLength={400}
                 placeholder={
