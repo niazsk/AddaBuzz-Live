@@ -46,6 +46,28 @@ import {
 import { classifySyncError, listenWithRetry } from './sync';
 import { sendNotificationDoc } from './chatService';
 import {
+  AGENCY_SHARE_AGENT_DEPOSIT,
+  AGENCY_SHARE_PERCENT,
+  AGENCY_SHARE_SUPER_AGENT_DEPOSIT,
+  AGENCY_SHARE_VALIDITY_DAYS,
+  AgencyShareRole,
+  agencyShareThreshold as getAgencyShareThreshold,
+  agencyShareWindowEndMs,
+  computeAgencyShareAmounts,
+  computeDepositReward,
+  DEPOSIT_BONUS_PERCENT,
+  DEPOSIT_DAY_MS,
+  DEPOSIT_MAX_AMOUNT,
+  DEPOSIT_MIN_AMOUNT,
+  DEPOSIT_REWARD_WINDOW_DAYS,
+  DEPOSIT_TERM_DAYS,
+} from './depositPolicy';
+import {
+  endLiveRoomInTx,
+  normalizeSeatCount,
+  SUPPORTED_SEAT_COUNTS,
+} from './roomLifecycle';
+import {
   AccountPromotionRecord,
   AdminAuditRecord,
   AdminWalletSnapshot,
@@ -184,13 +206,7 @@ async function nextUserPlatformId(): Promise<string> {
 
 const clampStr = (val: string, max: number) => val.trim().slice(0, max);
 
-export const SUPPORTED_SEAT_COUNTS = [8, 12, 16, 24] as const;
-
-/** Multi-guest capacity is restricted to the supported grid sizes (default 8). */
-export const normalizeSeatCount = (value: unknown): number => {
-  const n = Number(value);
-  return (SUPPORTED_SEAT_COUNTS as readonly number[]).includes(n) ? n : 8;
-};
+export { normalizeSeatCount, SUPPORTED_SEAT_COUNTS };
 
 const formatTimestamp = (ts: unknown): string => {
   if (ts instanceof Timestamp) {
@@ -1121,38 +1137,19 @@ export async function endLiveRoomDoc(roomId: string): Promise<void> {
   try {
     await runTransaction(db, async (tx) => {
       const roomRef = doc(db, 'liveRooms', roomId);
-      const roomSnap = await tx.get(roomRef);
-      if (!roomSnap.exists()) throw new Error('Live room not found.');
-
-      const roomData = roomSnap.data();
-      if (roomData.status !== 'LIVE') return;
-
-      const seatCount = normalizeSeatCount(roomData.seatCount);
-      const seatSnapshots = await Promise.all(
-        Array.from({ length: seatCount }, (_, index) =>
-          tx.get(doc(db, 'liveRooms', roomId, 'seats', `seat_${index + 1}`))
-        )
-      );
-
-      tx.update(roomRef, {
-        status: 'ENDED',
-        updatedAt: serverTimestamp(),
-      });
-
-      seatSnapshots.forEach((seatSnap) => {
-        if (!seatSnap.exists()) return;
-        tx.update(seatSnap.ref, {
-          status: 'AVAILABLE',
-          occupantUid: '',
-          occupantName: '',
-          occupantUsername: '',
-          occupantAvatarColor: '#6366F1',
-          occupantFrameId: '',
-          isLocked: false,
-          isMuted: false,
-          isSpeaking: false,
-          updatedAt: serverTimestamp(),
-        });
+      await endLiveRoomInTx({
+        getRoom: async () => {
+          const snap = await tx.get(roomRef);
+          return { exists: snap.exists(), data: snap.data() };
+        },
+        getSeat: async (seatNumber) => {
+          const seatRef = doc(db, 'liveRooms', roomId, 'seats', `seat_${seatNumber}`);
+          const snap = await tx.get(seatRef);
+          return { exists: snap.exists(), ref: snap.ref };
+        },
+        updateRoom: (payload) => tx.update(roomRef, payload),
+        updateSeat: (ref, payload) => tx.update(ref, payload),
+        timestamp: () => serverTimestamp(),
       });
     });
   } catch (error) {
@@ -4769,13 +4766,15 @@ export async function claimHostReward(
 // Diamond balance automatically. The reward window stays open for 15 days.
 // ---------------------------------------------------------------------------
 
-export const DEPOSIT_TERM_DAYS = 15;
-export const DEPOSIT_REWARD_WINDOW_DAYS = 15;
-export const DEPOSIT_BONUS_PERCENT = 10;
-export const DEPOSIT_MIN_AMOUNT = 1000;
-export const DEPOSIT_MAX_AMOUNT = 1000000;
+export {
+  DEPOSIT_TERM_DAYS,
+  DEPOSIT_REWARD_WINDOW_DAYS,
+  DEPOSIT_BONUS_PERCENT,
+  DEPOSIT_MIN_AMOUNT,
+  DEPOSIT_MAX_AMOUNT,
+};
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = DEPOSIT_DAY_MS;
 
 export interface DepositRecord {
   recordId: string;
@@ -4838,7 +4837,7 @@ export async function createDepositRecord(
   const txRef = doc(db, 'wallets', uid, 'transactions', recordId);
   const now = Date.now();
   const maturesMs = now + DEPOSIT_TERM_DAYS * DAY_MS;
-  const rewardAmount = Math.floor((amount * DEPOSIT_BONUS_PERCENT) / 100);
+  const rewardAmount = computeDepositReward(amount, DEPOSIT_BONUS_PERCENT);
 
   try {
     const [walletSnap, recordSnap, ledgerSnap] = await Promise.all([
@@ -5047,22 +5046,24 @@ export async function withdrawDepositPrincipal(
 
 // ---------------------------------------------------------------------------
 // AGENCY DAILY REWARD SHARING — 15-day deposit qualified 10% shares
-// A Super Agent (700,000 coin deposit) earns 10% of the daily rewards of the
-// Agents and Hosts under it; an Agent (500,000 coin deposit) earns 10% of the
+// A Super Agent (800,000 coin deposit) earns 10% of the daily rewards of the
+// Agents and Hosts under it; an Agent (600,000 coin deposit) earns 10% of the
 // daily rewards of its Hosts. Only days fully inside the 15-day validity
 // window of a qualifying deposit are shared. Each share is a deterministic
 // document (one per owner/day/source) so re-runs never double-pay.
 // ---------------------------------------------------------------------------
 
-export const AGENCY_SHARE_PERCENT = 10;
-export const AGENCY_SHARE_VALIDITY_DAYS = 15;
-export const AGENCY_SHARE_SUPER_AGENT_DEPOSIT = 800000;
-export const AGENCY_SHARE_AGENT_DEPOSIT = 600000;
+export {
+  AGENCY_SHARE_PERCENT,
+  AGENCY_SHARE_VALIDITY_DAYS,
+  AGENCY_SHARE_SUPER_AGENT_DEPOSIT,
+  AGENCY_SHARE_AGENT_DEPOSIT,
+};
+export type { AgencyShareRole };
 export const REWARD_SHARE_PREFIX = 'rs_';
 
-const AGENCY_SHARE_DAY_MS = 24 * 60 * 60 * 1000;
+const AGENCY_SHARE_DAY_MS = DEPOSIT_DAY_MS;
 
-export type AgencyShareRole = 'SUPER_AGENT' | 'AGENT';
 export type AgencyShareSourceRole = 'AGENT' | 'HOST';
 
 export interface DailyRewardEarningRecord {
@@ -5128,13 +5129,11 @@ function agencyShareRole(user: UserProfile | null | undefined): AgencyShareRole 
 }
 
 function agencyShareThreshold(role: AgencyShareRole): number {
-  return role === 'SUPER_AGENT'
-    ? AGENCY_SHARE_SUPER_AGENT_DEPOSIT
-    : AGENCY_SHARE_AGENT_DEPOSIT;
+  return getAgencyShareThreshold(role);
 }
 
 function agencyShareWindowEnd(record: DepositRecord): number {
-  return record.createdAt + AGENCY_SHARE_VALIDITY_DAYS * AGENCY_SHARE_DAY_MS;
+  return agencyShareWindowEndMs(record.createdAt);
 }
 
 function localDayStartMs(day: string): number {
@@ -5348,8 +5347,11 @@ export async function settleAgencyDailyRewardShares(
       }
       if (baseCoin + baseDiamond <= 0) continue;
 
-      const shareCoin = Math.floor((baseCoin * AGENCY_SHARE_PERCENT) / 100);
-      const shareDiamond = Math.floor((baseDiamond * AGENCY_SHARE_PERCENT) / 100);
+      const { shareCoin, shareDiamond } = computeAgencyShareAmounts(
+        baseCoin,
+        baseDiamond,
+        AGENCY_SHARE_PERCENT
+      );
       if (shareCoin + shareDiamond <= 0) continue;
 
       try {

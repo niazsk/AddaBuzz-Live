@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import { google } from 'googleapis';
+import { extractClientIp, resolveIceServers } from './src/lib/iceServers';
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 const isProduction = process.env.NODE_ENV === 'production';
@@ -55,15 +56,23 @@ async function startServer() {
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req, res) => {
+    const sfuUrl = process.env.LIVEKIT_URL?.trim() || process.env.OPENVIDU_URL?.trim();
     const sfuConfigured = Boolean(
-      process.env.OPENVIDU_URL &&
-        process.env.LIVEKIT_API_KEY &&
-        process.env.LIVEKIT_API_SECRET
+      sfuUrl &&
+      process.env.LIVEKIT_API_KEY?.trim() &&
+      process.env.LIVEKIT_API_SECRET?.trim()
+    );
+    const turnConfigured = Boolean(
+      process.env.TURNIX_API_TOKEN?.trim() ||
+      (process.env.TURN_URL?.trim() &&
+        process.env.TURN_USERNAME?.trim() &&
+        process.env.TURN_CREDENTIAL?.trim())
     );
     res.json({
       ok: true,
       service: 'addabuzz-live-api',
       sfuConfigured,
+      turnConfigured,
       maxGuestSeats: 8,
     });
   });
@@ -95,7 +104,7 @@ async function startServer() {
         : uid;
     const safeRole = role === 'host' || role === 'guest' ? role : 'viewer';
 
-    const openviduUrl = process.env.OPENVIDU_URL?.trim();
+    const openviduUrl = process.env.LIVEKIT_URL?.trim() || process.env.OPENVIDU_URL?.trim();
     const apiKey = process.env.LIVEKIT_API_KEY?.trim();
     const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
 
@@ -198,36 +207,29 @@ async function startServer() {
     }
   });
 
-  // ICE server config endpoint — returns STUN + optional TURN credentials
-  app.get('/api/rtc/ice-servers', (_req, res) => {
-    const iceServers: object[] = [
-      {
-        urls: [
-          'stun:stun.l.google.com:19302',
-          'stun:stun1.l.google.com:19302',
-        ],
+  // ICE server config endpoint — prefers Turnix.io ephemeral TURN credentials,
+  // falling back to static TURN_* env vars or public STUN.
+  app.get('/api/rtc/ice-servers', async (req, res) => {
+    const roomId = typeof req.query.roomId === 'string' ? req.query.roomId : undefined;
+    const result = await resolveIceServers({
+      turnixApiToken: process.env.TURNIX_API_TOKEN,
+      turnUrl: process.env.TURN_URL,
+      turnUsername: process.env.TURN_USERNAME,
+      turnCredential: process.env.TURN_CREDENTIAL,
+      clientIp: extractClientIp(req.headers, req.socket?.remoteAddress),
+      roomId,
+      onTurnixError: (err) => {
+        console.warn('[RTC] Turnix.io ICE lookup failed, falling back:', err);
       },
-    ];
+    });
 
-    const turnUrl = process.env.TURN_URL?.trim();
-    const turnUsername = process.env.TURN_USERNAME?.trim();
-    const turnCredential = process.env.TURN_CREDENTIAL?.trim();
-
-    if (turnUrl && turnUsername && turnCredential) {
-      iceServers.push({
-        urls: [
-          `turn:${turnUrl}`,
-          `turn:${turnUrl}?transport=tcp`,
-          `turns:${turnUrl}`,
-        ],
-        username: turnUsername,
-        credential: turnCredential,
-      });
-    } else {
-      console.info('[RTC] TURN_URL/TURN_USERNAME/TURN_CREDENTIAL not set — STUN only. Cross-NAT connections may fail.');
+    if (result.provider === 'stun-only') {
+      console.info(
+        '[RTC] TURNIX_API_TOKEN and TURN_* env vars not set — STUN only. Cross-NAT connections may fail.'
+      );
     }
 
-    res.json({ iceServers });
+    res.json(result);
   });
 
   if (!isProduction) {

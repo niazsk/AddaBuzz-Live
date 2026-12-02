@@ -55,8 +55,10 @@ import {
   VideoQuality,
   describeMediaError,
   listMediaDevices,
+  requestMediaSessionToken,
   startLocalMediaCapture,
 } from '../../lib/mediaProvider';
+import { SfuRoomHandle, connectSfuRoom } from '../../lib/sfuClient';
 import {
   ViewerStreamState,
   joinGuestStream,
@@ -549,6 +551,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [remoteMuted, setRemoteMuted] = useState(false);
   const [broadcastState, setBroadcastState] = useState<ViewerStreamState>('connecting');
   const [guestStreams, setGuestStreams] = useState<Record<string, MediaStream>>({});
+  const sfuHandleRef = useRef<SfuRoomHandle | null>(null);
+  const [sfuMode, setSfuMode] = useState<'checking' | 'sfu' | 'p2p'>('checking');
+  const [sfuConnected, setSfuConnected] = useState(false);
+  const [mediaVersion, setMediaVersion] = useState(0);
 
   const [chatInput, setChatInput] = useState('');
   const [boardTab, setBoardTab] = useState<'chat' | 'fruit' | 'golden'>('chat');
@@ -559,7 +565,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [giftTargetUids, setGiftTargetUids] = useState<string[]>([]);
   const [giftBusy, setGiftBusy] = useState(false);
   const [selectedSeatNumber, setSelectedSeatNumber] = useState<number | null>(null);
-  const [luckyBoxId, setLuckyBoxId] = useState<string>(LUCKY_GIFTS[0].giftId);
+  const [luckyBoxId, setLuckyBoxId] = useState<string>(Object.values(LUCKY_GIFTS)[0]?.giftId ?? '');
   const [luckyQty, setLuckyQty] = useState<1 | 5 | 10>(1);
   const [luckyBusy, setLuckyBusy] = useState(false);
   const [luckyDraws, setLuckyDraws] = useState<LuckyDrawEntry[]>([]);
@@ -1020,6 +1026,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       handle.setVideoEnabled(!cameraOff);
       mediaHandleRef.current = handle;
       setMediaActive(true);
+      setMediaVersion((v) => v + 1);
       if (videoRef.current) {
         videoRef.current.srcObject = handle.stream;
       }
@@ -1048,6 +1055,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           handle.setVideoEnabled(!cameraOff);
           mediaHandleRef.current = handle;
           setMediaActive(true);
+          setMediaVersion((v) => v + 1);
           if (videoRef.current) videoRef.current.srcObject = handle.stream;
           void refreshDevices();
           return;
@@ -1087,8 +1095,109 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     void startOrRestartMedia(cameraFacing);
   }, [canPublishLocalMedia, mediaActive, isOfflineSimulated, room.roomId]);
 
-  // Host: broadcast the local stream to every viewer over WebRTC
+  // Connect to LiveKit / OpenVidu 3.x SFU when server credentials are configured;
+  // otherwise fall back to Firestore-signaled P2P WebRTC.
+  const mySeatUid = mySeat?.occupantUid;
+  const sfuRole: 'host' | 'guest' | 'viewer' = isOwnerHost
+    ? 'host'
+    : mySeatUid
+      ? 'guest'
+      : 'viewer';
+  const sfuUserId = currentUser?.uid ?? '';
+  const sfuDisplayName = currentUser?.displayName || currentUser?.username || sfuUserId;
+
   useEffect(() => {
+    if (!sfuUserId || room.status !== 'LIVE' || isOfflineSimulated) {
+      setSfuConnected(false);
+      setSfuMode('checking');
+      return;
+    }
+
+    let cancelled = false;
+    let handle: SfuRoomHandle | null = null;
+    setSfuConnected(false);
+    setSfuMode('checking');
+
+    (async () => {
+      const session = await requestMediaSessionToken({
+        roomId: room.roomId,
+        uid: sfuUserId,
+        displayName: sfuDisplayName,
+        role: sfuRole,
+      });
+      if (cancelled) return;
+
+      if (session.mode === 'openvidu' && session.url && session.token) {
+        try {
+          handle = await connectSfuRoom({
+            url: session.url,
+            token: session.token,
+            hostUid: room.hostUid,
+            selfUid: sfuUserId,
+            onHostStream: (stream) => {
+              if (!cancelled && !isOwnerHost) setRemoteStream(stream);
+            },
+            onGuestStream: (uid, stream) => {
+              if (cancelled) return;
+              setGuestStreams((prev) => {
+                const next = { ...prev };
+                if (stream) next[uid] = stream;
+                else delete next[uid];
+                return next;
+              });
+            },
+            onPeerCount: (count) => {
+              if (!cancelled && isOwnerHost) setPeerCount(count);
+            },
+            onBroadcastState: (state) => {
+              if (!cancelled) setBroadcastState(state);
+            },
+          });
+          if (cancelled) {
+            handle.disconnect();
+            return;
+          }
+          sfuHandleRef.current = handle;
+          setSfuMode('sfu');
+          setSfuConnected(true);
+          return;
+        } catch {
+          // Fall back to Firestore-signaled P2P if SFU connection fails
+        }
+      }
+
+      if (!cancelled) {
+        sfuHandleRef.current = null;
+        setSfuConnected(false);
+        setSfuMode('p2p');
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      setSfuConnected(false);
+      if (sfuHandleRef.current === handle) {
+        sfuHandleRef.current = null;
+      }
+      handle?.disconnect();
+    };
+  }, [sfuUserId, sfuDisplayName, sfuRole, room.roomId, room.hostUid, room.status, isOfflineSimulated, isOwnerHost]);
+
+  // Publish or unpublish local camera/mic stream on the active SFU connection
+  useEffect(() => {
+    if (sfuMode !== 'sfu' || !sfuConnected) return;
+    const handle = sfuHandleRef.current;
+    if (!handle) return;
+    const stream =
+      canPublishLocalMedia && mediaActive && room.status === 'LIVE' && !isOfflineSimulated
+        ? (mediaHandleRef.current?.stream ?? null)
+        : null;
+    void handle.publishStream(stream);
+  }, [sfuMode, sfuConnected, canPublishLocalMedia, mediaActive, mediaVersion, room.status, isOfflineSimulated]);
+
+  // Host: broadcast the local stream to every viewer over WebRTC (P2P fallback)
+  useEffect(() => {
+    if (sfuMode !== 'p2p') return;
     if (!isOwnerHost || !mediaActive || room.status !== 'LIVE' || isOfflineSimulated) {
       setPeerCount(0);
       return;
@@ -1106,11 +1215,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       cleanup?.();
       setPeerCount(0);
     };
-  }, [isOwnerHost, mediaActive, isOfflineSimulated, room.roomId, room.status]);
+  }, [sfuMode, isOwnerHost, mediaActive, isOfflineSimulated, room.roomId, room.status]);
 
-  // Seated guest: broadcast the local stream to every viewer over WebRTC
-  const mySeatUid = mySeat?.occupantUid;
+  // Seated guest: broadcast the local stream to every viewer over WebRTC (P2P fallback)
   useEffect(() => {
+    if (sfuMode !== 'p2p') return;
     if (!mySeatUid || !mediaActive || room.status !== 'LIVE' || isOfflineSimulated) return;
     const stream = mediaHandleRef.current?.stream;
     if (!stream) return;
@@ -1124,7 +1233,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       cancelled = true;
       cleanup?.();
     };
-  }, [mySeatUid, mediaActive, isOfflineSimulated, room.roomId, room.status]);
+  }, [sfuMode, mySeatUid, mediaActive, isOfflineSimulated, room.roomId, room.status]);
 
   // Everyone except the host receives the host's live stream; every signed-in
   // participant (host, guests, viewers) receives each other guest's stream.
@@ -1137,6 +1246,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     retryAttemptsRef.current = 0;
   }, [room.roomId]);
   useEffect(() => {
+    if (sfuMode !== 'p2p') return;
     if (!receivesHost || !viewerUid || room.status !== 'LIVE' || isOfflineSimulated) {
       setRemoteStream(null);
       return;
@@ -1167,7 +1277,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       if (retryTimer) window.clearTimeout(retryTimer);
       cleanup?.();
     };
-  }, [receivesHost, viewerUid, room.roomId, room.status, isOfflineSimulated, reconnectTick]);
+  }, [sfuMode, receivesHost, viewerUid, room.roomId, room.status, isOfflineSimulated, reconnectTick]);
 
   // A host without camera/mic never publishes a stream — don't wait forever.
   const waitingForHostStream =
@@ -1194,6 +1304,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     [seats, viewerUid]
   );
   useEffect(() => {
+    if (sfuMode !== 'p2p') return;
     if (!isParticipant || !viewerUid || room.status !== 'LIVE' || isOfflineSimulated) {
       setGuestStreams({});
       return;
@@ -1225,7 +1336,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       leaves.forEach((l) => l());
       setGuestStreams({});
     };
-  }, [isParticipant, viewerUid, room.roomId, room.status, isOfflineSimulated, guestUidsKey]);
+  }, [sfuMode, isParticipant, viewerUid, room.roomId, room.status, isOfflineSimulated, guestUidsKey]);
 
   useEffect(() => {
     if (remoteVideoRef.current) {

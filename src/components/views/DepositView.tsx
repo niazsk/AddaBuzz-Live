@@ -28,6 +28,13 @@ import {
   DEPOSIT_REWARD_WINDOW_DAYS,
   DEPOSIT_TERM_DAYS,
 } from '../../lib/firestoreService';
+import {
+  computeDepositReward,
+  depositStatus,
+  isRewardClaimable,
+  validateDepositAmount,
+  WALLET_POLICY,
+} from '../../lib/depositPolicy';
 
 interface DepositViewProps {
   currentUser: UserProfile | null;
@@ -92,13 +99,6 @@ const GENDER_REWARD_RULES: GenderRewardRules[] = [
 ];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function depositStatus(record: DepositRecord, now: number): string {
-  if (record.principalWithdrawn) return 'CLOSED';
-  if (now < record.maturesAt) return 'LOCKED';
-  if (record.rewardCredited) return 'MATURED';
-  return now <= record.rewardWindowEndsAt ? 'REWARD PENDING' : 'REWARD EXPIRED';
-}
 
 const formatDate = (ms: number): string =>
   new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -178,7 +178,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
   }, [records, nowTick, currentUser, onToast]);
 
   const parsedAmount = Math.max(0, Math.floor(Number(depositAmount) || 0));
-  const projectedReward = Math.floor((parsedAmount * DEPOSIT_BONUS_PERCENT) / 100);
+  const projectedReward = computeDepositReward(parsedAmount, DEPOSIT_BONUS_PERCENT);
   const maturesAtPreview = nowTick + DEPOSIT_TERM_DAYS * DAY_MS;
 
   const activeVaultCoins =
@@ -199,16 +199,10 @@ export const DepositView: React.FC<DepositViewProps> = ({
       onToast?.('Sign in required', 'Please sign in to deposit coins.', 'warning');
       return;
     }
-    if (parsedAmount < DEPOSIT_MIN_AMOUNT) {
-      onToast?.('Minimum Amount', `Minimum deposit is ${DEPOSIT_MIN_AMOUNT.toLocaleString()} Coins.`, 'warning');
-      return;
-    }
-    if (parsedAmount > coinBalance) {
-      onToast?.('Insufficient Balance', 'You do not have enough coins in your wallet.', 'error');
-      return;
-    }
-    if (parsedAmount > DEPOSIT_MAX_AMOUNT) {
-      onToast?.('Maximum Amount', `Maximum deposit is ${DEPOSIT_MAX_AMOUNT.toLocaleString()} Coins.`, 'warning');
+    const validation = validateDepositAmount(parsedAmount, coinBalance);
+    if (!validation.ok && 'title' in validation) {
+      const tone = validation.title === 'Insufficient Balance' ? 'error' : 'warning';
+      onToast?.(validation.title, validation.message, tone);
       return;
     }
 
@@ -258,7 +252,6 @@ export const DepositView: React.FC<DepositViewProps> = ({
 
   const handleWithdrawVault = async (record: DepositRecord) => {
     if (!currentUser || isProcessing) return;
-    const early = nowTick < record.maturesAt;
     setIsProcessing(true);
     try {
       const result = await withdrawDepositPrincipal(currentUser.uid, record.recordId);
@@ -340,9 +333,15 @@ export const DepositView: React.FC<DepositViewProps> = ({
           </span>
           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>10% Diamond</span>
+            <span>{DEPOSIT_BONUS_PERCENT}% Diamond</span>
           </span>
         </div>
+
+        {WALLET_POLICY.noTopUp && WALLET_POLICY.noRealMoneyPayments && (
+          <p className="text-[11px] text-slate-400">
+            In-App Coins Only - Locks your existing wallet Coins. No real-money top-up, recharge, or cash-out.
+          </p>
+        )}
 
         <div className="grid grid-cols-2 gap-4 pt-1">
           <div className="space-y-1">
@@ -418,7 +417,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-sm font-bold text-white inline-flex items-center gap-2">
                 <Clock className="w-4 h-4 text-amber-400" />
-                <span>{DEPOSIT_TERM_DAYS}-Day Deposit · 10% Reward</span>
+                <span>{DEPOSIT_TERM_DAYS}-Day Deposit · {DEPOSIT_BONUS_PERCENT}% Reward</span>
               </h2>
               <span className="text-[10px] font-bold text-amber-300 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20">
                 +{DEPOSIT_BONUS_PERCENT}% 💎
@@ -560,11 +559,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
               {records.map((record) => {
                 const status = depositStatus(record, nowTick);
                 const matured = nowTick >= record.maturesAt;
-                const rewardClaimable =
-                  !record.rewardCredited &&
-                  !record.principalWithdrawn &&
-                  matured &&
-                  nowTick <= record.rewardWindowEndsAt;
+                const rewardClaimable = isRewardClaimable(record, nowTick);
 
                 return (
                   <div
@@ -758,7 +753,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
               <p className="flex gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
                 <span>
-                  After {DEPOSIT_TERM_DAYS} days, <span className="font-semibold text-white">10%</span> of the
+                  After {DEPOSIT_TERM_DAYS} days, <span className="font-semibold text-white">{DEPOSIT_BONUS_PERCENT}%</span> of the
                   deposited amount is added to your{' '}
                   <span className="font-semibold text-sky-300">Diamond balance</span>{' '}
                   automatically.
@@ -768,7 +763,13 @@ export const DepositView: React.FC<DepositViewProps> = ({
                 <Clock className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
                 <span>
                   The reward stays claimable for{' '}
-                  <span className="font-semibold text-white">15 days</span>.
+                  <span className="font-semibold text-white">{DEPOSIT_REWARD_WINDOW_DAYS} days</span>.
+                </span>
+              </p>
+              <p className="flex gap-2">
+                <ShieldCheck className="w-4 h-4 shrink-0 text-sky-400 mt-0.5" />
+                <span>
+                  In-app Coins only: no real-money top-up, recharge, or cash-out is supported.
                 </span>
               </p>
             </div>
