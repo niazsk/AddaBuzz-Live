@@ -96,6 +96,7 @@ import {
   updateSeatStateDoc,
 } from './lib/firestoreService';
 import { flushArcadeCredits } from './games/arcade/wallet';
+import { initFCMForUser, onForegroundMessage } from './lib/fcm';
 import { classifySyncError, subscribeSyncStatus, type SyncStatus } from './lib/sync';
 import {
   acceptFriendRequestDoc,
@@ -693,6 +694,20 @@ export default function App() {
       unsubTyping();
     };
   }, [activeConversationId, currentUser?.uid]);
+
+  // Phase 7: Initialize FCM push notifications and foreground message toasts
+  useEffect(() => {
+    const uid = currentUser?.uid;
+    if (!uid || location.hostname === 'appassets.androidplatform.net') return;
+    void initFCMForUser(uid);
+    return onForegroundMessage((payload) => {
+      const title = payload.notification?.title;
+      const body = payload.notification?.body;
+      if (title) {
+        pushToast(title, body, 'info');
+      }
+    });
+  }, [currentUser?.uid]);
 
   // Live duration tick
   useEffect(() => {

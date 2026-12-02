@@ -5,6 +5,7 @@ import path from 'node:path';
 import express from 'express';
 import { google } from 'googleapis';
 import { extractClientIp, resolveIceServers } from './src/lib/iceServers';
+import { FixedWindowRateLimiter, SECURITY_HEADERS } from './src/lib/rateLimit';
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 const isProduction = process.env.NODE_ENV === 'production';
@@ -53,6 +54,26 @@ function createLiveKitJwt(params: {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
+  app.use((_req, res, next) => {
+    for (const [header, value] of Object.entries(SECURITY_HEADERS)) {
+      res.setHeader(header, value);
+    }
+    next();
+  });
+
+  const apiLimiter = new FixedWindowRateLimiter(120, 60_000);
+  app.use('/api/', (req, res, next) => {
+    const clientKey = extractClientIp(req.headers, req.socket?.remoteAddress) ?? req.ip ?? 'local';
+    const decision = apiLimiter.check(clientKey);
+    res.setHeader('X-RateLimit-Remaining', String(decision.remaining));
+    if (!decision.allowed) {
+      res.status(429).json({ error: 'Too many requests. Please slow down.' });
+      return;
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req, res) => {

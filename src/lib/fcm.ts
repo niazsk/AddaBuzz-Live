@@ -83,12 +83,25 @@ export async function initFCMForUser(uid: string): Promise<string | null> {
   return token;
 }
 
-export function onForegroundMessage(handler: (payload: { notification?: { title?: string; body?: string; icon?: string }; data?: Record<string, string> }) => void) {
-  getMessagingInstance().then((messaging) => {
-    if (!messaging) return;
-    const unsubscribe = onMessage(messaging, handler);
-    return () => unsubscribe();
+export function onForegroundMessage(
+  handler: (payload: {
+    notification?: { title?: string; body?: string; icon?: string };
+    data?: Record<string, string>;
+  }) => void
+): () => void {
+  let cancelled = false;
+  let unsubscribe: (() => void) | null = null;
+
+  void getMessagingInstance().then((messaging) => {
+    if (!messaging || cancelled) return;
+    unsubscribe = onMessage(messaging, handler);
   });
+
+  return () => {
+    cancelled = true;
+    unsubscribe?.();
+    unsubscribe = null;
+  };
 }
 
 export async function refreshFCMToken(uid: string): Promise<void> {
