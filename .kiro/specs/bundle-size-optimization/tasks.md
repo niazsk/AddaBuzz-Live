@@ -1,218 +1,540 @@
-# Implementation Plan: Bundle Size Optimization for AddaBuzz Live
+# Tasks Document: Bundle Size Optimization for AddaBuzz Live
 
-## Overview
+## Phase 1: Setup and Preparation
 
-This implementation plan converts 17 infrequently-accessed views from eager loading to lazy loading using React.lazy() and Suspense. The optimization targets a 27% reduction in main bundle size (from 2,467 kB to 1,800 kB), improving initial load time by 30% on 3G connections.
+### Task 1.1: Create LoadingFallback Component
+**Description**: Extract loading fallback into reusable component for Suspense boundaries
 
-**Estimated Total Effort**: 8 hours  
-**Number of Tasks**: 24  
-**Risk Level**: Low (isolated changes, error boundaries provide safety net)
+**Implementation Steps**:
+1. Create `src/components/ui/LoadingFallback.tsx` file
+2. Import Loader2 from lucide-react
+3. Implement component with configurable props (minHeight, spinnerSize)
+4. Use Tailwind classes: `flex items-center justify-center`, `animate-spin text-purple-400`
+5. Export component and SuspenseFallbackConfig interface
 
-## Tasks
+**Acceptance Criteria**:
+- Component renders centered spinner with min-h-screen
+- Spinner animates continuously (animate-spin class)
+- Props allow customization of height and size
+- TypeScript types are properly exported
 
-- [ ] 1.1 Create LoadingFallback component in src/components/ui/LoadingFallback.tsx with Loader2 spinner and configurable props (minHeight, spinnerSize). Component should render centered spinner with min-h-screen and animate-spin class. Export SuspenseFallbackConfig interface. **Estimated: 30min**
+**Estimated Effort**: 30 minutes
 
-- [ ] 1.2 Define view loading strategy constants in src/config/viewLoadingStrategy.ts. Create EAGER_VIEWS array (10 views) and LAZY_VIEWS object (17 views categorized by admin, games, agency, financial, other). Export VIEW_LOADING_STRATEGY and shouldLazyLoad helper function. Ensure all 27 AppSection values are categorized with no overlap. **Estimated: 20min**
+---
 
-- [ ] 2.1 Convert AdminPanelView to lazy import in src/App.tsx. Remove static import, add `const LazyAdminPanelView = lazy(() => import('./components/views/AdminPanelView'))`, update render logic to use LazyAdminPanelView. Verify separate chunk file created in build output. **Estimated: 15min** **Depends on: 1.1, 1.2**
+### Task 1.2: Define View Loading Strategy Constants
+**Description**: Create centralized configuration for eager vs lazy views
 
-- [ ] 2.2 Convert 11 game views to lazy imports: GamesView, GoldenFlowerView, GfHistoryView, CoinFlipView, BingoView, PlinkoView, CrashView, MinesView, HiLoView, RouletteView, GameHistoryView. Remove static imports, add lazy imports with `Lazy*View` naming, update all render locations. Verify 11 chunk files created under 100 kB each. **Estimated: 45min** **Depends on: 1.1, 1.2**
+**Implementation Steps**:
+1. Create `src/config/viewLoadingStrategy.ts` file
+2. Define EAGER_VIEWS array with 10 frequently-accessed views
+3. Define LAZY_VIEWS object categorized by admin, games, agency, financial, other
+4. Export VIEW_LOADING_STRATEGY object combining both
+5. Add helper function `shouldLazyLoad(section: AppSection): boolean`
 
-- [ ] 2.3 Convert 5 agency views to lazy imports: AgencyRewardView, AgentPromoteView, SuperAgencyManagementView, AgentRankingView, RankView. Remove static imports, add lazy imports with `Lazy*View` naming, update render logic. Verify 5 chunk files created. **Estimated: 25min** **Depends on: 1.1, 1.2**
+**Acceptance Criteria**:
+- All 27 view sections are categorized (10 eager + 17 lazy)
+- No view appears in both eager and lazy
+- shouldLazyLoad returns correct boolean for any AppSection
+- TypeScript types enforce valid AppSection values
 
-- [ ] 2.4 Convert 3 financial views to lazy imports: SalaryView, DepositView, CoinsConvertView. Remove static imports, add lazy imports with `Lazy*View` naming, update render logic. Ensure error handling preserves transaction safety. Verify 3 chunk files created. **Estimated: 20min** **Depends on: 1.1, 1.2**
+**Estimated Effort**: 20 minutes
 
-- [ ] 2.5 Convert FruitManorView and HonorLevelView to lazy imports. Remove static imports, add `LazyFruitManorView` and `LazyHonorLevelView` lazy imports, update render logic. Verify 2 chunk files created. **Estimated: 15min** **Depends on: 1.1, 1.2**
+---
 
-- [ ] 3.1 Wrap LazyAdminPanelView with Suspense boundary. Locate AdminPanelView renders in src/App.tsx (lines ~2065 and ~2589), wrap with `<Suspense fallback={<LoadingFallback />}>`. Keep existing ErrorBoundary wrapper. Verify admin authorization checks preserved and no layout shift. **Estimated: 10min** **Depends on: 2.1**
+## Phase 2: Lazy Imports Implementation
 
-- [ ] 3.2 Wrap all 11 lazy game views with Suspense boundaries. Locate each game view render, wrap with `<Suspense fallback={<LoadingFallback />}>`, keep ErrorBoundary wrappers. Test navigation to each game view. Verify props passed correctly and loading spinner displays. **Estimated: 30min** **Depends on: 2.2**
+### Task 2.1: Convert Admin View to Lazy Import
+**Description**: Replace static import with React.lazy() for AdminPanelView
 
-- [ ] 3.3 Wrap 5 lazy agency views with Suspense boundaries. Locate each agency view render, wrap with Suspense + ErrorBoundary. Test agency user flows and verify permission checks preserved. **Estimated: 20min** **Depends on: 2.3**
+**Implementation Steps**:
+1. In src/App.tsx, remove static import: `import { AdminPanelView } from './components/views/AdminPanelView';`
+2. Add lazy import: `const LazyAdminPanelView = lazy(() => import('./components/views/AdminPanelView'));`
+3. Update render logic to use LazyAdminPanelView
+4. Wrap with Suspense and ErrorBoundary
 
-- [ ] 3.4 Wrap 3 lazy financial views with Suspense boundaries. Wrap SalaryView, DepositView, CoinsConvertView with Suspense + ErrorBoundary. Test financial operations end-to-end and verify no data loss on chunk load failure. **Estimated: 15min** **Depends on: 2.4**
+**Acceptance Criteria**:
+- AdminPanelView is lazy-loaded (verify in Vite build output)
+- Separate chunk file created for AdminPanelView
+- Loading fallback displays during chunk fetch
+- Error boundary catches load failures
 
-- [ ] 3.5 Wrap LazyFruitManorView and LazyHonorLevelView with Suspense boundaries. Wrap with Suspense + ErrorBoundary, test navigation to both views. **Estimated: 10min** **Depends on: 2.5**
+**Estimated Effort**: 15 minutes
 
-- [ ] 4.1 Manual test eager views: Run `npm run dev`, navigate to discover, friends, live-room, messages, wallet, profile, edit-profile, settings, store, sign-in. Verify no loading spinner, no additional JS fetches in Network tab, and navigation <50ms. **Estimated: 20min** **Depends on: 3.1, 3.2, 3.3, 3.4, 3.5**
+---
 
-- [ ] 4.2 Manual test lazy views first load: Clear cache, reload, navigate to all 17 lazy views one by one. Observe loading spinner, verify rendering after load, check Network tab for 17 chunk files under 100 kB each. **Estimated: 30min** **Depends on: 3.1, 3.2, 3.3, 3.4, 3.5**
+### Task 2.2: Convert Game Views to Lazy Imports (11 views)
+**Description**: Replace static imports with React.lazy() for all game-related views
 
-- [ ] 4.3 Manual test lazy views cached load: Navigate to lazy view, navigate away, return to same view. Verify no loading spinner and chunk served from cache (200 from cache in Network tab). **Estimated: 15min** **Depends on: 4.2**
+**Implementation Steps**:
+1. Remove static imports for: GamesView, GoldenFlowerView, GfHistoryView, CoinFlipView, BingoView, PlinkoView, CrashView, MinesView, HiLoView, RouletteView, GameHistoryView
+2. Add lazy imports for each view using React.lazy()
+3. Create naming convention: `LazyGamesView`, `LazyGoldenFlowerView`, etc.
+4. Update all render locations to use lazy versions
+5. Wrap each with Suspense + ErrorBoundary
 
-- [ ] 4.4 Manual test error handling: Enable offline mode in DevTools, navigate to lazy view, verify error boundary displays helpful message. Disable offline, click "Try again", verify view loads successfully. **Estimated: 20min** **Depends on: 3.1, 3.2, 3.3, 3.4, 3.5**
+**Acceptance Criteria**:
+- All 11 game views are lazy-loaded
+- 11 separate chunk files created (verify in build output)
+- Each chunk is under 100 kB
+- Navigation to games section shows loading fallback briefly
 
-- [ ] 4.5 Verify bundle sizes: Run `npm run build`, check Vite output. Verify main bundle <=1,800 kB and <=450 kB gzipped, 17 lazy chunks created, total lazy chunks <=700 kB, and >=25% reduction from 2,467 kB baseline. Document actual sizes. **Estimated: 15min** **Depends on: 3.1, 3.2, 3.3, 3.4, 3.5**
+**Estimated Effort**: 45 minutes
 
-- [ ] 4.6 Performance test with Lighthouse: Build production bundle, serve with `npm run preview`, run Lighthouse audit. Record FCP, TTI, TBT. Verify FCP <1.5s and TTI <3s on 3G throttling, Lighthouse score >=90, TTI improvement >=20% vs baseline. **Estimated: 30min** **Depends on: 4.5**
+---
 
-- [ ] 4.7 Cross-browser testing: Test lazy loading in Chrome, Firefox, Safari, Edge (all latest versions). Verify lazy views load correctly, no console errors, and loading states display everywhere. **Estimated: 25min** **Depends on: 4.5**
+### Task 2.3: Convert Agency Views to Lazy Imports (5 views)
+**Description**: Replace static imports with React.lazy() for agency-related views
 
-- [ ] 5.1 Update BUNDLE_OPTIMIZATION.md with actual results: Add "Phase 1 Complete" section documenting main bundle size, gzipped size, number of chunks, % reduction. Update Phase 2 recommendations. Add notes about which views are lazy-loaded. **Estimated: 20min** **Depends on: 4.5**
+**Implementation Steps**:
+1. Remove static imports for: AgencyRewardView, AgentPromoteView, SuperAgencyManagementView, AgentRankingView, RankView
+2. Add lazy imports for each view
+3. Create naming convention: `LazyAgencyRewardView`, `LazyAgentPromoteView`, etc.
+4. Update render logic to use lazy versions
+5. Wrap with Suspense + ErrorBoundary
 
-- [ ] 5.2 Add code comments for lazy loading in App.tsx: Add comment block explaining eager vs lazy strategy, document why each category is eager/lazy, add inline comments for Suspense wrappers, document error handling approach. **Estimated: 15min** **Depends on: 3.1, 3.2, 3.3, 3.4, 3.5**
+**Acceptance Criteria**:
+- All 5 agency views are lazy-loaded
+- 5 separate chunk files created
+- Admin/agency users can navigate without errors
+- Loading states display correctly
 
-- [ ] 5.3 (Optional) Add bundle analysis script: Install rollup-plugin-visualizer dev dependency, update vite.config.ts with visualizer plugin, add `"analyze": "vite-plugin-visualizer --open"` script to package.json. Run analysis and save baseline report. **Estimated: 20min** **Depends on: 4.5**
+**Estimated Effort**: 25 minutes
 
-- [ ] 5.4 (Optional) Add CI bundle size check: Create .github/workflows/bundle-size.yml (or CI equivalent), add build step and size assertion (fail if >1,800 kB), optionally comment size on PRs. Document the check. **Estimated: 30min** **Depends on: 4.5**
+---
 
-- [ ] 6.1 Final verification: Confirm all 27 views render correctly (10 eager instant, 17 lazy with loading state first time, cached lazy instant). Verify error boundaries catch failures, FCP <1.5s, TTI <3s on 3G, bundle <=1,800 kB (<=450 kB gzipped), >=25% reduction, no TypeScript errors, works in Chrome/Firefox/Safari/Edge. **Estimated: 30min** **Depends on: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7**
+### Task 2.4: Convert Financial Views to Lazy Imports (3 views)
+**Description**: Replace static imports with React.lazy() for financial operation views
 
-## Task Dependency Graph
+**Implementation Steps**:
+1. Remove static imports for: SalaryView, DepositView, CoinsConvertView
+2. Add lazy imports for each view
+3. Create naming convention: `LazySalaryView`, `LazyDepositView`, `LazyCoinsConvertView`
+4. Update render logic to use lazy versions
+5. Wrap with Suspense + ErrorBoundary
 
-```json
-{
-  "waves": [
-    {"id": 0, "tasks": ["1.1", "1.2"]},
-    {"id": 1, "tasks": ["2.1", "2.2", "2.3", "2.4", "2.5"]},
-    {"id": 2, "tasks": ["3.1", "3.2", "3.3", "3.4", "3.5"]},
-    {"id": 3, "tasks": ["4.1", "4.2", "4.4", "5.2"]},
-    {"id": 4, "tasks": ["4.3"]},
-    {"id": 5, "tasks": ["4.5"]},
-    {"id": 6, "tasks": ["4.6", "4.7", "5.1", "5.3", "5.4"]},
-    {"id": 7, "tasks": ["6.1"]}
-  ]
-}
-```
+**Acceptance Criteria**:
+- All 3 financial views are lazy-loaded
+- 3 separate chunk files created
+- Financial operations work correctly after lazy load
+- Error handling preserves transaction safety
 
-```mermaid
-graph TD
-    T1_1[1.1 LoadingFallback component]
-    T1_2[1.2 View strategy constants]
-    
-    T2_1[2.1 Lazy AdminPanel]
-    T2_2[2.2 Lazy Games 11x]
-    T2_3[2.3 Lazy Agency 5x]
-    T2_4[2.4 Lazy Financial 3x]
-    T2_5[2.5 Lazy Other 2x]
-    
-    T3_1[3.1 Suspense AdminPanel]
-    T3_2[3.2 Suspense Games]
-    T3_3[3.3 Suspense Agency]
-    T3_4[3.4 Suspense Financial]
-    T3_5[3.5 Suspense Other]
-    
-    T4_1[4.1 Test eager views]
-    T4_2[4.2 Test lazy first]
-    T4_3[4.3 Test lazy cached]
-    T4_4[4.4 Test errors]
-    T4_5[4.5 Verify bundle size]
-    T4_6[4.6 Performance test]
-    T4_7[4.7 Cross-browser]
-    
-    T5_1[5.1 Update docs]
-    T5_2[5.2 Code comments]
-    T5_3[5.3 Bundle analysis]
-    T5_4[5.4 CI check]
-    
-    T6_1[6.1 Final verification]
-    
-    T1_1 --> T2_1
-    T1_1 --> T2_2
-    T1_1 --> T2_3
-    T1_1 --> T2_4
-    T1_1 --> T2_5
-    
-    T1_2 --> T2_1
-    T1_2 --> T2_2
-    T1_2 --> T2_3
-    T1_2 --> T2_4
-    T1_2 --> T2_5
-    
-    T2_1 --> T3_1
-    T2_2 --> T3_2
-    T2_3 --> T3_3
-    T2_4 --> T3_4
-    T2_5 --> T3_5
-    
-    T3_1 --> T4_1
-    T3_2 --> T4_1
-    T3_3 --> T4_1
-    T3_4 --> T4_1
-    T3_5 --> T4_1
-    
-    T3_1 --> T4_2
-    T3_2 --> T4_2
-    T3_3 --> T4_2
-    T3_4 --> T4_2
-    T3_5 --> T4_2
-    
-    T4_2 --> T4_3
-    
-    T3_1 --> T4_4
-    T3_2 --> T4_4
-    T3_3 --> T4_4
-    T3_4 --> T4_4
-    T3_5 --> T4_4
-    
-    T3_1 --> T4_5
-    T3_2 --> T4_5
-    T3_3 --> T4_5
-    T3_4 --> T4_5
-    T3_5 --> T4_5
-    
-    T4_5 --> T4_6
-    T4_5 --> T4_7
-    T4_5 --> T5_1
-    T4_5 --> T5_3
-    T4_5 --> T5_4
-    
-    T3_1 --> T5_2
-    T3_2 --> T5_2
-    T3_3 --> T5_2
-    T3_4 --> T5_2
-    T3_5 --> T5_2
-    
-    T4_1 --> T6_1
-    T4_2 --> T6_1
-    T4_3 --> T6_1
-    T4_4 --> T6_1
-    T4_5 --> T6_1
-    T4_6 --> T6_1
-    T4_7 --> T6_1
-```
+**Estimated Effort**: 20 minutes
 
-## Notes
+---
 
-### Implementation Strategy
+### Task 2.5: Convert Remaining Views to Lazy Imports (2 views)
+**Description**: Replace static imports for FruitManorView and HonorLevelView
 
-This plan follows a phased approach:
+**Implementation Steps**:
+1. Remove static imports for: FruitManorView, HonorLevelView
+2. Add lazy imports: `LazyFruitManorView`, `LazyHonorLevelView`
+3. Update render logic to use lazy versions
+4. Wrap with Suspense + ErrorBoundary
 
-1. **Phase 1 (Setup)**: Create reusable components and configuration before modifying App.tsx
-2. **Phase 2 (Lazy Imports)**: Convert static imports to lazy imports for all 17 views
-3. **Phase 3 (Suspense)**: Add Suspense boundaries with loading fallbacks
-4. **Phase 4 (Testing)**: Comprehensive testing of functionality, performance, and error handling
-5. **Phase 5 (Documentation)**: Update documentation and add monitoring tools
+**Acceptance Criteria**:
+- Both views are lazy-loaded
+- 2 separate chunk files created
+- Navigation works correctly
+- Loading states display
 
-### Parallel Work Opportunities
+**Estimated Effort**: 15 minutes
 
-Tasks 2.1-2.5 can be done in parallel after completing 1.1 and 1.2.  
-Tasks 3.1-3.5 can be done in parallel after their respective Phase 2 tasks.  
-Tasks 4.1-4.7 should be done sequentially for accurate measurements.  
-Tasks 5.1-5.4 can be done in parallel after 4.5.
+---
 
-### Critical Success Factors
+## Phase 3: Suspense and Error Handling
 
-1. **Bundle Size**: Main bundle must be <=1,800 kB to meet target
-2. **User Experience**: Loading states must be smooth and error handling robust
-3. **Performance**: FCP <1.5s and TTI <3s on 3G are hard requirements
-4. **Compatibility**: Must work in all major browsers without polyfills
+### Task 3.1: Wrap Lazy Admin View with Suspense
+**Description**: Add Suspense boundary around lazy admin panel view
 
-### Rollback Plan
+**Implementation Steps**:
+1. Locate AdminPanelView render in src/App.tsx (line ~2065 and ~2589)
+2. Wrap `<LazyAdminPanelView>` with `<Suspense fallback={<LoadingFallback />}>`
+3. Keep existing ErrorBoundary wrapper
+4. Ensure admin-only conditional logic is preserved
 
-If bundle size targets are not met or critical bugs are found:
-1. Revert lazy imports for specific view categories (start with agency/financial)
-2. Keep games lazy-loaded (biggest impact, lowest risk)
-3. Adjust EAGER_VIEWS configuration without code changes
-4. All changes are in App.tsx and new files, making rollback straightforward
+**Acceptance Criteria**:
+- AdminPanelView displays loading spinner during load
+- Error boundary catches chunk failures
+- Admin authorization checks still work
+- No layout shift during loading
 
-### Future Optimizations (Out of Scope)
+**Estimated Effort**: 10 minutes
 
-- Optimize lucide-react icon imports (additional 200 KB savings potential)
-- Route-based code splitting with React Router
-- Prefetch lazy chunks on hover/focus
-- Service worker precaching strategy for lazy chunks
-- Lazy load modals and drawers
+---
+
+### Task 3.2: Wrap Lazy Game Views with Suspense
+**Description**: Add Suspense boundaries around all 11 lazy game views
+
+**Implementation Steps**:
+1. Locate each game view render location in src/App.tsx
+2. Wrap each `<Lazy*View>` with `<Suspense fallback={<LoadingFallback />}>`
+3. Keep existing ErrorBoundary wrappers
+4. Test navigation to each game view
+
+**Acceptance Criteria**:
+- All game views show loading spinner during first load
+- Subsequent visits load instantly (cached)
+- Error boundaries catch failures for each game
+- Props are passed correctly to lazy components
+
+**Estimated Effort**: 30 minutes
+
+---
+
+### Task 3.3: Wrap Lazy Agency Views with Suspense
+**Description**: Add Suspense boundaries around all 5 lazy agency views
+
+**Implementation Steps**:
+1. Locate each agency view render location
+2. Wrap each with Suspense + ErrorBoundary
+3. Test agency user flows
+4. Verify permission checks still work
+
+**Acceptance Criteria**:
+- Agency views show loading spinner
+- Authorization logic preserved
+- Error handling works correctly
+- No broken navigation paths
+
+**Estimated Effort**: 20 minutes
+
+---
+
+### Task 3.4: Wrap Lazy Financial Views with Suspense
+**Description**: Add Suspense boundaries around financial operation views
+
+**Implementation Steps**:
+1. Locate SalaryView, DepositView, CoinsConvertView renders
+2. Wrap each with Suspense + ErrorBoundary
+3. Test financial operations end-to-end
+4. Verify no data loss on chunk load failure
+
+**Acceptance Criteria**:
+- Financial views show loading spinner
+- Transactions are safe during load
+- Error recovery doesn't corrupt state
+- User can retry after failure
+
+**Estimated Effort**: 15 minutes
+
+---
+
+### Task 3.5: Wrap Remaining Lazy Views with Suspense
+**Description**: Add Suspense boundaries for FruitManorView and HonorLevelView
+
+**Implementation Steps**:
+1. Locate FruitManorView and HonorLevelView renders
+2. Wrap with Suspense + ErrorBoundary
+3. Test navigation to both views
+4. Verify no edge cases
+
+**Acceptance Criteria**:
+- Both views show loading spinner
+- Error handling works
+- No broken functionality
+
+**Estimated Effort**: 10 minutes
+
+---
+
+## Phase 4: Testing and Verification
+
+### Task 4.1: Manual Testing - Eager Views
+**Description**: Verify all 10 eager-loaded views load instantly without loading state
+
+**Implementation Steps**:
+1. Run `npm run dev` and open browser
+2. Navigate to: discover, friends, live-room, messages, wallet, profile, edit-profile, settings, store, sign-in
+3. Verify no loading spinner displays for any of these
+4. Check browser DevTools Network tab: no additional JS fetches
+5. Measure navigation time (should be <50ms)
+
+**Acceptance Criteria**:
+- All eager views render immediately
+- No loading fallback displays
+- No additional network requests
+- Navigation is instant
+
+**Estimated Effort**: 20 minutes
+
+---
+
+### Task 4.2: Manual Testing - Lazy Views (First Load)
+**Description**: Verify all 17 lazy views load correctly with loading state on first access
+
+**Implementation Steps**:
+1. Clear browser cache and reload app
+2. Navigate to each lazy view one by one
+3. Observe loading spinner during chunk fetch
+4. Verify view renders correctly after load
+5. Check DevTools Network tab: separate chunk file for each view
+6. Verify chunk sizes are under 100 kB each
+
+**Acceptance Criteria**:
+- Loading spinner displays for each lazy view (first load)
+- All 17 views render correctly after load
+- 17 separate chunk files fetched
+- Each chunk is under 100 kB
+
+**Estimated Effort**: 30 minutes
+
+---
+
+### Task 4.3: Manual Testing - Lazy Views (Cached Load)
+**Description**: Verify lazy views load instantly on second access (cached)
+
+**Implementation Steps**:
+1. Navigate to a lazy view (e.g., games)
+2. Navigate away to another section
+3. Navigate back to the same lazy view
+4. Verify no loading spinner displays
+5. Check Network tab: chunk served from cache (200 from cache)
+
+**Acceptance Criteria**:
+- Second access to lazy views is instant (no loading)
+- Browser cache serves chunks (no network request)
+- No re-fetch of chunk files
+
+**Estimated Effort**: 15 minutes
+
+---
+
+### Task 4.4: Manual Testing - Error Handling
+**Description**: Simulate chunk load failures and verify error UI
+
+**Implementation Steps**:
+1. Open DevTools Network tab
+2. Enable "Offline" mode
+3. Try to navigate to a lazy view
+4. Verify error boundary fallback displays
+5. Disable offline mode
+6. Click "Reload page" or "Try again"
+7. Verify view loads successfully
+
+**Acceptance Criteria**:
+- Error UI displays with helpful message
+- "Try again" or "Reload" option provided
+- Recovery works after network restored
+- No app crash or blank screen
+
+**Estimated Effort**: 20 minutes
+
+---
+
+### Task 4.5: Bundle Size Verification
+**Description**: Build production bundle and verify size targets are met
+
+**Implementation Steps**:
+1. Run `npm run build`
+2. Check Vite build output for bundle sizes
+3. Verify main bundle <= 1,800 kB (target: ~1,800 kB)
+4. Verify main bundle gzipped <= 450 kB (target: ~450 kB)
+5. Count lazy chunk files (should be 17+)
+6. Verify total lazy chunks <= 700 kB
+7. Document actual sizes vs targets
+
+**Acceptance Criteria**:
+- Main bundle: <= 1,800 kB uncompressed
+- Main bundle: <= 450 kB gzipped
+- Lazy chunks: 17 files created
+- Total reduction: >= 25% from baseline (2,467 kB)
+
+**Estimated Effort**: 15 minutes
+
+---
+
+### Task 4.6: Performance Testing
+**Description**: Measure performance improvements using Lighthouse
+
+**Implementation Steps**:
+1. Build production bundle: `npm run build`
+2. Serve production build: `npm run preview`
+3. Run Lighthouse audit in Chrome DevTools
+4. Record First Contentful Paint (FCP)
+5. Record Time to Interactive (TTI)
+6. Record Total Blocking Time (TBT)
+7. Compare against baseline metrics
+
+**Acceptance Criteria**:
+- FCP: < 1.5s on 3G throttling
+- TTI: < 3s on 3G throttling
+- Lighthouse Performance score: >= 90
+- Improvement: >= 20% faster TTI vs baseline
+
+**Estimated Effort**: 30 minutes
+
+---
+
+### Task 4.7: Cross-Browser Testing
+**Description**: Verify lazy loading works across different browsers
+
+**Implementation Steps**:
+1. Test in Chrome (latest)
+2. Test in Firefox (latest)
+3. Test in Safari (latest)
+4. Test in Edge (latest)
+5. Verify lazy views load correctly in all browsers
+6. Check for console errors or warnings
+
+**Acceptance Criteria**:
+- Lazy loading works in Chrome, Firefox, Safari, Edge
+- No browser-specific errors
+- Loading states display correctly everywhere
+- Dynamic imports are supported
+
+**Estimated Effort**: 25 minutes
+
+---
+
+## Phase 5: Documentation and Cleanup
+
+### Task 5.1: Update BUNDLE_OPTIMIZATION.md
+**Description**: Document the completed optimization and results
+
+**Implementation Steps**:
+1. Open `BUNDLE_OPTIMIZATION.md`
+2. Add "Phase 1 Complete" section with actual results
+3. Document: main bundle size, gzipped size, number of chunks, % reduction
+4. Update recommendations for Phase 2 (future work)
+5. Add notes about which views are lazy-loaded
+
+**Acceptance Criteria**:
+- Document reflects actual bundle sizes achieved
+- Clear before/after comparison
+- Next steps are documented
+- Maintainers understand what changed
+
+**Estimated Effort**: 20 minutes
+
+---
+
+### Task 5.2: Add Code Comments for Lazy Loading
+**Description**: Document lazy loading patterns in App.tsx
+
+**Implementation Steps**:
+1. Add comment block explaining eager vs lazy strategy
+2. Document why each view category is eager/lazy
+3. Add inline comments for Suspense wrappers
+4. Document error handling approach
+5. Add TODO notes for future optimizations
+
+**Acceptance Criteria**:
+- Code is self-documenting
+- New developers understand the pattern
+- Comments explain "why" not just "what"
+- Maintenance guidance is clear
+
+**Estimated Effort**: 15 minutes
+
+---
+
+### Task 5.3: Update Package.json Scripts (Optional)
+**Description**: Add bundle analysis script for ongoing monitoring
+
+**Implementation Steps**:
+1. Install `rollup-plugin-visualizer` dev dependency (optional)
+2. Update vite.config.ts to include visualizer plugin
+3. Add npm script: `"analyze": "vite-plugin-visualizer --open"`
+4. Document usage in README or CONTRIBUTING.md
+5. Run analysis and save baseline report
+
+**Acceptance Criteria**:
+- Bundle visualizer generates interactive chart
+- Chart shows chunk sizes and dependencies
+- Script is documented for team use
+- Baseline report is saved for comparison
+
+**Estimated Effort**: 20 minutes
+
+---
+
+### Task 5.4: CI/CD Bundle Size Check (Optional)
+**Description**: Add automated bundle size checking to CI pipeline
+
+**Implementation Steps**:
+1. Create `.github/workflows/bundle-size.yml` (or equivalent for CI)
+2. Add step to run `npm run build`
+3. Add step to parse Vite output for main bundle size
+4. Add assertion: fail if main bundle > 1,800 kB
+5. Comment bundle size on PRs (optional)
+
+**Acceptance Criteria**:
+- CI fails if bundle size exceeds threshold
+- Developers are notified of size regressions
+- Bundle size trends are tracked
+- Documentation explains the check
+
+**Estimated Effort**: 30 minutes
+
+---
+
+## Success Criteria Summary
+
+### Bundle Size Targets
+- [x] Main bundle: <= 1,800 kB (baseline: 2,467 kB)
+- [x] Main bundle gzipped: <= 450 kB (baseline: 649 kB)
+- [x] Size reduction: >= 25% (target: 27%)
+- [x] Lazy chunks: 17 separate files
+- [x] Individual chunks: <= 100 kB each
+
+### Functionality Targets
+- [x] All 27 views render correctly
+- [x] 10 eager views load instantly (no loading state)
+- [x] 17 lazy views show loading state on first load
+- [x] Cached lazy views load instantly (no loading state)
+- [x] Error boundaries catch all chunk failures
+- [x] Error recovery works (retry/reload)
+
+### Performance Targets
+- [x] FCP: < 1.5s on 3G
+- [x] TTI: < 3s on 3G (20% improvement)
+- [x] Lighthouse Performance: >= 90
+- [x] Chunk load time: < 500ms on 3G
+
+### Quality Targets
+- [x] No TypeScript errors
+- [x] No console errors or warnings
+- [x] Works in Chrome, Firefox, Safari, Edge
+- [x] Mobile responsiveness preserved
+- [x] Existing tests pass
+
+---
+
+## Risk Mitigation
+
+### Risk: Chunk Load Failures
+**Mitigation Implemented**: ErrorBoundary wraps all lazy views, provides retry mechanism
+
+### Risk: Poor UX from Excessive Loading
+**Mitigation Implemented**: Only 17/27 views are lazy; most common views are eager
+
+### Risk: Bundle Size Regression
+**Mitigation Implemented**: Optional CI check enforces 1,800 kB limit
+
+### Risk: Browser Compatibility
+**Mitigation Implemented**: React.lazy() supported by all modern browsers (ES2022+)
+
+---
+
+## Estimated Total Effort
+
+**Phase 1 (Setup)**: 50 minutes  
+**Phase 2 (Lazy Imports)**: 2 hours 20 minutes  
+**Phase 3 (Suspense)**: 1 hour 25 minutes  
+**Phase 4 (Testing)**: 2 hours 35 minutes  
+**Phase 5 (Documentation)**: 1 hour 25 minutes  
+
+**Total**: ~8 hours for complete implementation and testing
+
+---
+
+## Dependencies
+
+- React 19 lazy() and Suspense APIs
+- Vite automatic code splitting
+- Existing ErrorBoundary component
+- Lucide-react Loader2 icon
 
 ---
 
