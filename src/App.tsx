@@ -325,7 +325,6 @@ export default function App() {
 
       try {
         await syncSignedInProfile(fbUser);
-        const { initFCMForUser } = await import('./lib/fcm');
         void initFCMForUser(fbUser.uid);
       } catch (error) {
         if (classifySyncError(error) === 'fatal') {

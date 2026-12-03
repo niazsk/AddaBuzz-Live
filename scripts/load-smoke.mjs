@@ -3,19 +3,22 @@ const CONCURRENCY = Number(process.env.LOAD_TEST_CONCURRENCY || 10);
 const ITERATIONS = Number(process.env.LOAD_TEST_ITERATIONS || 30);
 
 const requests = [
-  () => fetch(`${BASE_URL}/api/health`),
-  () => fetch(`${BASE_URL}/api/policy/wallet`),
-  () =>
-    fetch(`${BASE_URL}/api/media/session-token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        roomId: 'load_room_1',
-        uid: 'load_user_1',
-        displayName: 'Load Tester',
-        role: 'viewer',
+  { run: () => fetch(`${BASE_URL}/api/health`), expectStatus: 200 },
+  { run: () => fetch(`${BASE_URL}/api/policy/wallet`), expectStatus: 200 },
+  {
+    run: () =>
+      fetch(`${BASE_URL}/api/media/session-token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomId: 'load_room_1',
+          uid: 'load_user_1',
+          displayName: 'Load Tester',
+          role: 'viewer',
+        }),
       }),
-    }),
+    expectStatus: 401,
+  },
 ];
 
 async function run() {
@@ -27,13 +30,13 @@ async function run() {
   async function worker() {
     while (index < ITERATIONS) {
       const current = index++;
-      const req = requests[current % requests.length];
+      const entry = requests[current % requests.length];
       const start = performance.now();
       try {
-        const res = await req();
+        const res = await entry.run();
         const elapsed = performance.now() - start;
         latencies.push(elapsed);
-        if (res.ok) passed += 1;
+        if (res.status === entry.expectStatus) passed += 1;
         else failed += 1;
       } catch {
         latencies.push(performance.now() - start);

@@ -704,6 +704,16 @@ export async function updateOwnProfile(
         if (!agentProfile || !eligible) {
           throw new Error('This user is not an Agent, SP, or Host.');
         }
+        // Check if user already has an agent/host assigned
+        const currentUserProfile = await fetchUserProfile(uid);
+        const alreadyHasAgent = currentUserProfile?.superAgentUid !== undefined;
+        const alreadyHasHost = currentUserProfile?.hostAgencyUid !== undefined;
+        if (alreadyHasAgent || alreadyHasHost) {
+          throw new Error(
+            `This user already has ${alreadyHasHost ? 'a host' : 'an agent'} assigned (${alreadyHasHost ? currentUserProfile.hostAgencyUid : currentUserProfile.superAgentUid}). ` +
+            'Contact the current agent/host to remove the assignment before changing.'
+          );
+        }
         payload.superAgentUid = agentUid;
         payload.hostAgencyUid = agentProfile.isHost ? agentUid : '';
       }
@@ -3771,6 +3781,34 @@ export async function addAgencyMemberDoc(
 ): Promise<void> {
   const memberId = `${superAgent.uid}_${targetUser.uid}`;
   const batch = writeBatch(db);
+
+  // Check if target user already has an agent/host assigned
+  const currentTargetProfile = await fetchUserProfile(targetUser.uid);
+  const alreadyHasAgent = currentTargetProfile?.superAgentUid !== undefined;
+  const alreadyHasHost = currentTargetProfile?.hostAgencyUid !== undefined;
+
+  if (memberType === 'AGENT') {
+    if (alreadyHasHost) {
+      throw new Error(
+        `This user already has a host assigned (${currentTargetProfile.hostAgencyUid}). ` +
+        'Hosts and Agents are mutually exclusive. Remove the host assignment before adding an agent.'
+      );
+    }
+    if (alreadyHasAgent) {
+      throw new Error(
+        `This user already has an agent assigned (${currentTargetProfile.superAgentUid}). ` +
+        'Cannot add another agent.'
+      );
+    }
+  } else {
+    // memberType === 'HOST'
+    if (alreadyHasHost || alreadyHasAgent) {
+      throw new Error(
+        `This user already has ${alreadyHasHost ? 'a host' : 'an agent'} assigned (${alreadyHasHost ? currentTargetProfile.hostAgencyUid : currentTargetProfile.superAgentUid}). ` +
+        'Cannot assign a new host when an agent or host is already present.'
+      );
+    }
+  }
 
   // Update user document
   const userUpdates: Record<string, any> = {

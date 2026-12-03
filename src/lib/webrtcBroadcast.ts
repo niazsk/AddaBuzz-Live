@@ -8,6 +8,7 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
+import { apiUrl } from './apiBase';
 import { db } from './firebase';
 
 const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
@@ -29,7 +30,7 @@ async function getIceServers(): Promise<RTCIceServer[]> {
     return cachedIceServers;
   }
   try {
-    const res = await fetch('/api/rtc/ice-servers');
+    const res = await fetch(apiUrl('/api/rtc/ice-servers'));
     if (res.ok) {
       const data = await res.json() as { iceServers: RTCIceServer[] };
       cachedIceServers = data.iceServers;

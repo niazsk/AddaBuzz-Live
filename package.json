@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/honor.test.ts src/lib/depositPolicy.test.ts src/lib/roomLifecycle.test.ts src/lib/iceServers.test.ts src/lib/rateLimit.test.ts",
+    "test": "tsx --test src/lib/honor.test.ts src/lib/depositPolicy.test.ts src/lib/roomLifecycle.test.ts src/lib/iceServers.test.ts src/lib/rateLimit.test.ts src/lib/firebaseIdToken.test.ts src/lib/apiBase.test.ts",
     "load-test": "node scripts/load-smoke.mjs"
   },
   "dependencies": {

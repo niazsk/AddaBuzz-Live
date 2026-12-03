@@ -1,4 +1,6 @@
 import { RoomMode } from '../types/app';
+import { apiUrl } from './apiBase';
+import { auth } from './firebase';
 
 export interface MediaSessionTokenResponse {
   mode: 'openvidu' | 'local-preview';
@@ -15,9 +17,15 @@ export async function requestMediaSessionToken(params: {
   role: 'host' | 'guest' | 'viewer';
 }): Promise<MediaSessionTokenResponse> {
   try {
-    const res = await fetch('/api/media/session-token', {
+    const idToken = await auth.currentUser?.getIdToken().catch(() => null);
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (idToken) {
+      headers.Authorization = `Bearer ${idToken}`;
+    }
+
+    const res = await fetch(apiUrl('/api/media/session-token'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(params),
     });
     if (!res.ok) {
