@@ -44,7 +44,7 @@ import {
 import { Avatar } from '../ui/Avatar';
 import { GiftArtwork } from '../ui/GiftArtwork';
 import { giftTier, GiftTier, GIFT_BY_ID } from '../../data/gifts';
-import { formatRelativeMs, isPresenceOnline } from '../../lib/chatService';
+import { formatRelativeMs, isPresenceOnline, markConversationReadDoc } from '../../lib/chatService';
 
 interface MessagesViewProps {
   conversations: Conversation[];
@@ -137,6 +137,11 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
   const [listTab, setListTab] = useState<'all' | 'unread' | 'archived'>('all');
+
+  const markConversationRead = useCallback((conversationId: string) => {
+    if (!currentUser) return;
+    void markConversationReadDoc(conversationId, currentUser.uid);
+  }, [currentUser]);
   const [showNewChat, setShowNewChat] = useState(false);
   const [peopleSearch, setPeopleSearch] = useState('');
   const [showGiftTray, setShowGiftTray] = useState(false);
@@ -775,7 +780,10 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   <button
                     key={conv.conversationId}
                     type="button"
-                    onClick={() => onSelectConversation(conv.conversationId)}
+                    onClick={() => {
+                    markConversationRead(conv.conversationId);
+                    onSelectConversation(conv.conversationId);
+                  }}
                     className={`flex w-full items-center gap-3 p-3.5 text-left transition-colors ${
                       isSelected ? 'bg-white/[0.07]' : 'hover:bg-white/[0.03]'
                     }`}
