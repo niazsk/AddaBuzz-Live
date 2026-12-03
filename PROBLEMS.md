@@ -21,11 +21,20 @@ Stack: React 19 + Vite 8 + Express + Firebase + TypeScript 5.7
 
 ## 🔵 Low — Nice to Have
 
-### 2. Firebase/GCP Cloud Infrastructure (RTDB Presence & Billing Budget Alerts)
+### 2. GCP Billing Budget Alerts (Manual Setup Required)
 
 **সমস্যা:**  
-- **RTDB Presence:** `firebase-applet-config.json`-এ `databaseURL` কনফিগার করা নেই (বর্তমানে Firestore-ভিত্তিক `startPresenceHeartbeat` চালু আছে)।
-- **Billing Budget Alerts:** Google Cloud Console → Billing → Budgets & alerts থেকে production budget alert সেট করা বাকি।
+Google Cloud Console-এ monthly budget alert এখনো set করা হয়নি। Production-এ unexpected charges থেকে রক্ষা পেতে এটা দরকার।
+
+**সমাধান:**  
+1. [Google Cloud Console](https://console.cloud.google.com/) → Billing → Budgets & alerts
+2. Create monthly budget ($20 for dev, $200 for prod)
+3. Set alerts at 50%, 75%, 90%, 100%
+4. Add email recipients
+
+**বিস্তারিত:** দেখুন `GCP_INFRASTRUCTURE_SETUP.md`
+
+**Note:** RTDB Presence দরকার নেই - Firestore presence already চালু আছে এবং ভালো কাজ করছে।
 
 ---
 
@@ -36,7 +45,7 @@ Stack: React 19 + Vite 8 + Express + Firebase + TypeScript 5.7
 | 🔴 Critical | 0 | কোনো critical কোড/বিল্ড এরর নেই (`npm test` 24/24 pass) |
 | 🟠 High | 0 | সবগুলো সমাধান হয়েছে |
 | 🟡 Medium | 1 | Large `~2.46 MB` JS bundle (optimization roadmap আছে) |
-| 🔵 Low | 1 | RTDB `databaseURL` ও GCP Billing Budget Alerts |
+| 🔵 Low | 1 | GCP Billing Budget Alerts (manual setup required) |
 
 ---
 
@@ -44,4 +53,7 @@ Stack: React 19 + Vite 8 + Express + Firebase + TypeScript 5.7
 
 ### ~~FCM Mixed Import Warning~~ (Fixed: 2026-12-02)
 `src/lib/fcm.ts`-এর redundant dynamic import সরানো হয়েছে। Build warning আর নেই।
+
+### ~~RTDB Presence Configuration~~ (Resolved: 2026-12-02)
+Decision: Firestore-based presence (`startPresenceHeartbeat`) ভালোভাবে কাজ করছে। RTDB presence optional এবং এখনই দরকার নেই।
 
