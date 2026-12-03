@@ -1,4 +1,4 @@
-# AddaBuzz Live — সমস্যার তালিকা (Problems Report)
+﻿# AddaBuzz Live — সমস্যার তালিকা (Problems Report)
 
 তৈরির তারিখ: ডিসেম্বর ২০২৬  
 Repo: `niazsk/AddaBuzz-Live`  
@@ -8,14 +8,14 @@ Stack: React 19 + Vite 8 + Express + Firebase + TypeScript 5.7
 
 ## 🟡 Medium — সময় পেলে ঠিক করতে হবে
 
-### 1. Production Bundle Size অনেক বড় (`~2.46 MB`) ও `fcm.ts` Mixed Import
+### 1. Production Bundle Size অনেক বড় (`~2.46 MB`)
 
 **সমস্যা:**  
-`vite build` অনুযায়ী main chunk `dist/assets/index-*.js` হলো **2,466.54 kB** (`648.97 kB` gzipped), যা Vite-এর `500 kB` limit-এর চেয়ে অনেক বেশি।  
-এছাড়া [src/App.tsx](file:///d:/Addabuzz%20Project/src/App.tsx)-এ `src/lib/fcm.ts` একইসাথে static ও dynamic import হওয়ায় Vite `[INEFFECTIVE_DYNAMIC_IMPORT]` warning দেয়।
+`vite build` অনুযায়ী main chunk `dist/assets/index-*.js` হলো **2,467 kB** (`649 kB` gzipped), যা Vite-এর `500 kB` limit-এর চেয়ে অনেক বেশি।
 
-**সমাধান:** ভারী views (`LiveRoomView`, `AdminPanelView`, গেমস) `React.lazy()` + `Suspense` দিয়ে code-split করা এবং `fcm.ts` শুধু একভাবে import করা।  
-**ফাইল:** `src/App.tsx`, `vite.config.ts`
+**সমাধান:** ভারী views (`LiveRoomView`, `AdminPanelView`, গেমস) `React.lazy()` + `Suspense` দিয়ে code-split করা।  
+**ফাইল:** `src/App.tsx`, `vite.config.ts`  
+**বিস্তারিত:** দেখুন `BUNDLE_OPTIMIZATION.md`
 
 ---
 
@@ -24,7 +24,7 @@ Stack: React 19 + Vite 8 + Express + Firebase + TypeScript 5.7
 ### 2. Firebase/GCP Cloud Infrastructure (RTDB Presence & Billing Budget Alerts)
 
 **সমস্যা:**  
-- **RTDB Presence:** [firebase-applet-config.json](file:///d:/Addabuzz%20Project/firebase-applet-config.json)-এ `databaseURL` কনফিগার করা নেই (বর্তমানে Firestore-ভিত্তিক `startPresenceHeartbeat` চালু আছে)।
+- **RTDB Presence:** `firebase-applet-config.json`-এ `databaseURL` কনফিগার করা নেই (বর্তমানে Firestore-ভিত্তিক `startPresenceHeartbeat` চালু আছে)।
 - **Billing Budget Alerts:** Google Cloud Console → Billing → Budgets & alerts থেকে production budget alert সেট করা বাকি।
 
 ---
@@ -34,6 +34,14 @@ Stack: React 19 + Vite 8 + Express + Firebase + TypeScript 5.7
 | Priority | সংখ্যা | বিষয় |
 |----------|--------|-------|
 | 🔴 Critical | 0 | কোনো critical কোড/বিল্ড এরর নেই (`npm test` 24/24 pass) |
-| 🟠 High | 0 | সবগুলো সমাধান হয়েছে |
-| 🟡 Medium | 1 | Large `~2.46 MB` JS bundle & `fcm.ts` mixed import |
+| 🟠 High | 0 | সবগুলো সমাধান হয়েছে |
+| 🟡 Medium | 1 | Large `~2.46 MB` JS bundle (optimization roadmap আছে) |
 | 🔵 Low | 1 | RTDB `databaseURL` ও GCP Billing Budget Alerts |
+
+---
+
+## ✅ সমাধান হয়েছে
+
+### ~~FCM Mixed Import Warning~~ (Fixed: 2026-12-02)
+`src/lib/fcm.ts`-এর redundant dynamic import সরানো হয়েছে। Build warning আর নেই।
+
