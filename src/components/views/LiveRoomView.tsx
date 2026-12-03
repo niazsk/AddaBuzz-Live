@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { UserProfileModal } from '../../components/modals/UserProfileModal';
 import {
   Armchair,
   Ban,
@@ -484,8 +483,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const canEditRoomSettings = isOwnerHost || isAdminUser;
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [settingsModTarget, setSettingsModTarget] = useState('');
-  const [viewerProfileOpen, setViewerProfileOpen] = useState(false);
-  const [viewerProfileUid, setViewerProfileUid] = useState('');
   const allowGuestRequests = room.allowGuestRequests !== false;
   const allowViewerComments = room.allowViewerComments !== false;
   const allowGifts = room.allowGifts !== false;
@@ -552,30 +549,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [sendingChat, setSendingChat] = useState(false);
   const [messageMenuId, setMessageMenuId] = useState<string | null>(null);
 
-  const userProfiles = useMemo(() => {
-    const map: Record<string, UserProfile | null> = {};
-    users.forEach((u) => {
-      map[u.uid] = {
-        uid: u.uid,
-        displayName: u.displayName ?? u.username ?? 'Unknown',
-        username: u.username ?? '',
-        avatarUrl: u.avatarUrl,
-        avatarColor: u.avatarColor,
-        bio: u.bio,
-        followersCount: u.followersCount ?? 0,
-        followingCount: u.followingCount ?? 0,
-        isOnline: u.isOnline ?? false,
-        showPresence: u.showPresence ?? false,
-        lastActiveLabel: u.lastActiveLabel ?? '',
-        isNewCreator: u.isNewCreator ?? false,
-        isSuspended: u.isSuspended ?? false,
-        isHost: u.isHost ?? false,
-        profile: u.profile ?? false,
-      } as UserProfile | null;
-    });
-    return map;
-  }, [users, followingUids, blockedUids]);
-
   const mediaHandleRef = useRef<LocalMediaHandle | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -600,7 +573,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [giftTab, setGiftTab] = useState<'all' | GiftTier | 'lucky'>('all');
   const [giftTargetUids, setGiftTargetUids] = useState<string[]>([]);
   const [giftBusy, setGiftBusy] = useState(false);
-  const [selectedSeatNumber, setSelectedSeatNumber] = useState<number | null>(null);
+  const [actionSheetSeat, setActionSheetSeat] = useState<GuestSeat | null>(null);
   const [luckyBoxId, setLuckyBoxId] = useState<string>(Object.values(LUCKY_GIFTS)[0]?.giftId ?? '');
   const [luckyQty, setLuckyQty] = useState<1 | 5 | 10>(1);
   const [luckyBusy, setLuckyBusy] = useState(false);
@@ -1582,21 +1555,59 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               className: 'bg-amber-400/15 text-amber-200 ring-1 ring-amber-300/40 animate-pulse',
             };
 
-  // Every seat must sit on a complete grid row (no ragged gap at the end).
-  // The host is always a 2x2 tile, so total cells = seats + 4; only column
-  // counts that divide that total are considered. The chosen columns then
-  // stretch to the full stage width so no empty band remains at either side.
+  // Staged row plans per capacity (Poppo-style): top rows hold fewer, larger
+  // seats and the bottom row packs the rest. The host is a 2x2 tile occupying
+  // the first two columns of the first two rows.
+  //   8  → 4 + 4            (6-column grid)
+  //   12 → 3 + 3 + 6        (6-column grid)
+  //   16 → 5 + 5 + 6        (8-column grid)
+  //   24 → 6 + 6 + 6 + 6    (8-column grid)
+  // Numbers are column spans: 2 = a double-wide seat.
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const [stageLayout, setStageLayout] = useState({ cols: 4, rowH: 84, tile: 84, gap: 8 });
+  const [stageLayout, setStageLayout] = useState({ cols: 6, rowH: 110, tile: 90, gap: 8 });
   // Compact chrome only when the tiles are genuinely small.
   const compactStage = seats.length > 10 && stageLayout.tile < 118;
+
+  const seatPlan = useMemo(() => {
+    const guests = seats.length;
+    if (guests === 8)
+      return { colCount: 6, rows: [[1, 1, 1, 1], [1, 1, 1, 1]] };
+    if (guests === 12)
+      return {
+        colCount: 6,
+        rows: [[1, 1, 2], [1, 1, 2], [1, 1, 1, 1, 1, 1]],
+      };
+    if (guests === 16)
+      return {
+        colCount: 8,
+        rows: [[1, 1, 1, 1, 2], [1, 1, 1, 1, 2], [1, 1, 1, 1, 2, 2]],
+      };
+    if (guests === 24)
+      return {
+        colCount: 8,
+        rows: [
+          [1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 2, 2],
+          [1, 1, 1, 1, 2, 2],
+        ],
+      };
+    // Fallback for non-standard capacities: even rows of up to 6.
+    const colCount = Math.min(6, Math.max(3, Math.ceil(Math.sqrt(guests))));
+    const rows: number[][] = [];
+    let left = guests;
+    while (left > 0) {
+      const take = Math.min(colCount, left);
+      rows.push(Array.from({ length: take }, () => 1));
+      left -= take;
+    }
+    return { colCount, rows };
+  }, [seats.length]);
 
   useEffect(() => {
     if (isSolo) return;
     const el = stageRef.current;
     if (!el) return;
-
-    const totalCells = seats.length + 4;
 
     const measure = () => {
       const style = window.getComputedStyle(el);
@@ -1605,57 +1616,28 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       const width = Math.max(0, el.clientWidth - padX - 1);
       const height = Math.max(0, el.clientHeight - padY - 1);
       if (width < 80 || height < 80) return;
-
-      // Reference design: a 5-column grid (5 x 4 = 20 cells for a 16-seat
-      // room with the 2x2 host tile), 10-12px gutters.
-      const gap = width < 900 ? 10 : 12;
-      let best = { cols: 4, rowH: 84, tile: 84, gap, score: 0 };
-
-      for (let cols = 4; cols <= totalCells; cols += 1) {
-        if (totalCells % cols !== 0) continue;
-        const rows = totalCells / cols;
-        // Columns always stretch to fill the full stage width, so there is
-        // never empty space on the left or right. Only the row height is
-        // capped to keep the cards from becoming tall slivers.
-        const cellW = (width - (cols - 1) * gap) / cols;
-        const cellH = (height - (rows - 1) * gap) / rows;
-        if (cellW < 36 || cellH < 36) continue;
-
-        const rowH = Math.min(cellH, cellW * 1.32);
-        const ratio = rowH / cellW;
-        // Prefer the 5-column reference layout: divide the area score by how
-        // far the column count sits from 5 (5 cols wins whenever it fits).
-        const score =
-          (cellW * Math.exp(-Math.abs(Math.log(ratio)) * 1.2)) /
-          (1 + Math.abs(cols - 5)) *
-          (rowH < 64 ? 0.75 : 1) *
-          (cellW < 52 ? 0.8 : 1);
-        if (score > best.score) {
-          best = {
-            cols,
-            rowH: Math.floor(rowH),
-            tile: Math.floor(Math.min(cellW, rowH)),
-            gap,
-            score,
-          };
-        }
-      }
-
-      if (best.tile > 0) {
-        setStageLayout({
-          cols: best.cols,
-          rowH: Math.max(28, best.rowH),
-          tile: Math.max(28, best.tile),
-          gap: best.gap,
-        });
-      }
+      const rows = Math.max(1, seatPlan.rows.length);
+      const gap = 8;
+      // Rows stretch to fill the stage height (bounded) so no dead band is
+      // left below the seats.
+      const rowH = Math.max(
+        64,
+        Math.min(124, Math.floor((height - (rows - 1) * gap) / rows))
+      );
+      const colW = (width - (seatPlan.colCount - 1) * gap) / seatPlan.colCount;
+      setStageLayout({
+        cols: seatPlan.colCount,
+        rowH,
+        tile: Math.max(28, Math.floor(Math.min(colW, rowH))),
+        gap,
+      });
     };
 
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isSolo, boardTab, seats.length]);
+  }, [isSolo, boardTab, seatPlan]);
 
   // Gradient-ring icon badges for the seat tiles.
   const seatBadgeTone = {
@@ -2386,10 +2368,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           color={host.avatarColor}
                           avatarUrl={host.avatarUrl}
                           sizePx={Math.min(
-                            60,
+                            110,
                             Math.max(
                               32,
-                              Math.round((stageLayout.rowH * 2 + stageLayout.gap - 62) * 0.55)
+                              Math.round((stageLayout.rowH * 2 + stageLayout.gap - 40) * 0.75)
                             )
                           )}
                           speaking={hostSpeaking}
@@ -2406,12 +2388,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               </div>
             </div>
 
-            {/* Guest seats — name above, gift total below, click-revealed lock controls */}
-            {seats.map((seat) => {
+            {/* Guest seats — name above, gift total below, staged row plan */}
+            {seats.map((seat, seatIdx) => {
               const isOccupied = seat.status === 'OCCUPIED';
               const isLocked = seat.status === 'LOCKED' || seat.isLocked === true;
               const isRequested = seat.status === 'REQUESTED';
-              const isSeatSelected = selectedSeatNumber === seat.seatNumber;
               const canControlSeat = canModerateSeats && !isRequested;
               const isMySeat = Boolean(
                 currentUser && isOccupied && seat.occupantUid === currentUser.uid
@@ -2437,20 +2418,23 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               );
               const avatarPx = Math.max(
                 18,
-                Math.min(54, (seatVisualH - 8) / 1.65, stageLayout.tile - 16)
+                Math.min(80, (seatVisualH - 4) / 1.05, stageLayout.tile - 4)
               );
 
               return (
                 <div
                   key={seat.seatNumber}
                   className="relative h-full min-w-0"
+                  style={{
+                    gridColumn: `span ${seatPlan.rows.flat()[seatIdx] ?? 1}`,
+                  }}
                   onClick={(event) => {
                     if ((event.target as HTMLElement).closest('button')) return;
                     if (canControlSeat) return; // host tap = moderation controls
                     if (!isOccupied || !seat.occupantUid || isMySeat) return;
-                    // Open viewer profile mini-page on seat click
-                    setViewerProfileUid(seat.occupantUid);
-                    setViewerProfileOpen(true);
+                    // Tap an occupied seat → open that guest's profile mini-page
+                    const profile = users.find((u) => u.uid === seat.occupantUid);
+                    if (profile) onOpenProfile(profile);
                   }}
                 >
                   <div className="flex h-full min-w-0 flex-col">
@@ -2468,10 +2452,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     <div
                       className={`group relative min-h-0 flex-1 rounded-[18px] backdrop-blur-md transition-all duration-300 sm:rounded-[22px] ${
                         isOccupied && !seatHasVideo ? 'overflow-visible' : 'overflow-hidden'
-                      } ${
-                        isSeatSelected && canControlSeat
-                          ? 'ring-2 ring-amber-300/60 ring-offset-2 ring-offset-[#0B0D16]'
-                          : ''
                       } ${
                         isOccupied
                           ? seatHasVideo
@@ -2497,22 +2477,21 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                                 : isLocked
                                   ? 'Locked.'
                                   : 'Available.'
-                            } Click to ${isSeatSelected ? 'hide' : 'show'} lock controls.`
+                            } Click to open seat options.`
                           : undefined
                       }
                       onClick={
-                        canControlSeat
-                          ? () =>
-                              setSelectedSeatNumber(isSeatSelected ? null : seat.seatNumber)
+                        canControlSeat && !isMySeat
+                          ? () => setActionSheetSeat(seat)
                           : undefined
                       }
                       onKeyDown={
-                        canControlSeat
+                        canControlSeat && !isMySeat
                           ? (event) => {
                               if (event.target !== event.currentTarget) return;
                               if (event.key !== 'Enter' && event.key !== ' ') return;
                               event.preventDefault();
-                              setSelectedSeatNumber(isSeatSelected ? null : seat.seatNumber);
+                              setActionSheetSeat(seat);
                             }
                           : undefined
                       }
@@ -2548,7 +2527,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                               <MicOff className="h-2 w-2 text-rose-300" />
                             </span>
                           )}
-                          {canModerateSeats && !compactStage && (
+                          {canModerateSeats && (
                             <button
                               type="button"
                               onClick={(event) => {
@@ -2589,7 +2568,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       ) : canControlSeat ? (
                         <div className="absolute inset-0 flex items-center justify-center">
                           <Armchair
-                            className={`h-[62%] w-[62%] max-h-14 max-w-14 ${
+                            className={`h-[78%] w-[78%] ${
                               isLocked ? seatBadgeTone.slate.icon : seatBadgeTone.gold.icon
                             }`}
                             strokeWidth={1.5}
@@ -2608,7 +2587,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           className={`absolute inset-0 h-full w-full transition-all active:scale-[0.98] disabled:opacity-40 ${seatBadgeTone.gold.glow}`}
                         >
                           <Armchair
-                            className={`absolute left-1/2 top-1/2 h-[62%] w-[62%] max-h-14 max-w-14 -translate-x-1/2 -translate-y-1/2 ${seatBadgeTone.gold.icon}`}
+                            className={`absolute left-1/2 top-1/2 h-[78%] w-[78%] -translate-x-1/2 -translate-y-1/2 ${seatBadgeTone.gold.icon}`}
                             strokeWidth={1.5}
                           />
                           <span
@@ -2622,33 +2601,14 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center">
                           <Armchair
-                            className={`h-[62%] w-[62%] max-h-14 max-w-14 ${seatBadgeTone.slate.icon}`}
+                            className={`h-[78%] w-[78%] ${seatBadgeTone.slate.icon}`}
                             strokeWidth={1.5}
                           />
                         </div>
                       )}
 
-                      {canControlSeat && isSeatSelected && (
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onToggleSeatLock(room.roomId, seat);
-                            setSelectedSeatNumber(null);
-                          }}
-                          aria-label={`${isLocked ? 'Unlock' : 'Lock'} seat ${seat.seatNumber}`}
-                          className="absolute bottom-1.5 left-1/2 z-20 inline-flex h-7 -translate-x-1/2 items-center gap-1 rounded-full bg-[#171321]/95 px-2.5 text-[9px] font-bold text-white ring-1 ring-amber-300/40 shadow-lg backdrop-blur-md transition-colors hover:bg-[#241B32]"
-                        >
-                          {isLocked ? (
-                            <Unlock className="h-3 w-3 text-emerald-300" />
-                          ) : (
-                            <Lock className="h-3 w-3 text-amber-300" />
-                          )}
-                          {isLocked ? 'Unlock' : 'Lock'}
-                        </button>
-                      )}
                     </div>
-                    {isOccupied && (
+                    {isOccupied ? (
                       <div
                         className="relative z-20 flex shrink-0 items-center justify-center"
                         style={{ height: seatGiftLabelH }}
@@ -2658,7 +2618,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           compact={compactStage || tinySeat}
                         />
                       </div>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               );
@@ -3551,11 +3511,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
       {/* Live settings bottom sheet */}
       {settingsOpen && (
-        <div className="gfx-sheet absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-[#0F111D]/95 backdrop-blur-2xl border-t border-violet-500/25 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] max-h-[80vh] overflow-y-auto space-y-4">
+        <div className="gfx-sheet absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-[#0F111D]/95 backdrop-blur-2xl border-t border-violet-500/25 px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] max-h-[62vh] overflow-y-auto space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="font-display text-sm font-bold text-white flex items-center gap-1.5">
-                <SlidersHorizontal className="w-4 h-4 text-violet-300" />
+              <h3 className="font-display text-[13px] font-bold text-white flex items-center gap-1.5">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-violet-300" />
                 Live settings
               </h3>
               <p className="text-[10px] text-slate-400 mt-0.5">
@@ -3653,7 +3613,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     void applyMediaPrefs({ noiseSuppression: !mediaPrefs.noiseSuppression })
                   }
                   aria-pressed={mediaPrefs.noiseSuppression}
-                  className="w-full h-10 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] px-3 flex items-center justify-between transition-colors"
+                  className="w-full h-9 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] px-3 flex items-center justify-between transition-colors"
                 >
                   <span className="text-xs text-slate-200">Noise suppression</span>
                   <span
@@ -3674,7 +3634,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     void applyMediaPrefs({ echoCancellation: !mediaPrefs.echoCancellation })
                   }
                   aria-pressed={mediaPrefs.echoCancellation}
-                  className="w-full h-10 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] px-3 flex items-center justify-between transition-colors"
+                  className="w-full h-9 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] px-3 flex items-center justify-between transition-colors"
                 >
                   <span className="text-xs text-slate-200">Echo cancellation</span>
                   <span
@@ -3698,7 +3658,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       saveMediaPrefs(next);
                     }}
                     aria-pressed={mediaPrefs.mirror}
-                    className="w-full h-10 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] px-3 flex items-center justify-between transition-colors"
+                    className="w-full h-9 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] px-3 flex items-center justify-between transition-colors"
                   >
                     <span className="text-xs text-slate-200">Mirror self-view</span>
                     <span
@@ -3738,7 +3698,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               <button
                 type="button"
                 onClick={() => setRemoteMuted((m) => !m)}
-                className="w-full h-10 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] px-3 flex items-center justify-between transition-colors"
+                className="w-full h-9 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] px-3 flex items-center justify-between transition-colors"
               >
                 <span className="text-xs text-slate-200">Room sound</span>
                 <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${remoteMuted ? 'text-amber-300' : 'text-emerald-300'}`}>
@@ -4017,6 +3977,126 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         </div>
       )}
 
+      {/* Seat action sheet — host taps a guest seat (Poppo-style bottom sheet) */}
+      {actionSheetSeat && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center p-4"
+          onClick={() => setActionSheetSeat(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          {/* Transparent backdrop — room stays fully visible; click anywhere to close */}
+          <div className="absolute inset-0" />
+          <div
+            className="gfx-sheet relative w-full max-w-[300px] overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/95 px-3 pt-3 pb-3 shadow-2xl backdrop-blur-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center gap-2">
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-violet-500/30 to-fuchsia-500/20 text-violet-200">
+                <Armchair className="h-3.5 w-3.5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[11px] font-bold text-white">
+                  Seat {actionSheetSeat.seatNumber}
+                  {actionSheetSeat.occupantName ? ` · ${actionSheetSeat.occupantName}` : ''}
+                </p>
+                <p className="text-[9px] text-slate-400">
+                  {actionSheetSeat.status === 'OCCUPIED' ? 'Seat options' : 'Empty seat'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActionSheetSeat(null)}
+                aria-label="Close seat options"
+                className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/[0.07] text-slate-300 hover:bg-white/[0.14]"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {actionSheetSeat.status === 'OCCUPIED' && actionSheetSeat.occupantUid && (
+                <>
+                  <button
+                    type="button"
+                    disabled={isOfflineSimulated}
+                    onClick={() => {
+                      onToggleMuteGuest(room.roomId, actionSheetSeat);
+                      setActionSheetSeat(null);
+                    }}
+                    className="w-full rounded-xl bg-white/[0.05] px-3 py-2.5 text-center text-[13px] font-medium text-white transition-colors hover:bg-white/[0.09] disabled:opacity-40"
+                  >
+                    {actionSheetSeat.isMuted ? 'Unmute mic' : 'Mute mic'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isOfflineSimulated}
+                    onClick={() => {
+                      onToggleSeatLock(room.roomId, actionSheetSeat);
+                      setActionSheetSeat(null);
+                    }}
+                    className="w-full rounded-xl bg-white/[0.05] px-3 py-2.5 text-center text-[13px] font-medium text-white transition-colors hover:bg-white/[0.09] disabled:opacity-40"
+                  >
+                    {actionSheetSeat.isLocked === true ? 'Unlock seat' : 'Lock seat'}
+                  </button>
+                  {actionSheetSeat.occupantUid !== currentUser?.uid && (
+                    <button
+                      type="button"
+                      disabled={isOfflineSimulated}
+                      onClick={() => {
+                        onRemoveGuest(room.roomId, actionSheetSeat.seatNumber);
+                        setActionSheetSeat(null);
+                      }}
+                      className="w-full rounded-xl bg-white/[0.05] px-3 py-2.5 text-center text-[13px] font-medium text-white transition-colors hover:bg-white/[0.09] disabled:opacity-40"
+                    >
+                      Leave the seat
+                    </button>
+                  )}
+                  {!moderators.some((m) => m.uid === actionSheetSeat.occupantUid) && (
+                    <button
+                      type="button"
+                      disabled={isOfflineSimulated}
+                      onClick={() => {
+                        onAddModerator(room.roomId, actionSheetSeat.occupantUid);
+                        setActionSheetSeat(null);
+                      }}
+                      className="w-full rounded-xl bg-white/[0.05] px-3 py-2.5 text-center text-[13px] font-medium text-white transition-colors hover:bg-white/[0.09] disabled:opacity-40"
+                    >
+                      Set up an administrator
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isOfflineSimulated}
+                    onClick={() => {
+                      onKickViewer(room.roomId, actionSheetSeat.occupantUid);
+                      setActionSheetSeat(null);
+                    }}
+                    className="w-full rounded-xl bg-rose-500/10 px-3 py-2.5 text-center text-[13px] font-medium text-rose-300 ring-1 ring-rose-400/25 transition-colors hover:bg-rose-500/20 disabled:opacity-40"
+                  >
+                    Remove from the room
+                  </button>
+                </>
+              )}
+              {actionSheetSeat.status !== 'OCCUPIED' && (
+                <button
+                  type="button"
+                  disabled={isOfflineSimulated}
+                  onClick={() => {
+                    onToggleSeatLock(room.roomId, actionSheetSeat);
+                    setActionSheetSeat(null);
+                  }}
+                  className="w-full rounded-xl bg-white/[0.05] px-3 py-2.5 text-center text-[13px] font-medium text-white transition-colors hover:bg-white/[0.09] disabled:opacity-40"
+                >
+                  {actionSheetSeat.status === 'LOCKED' || actionSheetSeat.isLocked === true
+                    ? 'Unlock seat'
+                    : 'Lock seat'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* End Live Confirmation Dialog */}
       {confirmEndOpen && (
         <div
@@ -4061,29 +4141,4 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       )}
     </div>
   );
-  {/* Viewer profile mini-page — opens when clicking an occupied seat */}
-  {viewerProfileOpen && viewerProfileUid && userProfiles[viewerProfileUid] && (
-    <UserProfileModal
-      user={userProfiles[viewerProfileUid]}
-      isFollowing={followingUids.includes(viewerProfileUid)}
-      isBlocked={blockedUids.includes(viewerProfileUid)}
-      onClose={() => setViewerProfileOpen(false)}
-      onToggleFollow={(uid) => {
-        onToggleFollow(uid);
-        setViewerProfileOpen(false);
-      }}
-      onStartMessage={(user) => {
-        onStartMessage(user);
-        setViewerProfileOpen(false);
-      }}
-      onToggleBlock={(uid) => {
-        onToggleBlock(uid);
-        setViewerProfileOpen(false);
-      }}
-      onReportUser={(user) => {
-        onReportUser(user);
-        setViewerProfileOpen(false);
-      }}
-    />
-  )}
 };

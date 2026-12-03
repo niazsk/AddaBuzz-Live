@@ -20,7 +20,11 @@ CREATE TABLE IF NOT EXISTS conversations (
 
   -- Constraint: ensures each unordered pair exists only once,
   -- with user_one_id < user_two_id for canonical ordering
-  CHECK (user_one_id < user_two_id)
+  CHECK (user_one_id < user_two_id),
+
+  -- Unique pair constraint: lets getOrCreateConversation upsert with
+  -- onConflict: 'user_one_id,user_two_id' without creating duplicates
+  CONSTRAINT conversations_pair_unique UNIQUE (user_one_id, user_two_id)
 );
 
 -- Indexes for fast conversation lookup and sorting by recency

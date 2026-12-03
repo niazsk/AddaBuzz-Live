@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
+  clearIndexedDbPersistence,
   doc,
   getDocFromServer,
   initializeFirestore,
@@ -25,6 +26,30 @@ export const db = initializeFirestore(
   },
   firebaseConfig.firestoreDatabaseId
 );
+
+// One-time purge of poisoned local mutation queues. Writes queued before a
+// rules fix (e.g., game wins that pre-date the wallet-credit rule) can never
+// succeed: their absolute balances and preconditions are stale, so the SDK
+// retries them forever and spams permission errors. Bump CACHE_PURGE_VERSION
+// to force a fresh local cache. Pending writes + cached docs are dropped;
+// server data is untouched and re-syncs immediately.
+const CACHE_PURGE_VERSION = '2026-12-04-game-wins';
+const needsPurge =
+  typeof window !== 'undefined' &&
+  (() => {
+    try {
+      if (localStorage.getItem('fbCachePurge') === CACHE_PURGE_VERSION) return false;
+      localStorage.setItem('fbCachePurge', CACHE_PURGE_VERSION);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+if (needsPurge) {
+  // Runs synchronously at module init, before any listener can attach, so the
+  // SDK's FIFO async queue processes the clear before app subscriptions start.
+  void clearIndexedDbPersistence(db).catch(() => undefined);
+}
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 // Lucky gifts are rolled by the `openLuckyGift` callable so a modified client

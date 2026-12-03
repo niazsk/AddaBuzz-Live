@@ -1,15 +1,17 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { Conversation, Message } from '../types/app';
 
 // Initialize Supabase client using environment variables
-// Follow the project's existing convention: VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://your-project.supabase.co';
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'your-anon-key';
+// (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY in .env)
+const supabaseUrl =
+  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ??
+  'https://your-project.supabase.co';
+const supabaseAnonKey =
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? 'your-anon-key';
 
 export const supabase: SupabaseClient = createClient(supabaseUrl, supabaseAnonKey);
 
 /**
- * Conversation interface matches the Supabase schema.
+ * Conversation row shape (matches the Supabase `conversations` table).
  * user_one_id < user_two_id is enforced by a CHECK constraint.
  */
 export interface Conversation {
@@ -26,7 +28,7 @@ export interface Conversation {
 }
 
 /**
- * Message interface matches the Supabase schema.
+ * Message row shape (matches the Supabase `messages` table).
  */
 export interface Message {
   id: string;
@@ -37,21 +39,21 @@ export interface Message {
   message_type: 'text' | 'image' | 'system';
   media_url?: string | null;
   is_read: boolean;
-  read_at?: string | null; // ISO timestamp, null if not read
+  read_at?: string | null;
   created_at: string;
 }
 
 /**
- * Helper to canonicalize a user pair so (a, b) and (b, a) map to the same conversation.
- * Returns [smallerId, largerId] so the CHECK constraint (user_one_id < user_two_id) is always satisfied.
+ * Canonicalize a user pair so (a, b) and (b, a) map to the same conversation.
+ * Guarantees the CHECK constraint (user_one_id < user_two_id) is satisfied.
  */
 export function normalizeUserPair(uid1: string, uid2: string): [string, string] {
   return uid1 < uid2 ? [uid1, uid2] : [uid2, uid1];
 }
 
 /**
- * Get or create a 1-on-1 conversation between currentUser and anotherUser.
- * Returns the conversation record.
+ * Get or create a 1-on-1 conversation between two users.
+ * The unique pair constraint keeps duplicate conversations out.
  */
 export async function getOrCreateConversation(
   currentUserId: string,
@@ -63,8 +65,7 @@ export async function getOrCreateConversation(
     .from('conversations')
     .upsert(
       { user_one_id: userOne, user_two_id: userTwo },
-      { ignoreDuplicate: true } // avoid unique constraint violations; we use the CHECK
-    }
+      { onConflict: 'user_one_id,user_two_id' }
     )
     .select()
     .single();
@@ -78,8 +79,7 @@ export async function getOrCreateConversation(
 }
 
 /**
- * List all conversations for the current user, sorted by last message timestamp descending.
- * Includes unread counts per participant.
+ * List all conversations for the current user, newest first.
  */
 export async function listConversations(
   currentUserId: string
@@ -88,66 +88,67 @@ export async function listConversations(
     .from('conversations')
     .select('*')
     .or(`user_one_id.eq.${currentUserId},user_two_id.eq.${currentUserId}`)
-    .order('last_message_at', { ascending: false });
+    .order('last_message_at', { ascending: false, nullsFirst: false });
 
   if (error) {
     console.error('Error listing conversations:', error);
     throw error;
   }
 
-  return (data as Conversation[]) || [];
+  return (data as Conversation[]) ?? [];
 }
 
 /**
- * Fetch messages for a given conversation, ordered by created_at ascending.
- * Supports pagination with `before` cursor (message ID).
+ * Fetch messages for a conversation, oldest first.
+ * Supports pagination with a `before` ISO-timestamp cursor.
  */
 export async function fetchMessages(
   conversationId: string,
   options?: { limit?: number; before?: string }
 ): Promise<Message[]> {
-  let query = supabase.from('messages').select('*').eq('conversation_id', conversationId).order('created_at', { ascending: true });
+  let builder = supabase
+    .from('messages')
+    .select('*')
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: true });
 
   if (options?.before) {
-    query = query.lt('created_at', options.before);
+    builder = builder.lt('created_at', options.before);
   }
-
   if (options?.limit) {
-    query = query.limit(options.limit);
+    builder = builder.limit(options.limit);
   }
 
-  const { data, error } = await query;
+  const { data, error } = await builder;
 
   if (error) {
     console.error('Error fetching messages:', error);
     throw error;
   }
 
-  return data as Message[];
+  return (data as Message[]) ?? [];
 }
 
 /**
- * Send a new message in a conversation.
- * Creates the message row and, via trigger, updates the conversation's
- * last_message_text, last_message_at, last_sender_id, and receiver's unread count.
- *
- * If the conversation does not yet exist, it will be created automatically
- * by the upsert in getOrCreateConversation (called by the caller if needed).
+ * Send a message into a conversation.
+ * The DB trigger updates last_message_* and the receiver's unread count.
  */
-export async function sendMessage({
-  conversationId,
-  receiverId,
-  content,
-  messageType = 'text',
-  mediaUrl?: string,
-}: {
+export async function sendMessage(params: {
   conversationId: string;
   receiverId: string;
   content: string;
   messageType?: 'text' | 'image' | 'system';
   mediaUrl?: string;
 }): Promise<Message> {
-  const senderId = (await supabase.auth.getUser()).data.user?.id || '';
+  const {
+    conversationId,
+    receiverId,
+    content,
+    messageType = 'text',
+    mediaUrl,
+  } = params;
+
+  const senderId = (await supabase.auth.getUser()).data.user?.id ?? '';
 
   const { data, error } = await supabase
     .from('messages')
@@ -167,133 +168,110 @@ export async function sendMessage({
     throw error;
   }
 
-  // Optimistically update the conversation's last_message fields.
-  // This mirrors the Supabase trigger behavior on the client side.
-  if (data) {
-    await supabase
-      .from('conversations')
-      .update({
-        last_message_text: data.content,
-        last_message_at: data.created_at,
-        last_sender_id: data.sender_id,
-        // Increment the receiver's unread count.
-        // We determine which column based on whether the receiver matches user_one or user_two;
-        // since we don't have the conversation row here, we'll leave that to the
-        // caller (e.g., after fetchConversations refetches the row).
-      })
-      .eq('id', conversationId);
-
-    // Note: The server-side trigger handles unread count increment automatically.
-  }
-
   return data as Message;
 }
 
 /**
- * Mark a specific message as read, and reset the conversation's unread count
- * for the current user.
- *
- * After calling this, the caller should refetch the conversation list so the
- * unread badges update correctly.
+ * Mark all messages sent to `currentUserId` in this conversation as read
+ * and reset that user's unread count on the conversation row.
  */
 export async function markConversationAsRead(
   conversationId: string,
   currentUserId: string
 ): Promise<void> {
-  // 1. Mark the specific message as read
   const { error: msgError } = await supabase
     .from('messages')
     .update({ is_read: true, read_at: new Date().toISOString() })
     .eq('conversation_id', conversationId)
-    .eq('receiver_id', currentUserId);
+    .eq('receiver_id', currentUserId)
+    .eq('is_read', false);
 
   if (msgError) {
-    console.error('Error marking message read:', msgError);
+    console.error('Error marking messages read:', msgError);
     throw msgError;
   }
 
-  // 2. Reset the current user's unread count on the conversation
-  // We need to figure which unread_count column to reset (unread_count_one or unread_count_two).
-  // Since the conversation row has the CHECK (user_one_id < user_two_id), we can
-  // determine the correct column by comparing user IDs.
-  const { data: conv } = await supabase
+  // Reset the reader's own unread counter (column depends on seat in the pair).
+  const { data: conv, error: convError } = await supabase
     .from('conversations')
     .select('user_one_id, user_two_id')
     .eq('id', conversationId)
     .single();
 
+  if (convError) {
+    console.error('Error fetching conversation for read reset:', convError);
+    return;
+  }
+
   if (conv) {
-    const [userOne, userTwo] = normalizeUserPair(currentUserId, conv.user_one_id);
-    // If currentUserId matches user_one, reset unread_count_one; else reset unread_count_two.
-    // But we don't know the ordering from the conversation row alone without the pair.
-    // A simpler approach: just set both to 0 or let the trigger handle it.
-    // Here we'll set the appropriate column based on a direct comparison.
     const isUserOne = conv.user_one_id === currentUserId;
-    await supabase
+    const { error: resetError } = await supabase
       .from('conversations')
       .update(isUserOne ? { unread_count_one: 0 } : { unread_count_two: 0 })
       .eq('id', conversationId);
+
+    if (resetError) {
+      console.error('Error resetting unread count:', resetError);
+    }
   }
 }
 
 /**
- * Subscribe to new messages in the currently open conversation.
- * Calls the callback whenever a new message is inserted.
- * Returns an unsubscribe function.
+ * Realtime: subscribe to INSERTs on `messages` for one conversation.
+ * Returns an unsubscribe function that removes the channel cleanly.
  */
 export function subscribeNewMessages(
   conversationId: string,
   onMessage: (message: Message) => void
 ): () => void {
-  return supabase
-    .from('messages')
+  const channel = supabase
+    .channel(`messages_${conversationId}`)
     .on(
-      'INSERT',
-      { event: '*', schema: 'public', table: 'messages' },
-      (payload: any) => {
-        // Filter: only notify if the new message belongs to the watched conversation
-        if (payload.new.conversation_id === conversationId) {
-          onMessage(payload.new as Message);
-        }
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'messages',
+        filter: `conversation_id=eq.${conversationId}`,
+      },
+      (payload) => {
+        onMessage(payload.new as Message);
       }
     )
     .subscribe();
 
-  // Note: In a real app, you might also want to subscribe to conversation
-  // updates (last_message_text, last_message_at, unread_count changes)
-  // via the conversations table's INSERT/UPDATE triggers.
+  return () => {
+    void supabase.removeChannel(channel);
+  };
 }
 
 /**
- * Subscribe to conversation list updates.
- * Calls the callback whenever a conversation's last_message_at changes
- * (i.e., a new message was inserted).
- *
- * Returns an unsubscribe function.
+ * Realtime: subscribe to INSERT/UPDATEs on `conversations` involving the
+ * current user (new messages, unread-count changes).
  */
 export function subscribeConversationList(
   currentUserId: string,
   onConversationUpdate: (conversation: Conversation) => void
 ): () => void {
-  return supabase
-    .from('conversations')
+  const channel = supabase
+    .channel(`conversations_${currentUserId}`)
     .on(
-      'UPDATE',
+      'postgres_changes',
       { event: '*', schema: 'public', table: 'conversations' },
-      (payload: any) => {
-        // Filter: only notify if the update involves the current user's conversations
-        const { new: newConv } = payload;
+      (payload) => {
+        const row = (payload.new ?? payload.old) as Conversation | null;
         if (
-          conv.user_one_id === currentUserId ||
-          conv.user_two_id === currentUserId
+          row &&
+          (row.user_one_id === currentUserId ||
+            row.user_two_id === currentUserId)
         ) {
-          onConversationUpdate(newConv as Conversation);
+          onConversationUpdate(row);
         }
       }
     )
     .subscribe();
 
-  // Initial fetch to prime the UI
-  // (caller should call listConversations and iterate)
-  return () => {};
+  return () => {
+    void supabase.removeChannel(channel);
+  };
 }

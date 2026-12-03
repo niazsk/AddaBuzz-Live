@@ -49,6 +49,7 @@ import {
   ensureConversationDoc,
   fetchUserProfile,
   isAdminBootstrapEmail,
+  leaveRoomSeatDoc,
   isBdAgentProfile,
   normalizeSeatCount,
   postRoomMessageDoc,
@@ -1045,6 +1046,22 @@ export default function App() {
     }
   };
 
+  /** Leave the active room: guests also release their stage seat. */
+  const handleLeaveRoom = () => {
+    const me = currentUser;
+    const room = activeRoom;
+    if (me && room) {
+      const seatPool = activeSeats.length > 0 ? activeSeats : room.seats;
+      const mySeat = seatPool.find(
+        (s) => s.status === 'OCCUPIED' && s.occupantUid === me.uid
+      );
+      if (mySeat) {
+        void leaveRoomSeatDoc(room.roomId, mySeat.seatNumber).catch(() => undefined);
+      }
+    }
+    setActiveRoomId(null);
+  };
+
   const handleSendRoomComment = async (roomId: string, text: string) => {
     const me = requireSignedIn();
     if (!me) return;
@@ -1342,6 +1359,7 @@ export default function App() {
   const handleRemoveGuest = async (roomId: string, seatNumber: number) => {
     const seat = activeSeats.find((s) => s.seatNumber === seatNumber);
     const locked = seat?.isLocked === true || seat?.status === 'LOCKED';
+    const occupantUid = seat?.occupantUid ?? '';
     try {
       await updateSeatStateDoc(roomId, seatNumber, {
         status: locked ? 'LOCKED' : 'AVAILABLE',
@@ -1353,7 +1371,16 @@ export default function App() {
         isMuted: false,
         isSpeaking: false,
       });
-      pushToast(`Guest removed from Seat ${seatNumber}`);
+      // Force the guest to leave the room entirely, not just the stage seat.
+      if (occupantUid) {
+        await removeRoomViewerDoc(roomId, occupantUid).catch(() => undefined);
+      }
+      pushToast(
+        'Guest made to leave',
+        occupantUid
+          ? `Seat ${seatNumber} is free and the guest left the room.`
+          : `Guest removed from Seat ${seatNumber}.`
+      );
     } catch (err) {
       pushToast(
         'Remove guest failed',
@@ -1929,7 +1956,7 @@ export default function App() {
           isOfflineSimulated={isOffline}
           blockedUids={blockedUids}
           followingUids={followingUids}
-          onLeaveRoom={() => setActiveRoomId(null)}
+          onLeaveRoom={handleLeaveRoom}
           onEndRoom={handleEndRoom}
           onToggleFollow={handleToggleFollow}
           onSendComment={handleSendRoomComment}
