@@ -93,6 +93,7 @@ import {
   bumpRewardProgress,
   bumpHostRewardProgress,
   updateOwnProfile,
+  updateRoomSettingsDoc,
   updateSeatStateDoc,
 } from './lib/firestoreService';
 import { flushArcadeCredits } from './games/arcade/wallet';
@@ -1392,6 +1393,15 @@ export default function App() {
     }
   };
 
+  const handleUpdateRoomSettings = async (
+    roomId: string,
+    updates: Parameters<typeof updateRoomSettingsDoc>[2]
+  ) => {
+    const me = requireSignedIn();
+    if (!me) return;
+    await updateRoomSettingsDoc(roomId, me, updates);
+  };
+
   const handleAddRoomModerator = async (roomId: string, targetUid: string) => {
     const me = requireSignedIn();
     if (!me) return;
@@ -1936,6 +1946,7 @@ export default function App() {
           onDeleteComment={handleDeleteRoomComment}
           onAddModerator={handleAddRoomModerator}
           onRemoveModerator={handleRemoveRoomModerator}
+          onUpdateRoomSettings={handleUpdateRoomSettings}
           onInviteViewer={handleInviteRoomViewer}
           onReportUser={handleReportRoomUser}
           onToggleBlock={handleToggleBlock}

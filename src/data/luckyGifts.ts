@@ -3,6 +3,8 @@
  * Keeps original exports for backward compatibility with LiveRoomView.tsx,
  * firestoreService.ts, and other modules.
  */
+import type { GiftCatalogItem as AppGiftCatalogItem } from '../types/app';
+
 export type LuckyTier = 'small' | 'nice' | 'big' | 'mega' | 'jackpot';
 
 /** Gift box type - kept for backward compatibility. */
@@ -15,35 +17,33 @@ export type LuckyGiftBox = {
   effect?: string;
 };
 
-/** Original lucky box catalog - kept for backward compatibility. */
-export const LUCKY_GIFTS: Record<string, {
-  giftId: string;
-  name: string;
-  price: number;
-}> = {
-  lucky_bag: { giftId: 'lucky_bag', name: 'Lucky Bag', price: 200 },
-  lucky_bell: { giftId: 'lucky_bell', name: 'Lucky Bell', price: 300 },
-  lucky_clover: { giftId: 'lucky_clover', name: 'Lucky Clover', price: 500 },
-  lucky_coin: { giftId: 'lucky_coin', name: 'Lucky Coin', price: 700 },
-  lucky_lantern: { giftId: 'lucky_lantern', name: 'Lucky Lantern', price: 900 },
-  lucky_egg: { giftId: 'lucky_egg', name: 'Lucky Egg', price: 1000 },
-  lucky_rainbow: { giftId: 'lucky_rainbow', name: 'Lucky Rainbow', price: 1200 },
-  lucky_crown: { giftId: 'lucky_crown', name: 'Lucky Crown', price: 1500 },
-  lucky_comet: { giftId: 'lucky_comet', name: 'Lucky Comet', price: 2000 },
-  lucky_heart: { giftId: 'lucky_heart', name: 'Lucky Heart', price: 2500 },
-  lucky_melody: { giftId: 'lucky_melody', name: 'Lucky Melody', price: 3000 },
-  lucky_jet: { giftId: 'lucky_jet', name: 'Lucky Jet', price: 4000 },
-  lucky_star: { giftId: 'lucky_star', name: 'Lucky Star', price: 5000 },
-  lucky_yacht: { giftId: 'lucky_yacht', name: 'Lucky Yacht', price: 6000 },
-  lucky_castle: { giftId: 'lucky_castle', name: 'Lucky Castle', price: 8000 },
-  lucky_lion: { giftId: 'lucky_lion', name: 'Lucky Lion', price: 10000 },
-  lucky_phoenix: { giftId: 'lucky_phoenix', name: 'Lucky Phoenix', price: 15000 },
-  lucky_dragon: { giftId: 'lucky_dragon', name: 'Lucky Dragon', price: 20000 },
-  lucky_galaxy: { giftId: 'lucky_galaxy', name: 'Lucky Galaxy', price: 30000 },
-  lucky_diamond: { giftId: 'lucky_diamond', name: 'Lucky Diamond', price: 50000 },
-  lucky_treasure: { giftId: 'lucky_treasure', name: 'Lucky Treasure', price: 80000 },
-  lucky_jackpot: { giftId: 'lucky_jackpot', name: 'Lucky Jackpot', price: 100000 },
-  lucky_legend: { giftId: 'lucky_legend', name: 'Lucky Legend', price: 200000 },
+/** Original lucky box catalog - kept for backward compatibility.
+ *  Artwork (imageUrl/accentHex/effect) is required so the Lucky tab in the
+ *  live room can render each box icon. */
+export const LUCKY_GIFTS: Record<string, LuckyGiftBox> = {
+  lucky_bag: { giftId: 'lucky_bag', name: 'Lucky Bag', price: 200, accentHex: '#F0A92E', imageUrl: '/gifts/balloon_gift_box.png', effect: 'confetti' },
+  lucky_bell: { giftId: 'lucky_bell', name: 'Lucky Bell', price: 300, accentHex: '#F59E0B', imageUrl: '/gifts/blooming_ribbons.png', effect: 'confetti' },
+  lucky_clover: { giftId: 'lucky_clover', name: 'Lucky Clover', price: 500, accentHex: '#22C55E', imageUrl: '/gifts/love_drop.png', effect: 'hearts' },
+  lucky_coin: { giftId: 'lucky_coin', name: 'Lucky Coin', price: 700, accentHex: '#EAB308', imageUrl: '/gifts/happy_weekend.png', effect: 'stars' },
+  lucky_lantern: { giftId: 'lucky_lantern', name: 'Lucky Lantern', price: 900, accentHex: '#F97316', imageUrl: '/gifts/moonlight_flower.png', effect: 'glow' },
+  lucky_egg: { giftId: 'lucky_egg', name: 'Lucky Egg', price: 1000, accentHex: '#FBE14A', imageUrl: '/gifts/mystery_firework.png', effect: 'fireworks' },
+  lucky_rainbow: { giftId: 'lucky_rainbow', name: 'Lucky Rainbow', price: 1200, accentHex: '#A78BFA', imageUrl: '/gifts/fountain.png', effect: 'confetti' },
+  lucky_crown: { giftId: 'lucky_crown', name: 'Lucky Crown', price: 1500, accentHex: '#FACC15', imageUrl: '/gifts/royal_crown.png', effect: 'stars' },
+  lucky_comet: { giftId: 'lucky_comet', name: 'Lucky Comet', price: 2000, accentHex: '#38BDF8', imageUrl: '/gifts/fireworks.png', effect: 'fireworks' },
+  lucky_heart: { giftId: 'lucky_heart', name: 'Lucky Heart', price: 2500, accentHex: '#F43F5E', imageUrl: '/gifts/beating_heart.png', effect: 'hearts' },
+  lucky_melody: { giftId: 'lucky_melody', name: 'Lucky Melody', price: 3000, accentHex: '#C084FC', imageUrl: '/gifts/lovely_music.png', effect: 'notes' },
+  lucky_jet: { giftId: 'lucky_jet', name: 'Lucky Jet', price: 4000, accentHex: '#60A5FA', imageUrl: '/gifts/private_jet.png', effect: 'streaks' },
+  lucky_star: { giftId: 'lucky_star', name: 'Lucky Star', price: 5000, accentHex: '#7DD3FC', imageUrl: '/gifts/diamond_tree.png', effect: 'diamonds' },
+  lucky_yacht: { giftId: 'lucky_yacht', name: 'Lucky Yacht', price: 6000, accentHex: '#34D399', imageUrl: '/gifts/luxury_yacht.png', effect: 'aurora' },
+  lucky_castle: { giftId: 'lucky_castle', name: 'Lucky Castle', price: 8000, accentHex: '#818CF8', imageUrl: '/gifts/galaxy_castle.png', effect: 'stars' },
+  lucky_lion: { giftId: 'lucky_lion', name: 'Lucky Lion', price: 10000, accentHex: '#EAB308', imageUrl: '/gifts/golden_lion.png', effect: 'embers' },
+  lucky_phoenix: { giftId: 'lucky_phoenix', name: 'Lucky Phoenix', price: 15000, accentHex: '#FB923C', imageUrl: '/gifts/phoenix_rise.png', effect: 'embers' },
+  lucky_dragon: { giftId: 'lucky_dragon', name: 'Lucky Dragon', price: 20000, accentHex: '#2DD4BF', imageUrl: '/gifts/aurora_dragon.png', effect: 'aurora' },
+  lucky_galaxy: { giftId: 'lucky_galaxy', name: 'Lucky Galaxy', price: 30000, accentHex: '#A855F7', imageUrl: '/gifts/neon_drift.png', effect: 'streaks' },
+  lucky_diamond: { giftId: 'lucky_diamond', name: 'Lucky Diamond', price: 50000, accentHex: '#22D3EE', imageUrl: '/gifts/diamond_ring.png', effect: 'diamonds' },
+  lucky_treasure: { giftId: 'lucky_treasure', name: 'Lucky Treasure', price: 80000, accentHex: '#4ADE80', imageUrl: '/gifts/money_gun.png', effect: 'confetti' },
+  lucky_jackpot: { giftId: 'lucky_jackpot', name: 'Lucky Jackpot', price: 100000, accentHex: '#FDE047', imageUrl: '/gifts/fireworks.png', effect: 'fireworks' },
+  lucky_legend: { giftId: 'lucky_legend', name: 'Lucky Legend', price: 200000, accentHex: '#EC4899', imageUrl: '/gifts/cyber_heart.png', effect: 'aurora' },
 };
 
 /** Original LUCKY_MAX_MULTIPLIER - kept for backward compatibility. */
@@ -110,15 +110,33 @@ export function rollLucky(box: { price: number }): {
   };
 }
 
-/** Original LUCKY_BY_ID - kept for backward compatibility. */
-export const LUCKY_BY_ID: Record<string, {
-  imageUrl: string;
+/** Original LUCKY_BY_ID - kept for backward compatibility.
+ *  Populated so room chat / gift-effect overlays can resolve Lucky artwork. */
+export const LUCKY_BY_ID: Record<string, AppGiftCatalogItem & {
   tier: LuckyTier;
   label: string;
-}> = {};
+}> = Object.fromEntries(
+  Object.values(LUCKY_GIFTS).map((box) => [
+    box.giftId,
+    {
+      giftId: box.giftId,
+      name: box.name,
+      currency: 'COIN' as const,
+      price: box.price,
+      accentHex: box.accentHex ?? '#F59E0B',
+      imageUrl: box.imageUrl ?? '/gifts/balloon_gift_box.png',
+      effect: (box.effect ?? 'burst') as AppGiftCatalogItem['effect'],
+      tier: 'small' as LuckyTier,
+      label: box.name,
+    },
+  ])
+);
 
-/** Original GIFT_BY_ID - kept for backward compatibility. */
-export const GIFT_BY_ID: Record<string, any> = {};
+/** Original GIFT_BY_ID - kept for backward compatibility.
+ *  Populated so any code importing it from here resolves Lucky artwork too. */
+export const GIFT_BY_ID: Record<string, LuckyGiftBox> = Object.fromEntries(
+  Object.values(LUCKY_GIFTS).map((box) => [box.giftId, box])
+);
 
 /**
  * LuckyOpenResult interface - kept for backward compatibility with firestoreService.ts.

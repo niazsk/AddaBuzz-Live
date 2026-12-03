@@ -1233,7 +1233,12 @@ service cloud.firestore {
           isAdmin() ||
           (
             existing().hostUid == request.auth.uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'status', 'viewerCount', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'status', 'viewerCount', 'updatedAt',
+              'isPrivateFollowersOnly', 'mode', 'seatCount',
+              'allowGuestRequests', 'allowViewerComments', 'allowGifts',
+              'hostApprovalForGuests'
+            ])
           ) ||
           (
             existing().status == 'LIVE' &&
@@ -1254,7 +1259,7 @@ service cloud.firestore {
       match /seats/{seatId} {
         allow get: if isValidId(roomId) && isValidId(seatId) && canViewRoom(roomId);
         allow list: if resource.data.seatNumber >= 1 && resource.data.seatNumber <= 24 && canViewRoom(roomId);
-        allow delete: if isAdmin();
+        allow delete: if isAdmin() || isRoomHost(roomId);
         allow create: if isVerifiedUser() &&
           (isRoomHostAfter(roomId) || isAdmin()) &&
           isValidRoomSeat(incoming(), seatId);
@@ -1273,6 +1278,18 @@ service cloud.firestore {
               (get(/databases/$(database)/documents/liveRooms/$(roomId)).data.allowGuestRequests != false ||
                get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostApprovalForGuests == false) &&
               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            ) ||
+            (
+              // Auto-approve: with host approval off a guest takes an open seat directly.
+              existing().status == 'AVAILABLE' &&
+              incoming().status == 'OCCUPIED' &&
+              incoming().occupantUid == request.auth.uid &&
+              canViewRoom(roomId) &&
+              get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostApprovalForGuests == false &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'occupantUid', 'occupantName', 'occupantUsername',
+                'occupantAvatarColor', 'occupantFrameId', 'isMuted', 'isSpeaking', 'updatedAt'
+              ])
             ) ||
             (
               existing().status == 'OCCUPIED' &&

@@ -134,8 +134,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/media/session-token', (req, res) => {
-    app.post('/api/media/session-token', async (req, res) => {
+  app.post('/api/media/session-token', async (req, res) => {
       const idToken = extractBearerToken(req.headers.authorization);
       if (!idToken) {
         res.status(401).json({ error: 'Missing Firebase Authorization Bearer token.' });

@@ -45,6 +45,7 @@ import {
   JoinRequest,
   LiveRoom,
   RoomComment,
+  RoomMode,
   RoomModerator,
   ToastMessage,
   UserProfile,
@@ -80,6 +81,7 @@ import { GiftEffectsOverlay, GiftFx } from '../ui/GiftEffectsOverlay';
 import { RoomChatMessage } from '../ui/RoomChatMessage';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { GIFT_BY_ID, giftTier, GiftTier } from '../../data/gifts';
+import { normalizeSeatCount } from '../../lib/roomLifecycle';
 import {
   LUCKY_BY_ID,
   LUCKY_GIFTS,
@@ -269,13 +271,6 @@ const GuestTileMedia: React.FC<{
   );
 };
 
-type LuckyDrawEntry = LuckyRoll & {
-  key: string;
-  recipientUid: string;
-  recipientName: string;
-  value: number;
-};
-
 const LUCKY_TIER_META: Record<
   string,
   { label: string; text: string; ring: string }
@@ -291,107 +286,83 @@ function formatLuckyMultiplier(multiplier: number): string {
   return Number.isInteger(multiplier) ? String(multiplier) : multiplier.toFixed(1);
 }
 
-/** Result sheet for one batch of Lucky opens (server-returned values only). */
-const LuckyResultOverlay: React.FC<{
-  draws: LuckyDrawEntry[];
-  busy: boolean;
-  onClose: () => void;
-}> = ({ draws, busy, onClose }) => {
-  const totalCoins = draws.reduce((sum, draw) => sum + draw.value, 0);
-  const totalDiamonds = draws.reduce((sum, draw) => sum + draw.diamonds, 0);
-  const newestFirst = [...draws].reverse();
+/** One Lucky result for the floating, non-blocking win banner. */
+type LuckyNotice = {
+  multiplier: number;
+  coins: number;
+  diamonds: number;
+  tier: string;
+  count: number;
+  total: number;
+};
 
-  return (
-    <div
-      className="absolute inset-0 z-40 flex items-end justify-center bg-black/60 px-3 pb-[calc(env(safe-area-inset-bottom)+7rem)] pt-20 backdrop-blur-sm sm:items-center sm:pb-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Lucky open results"
-      onClick={onClose}
+/** Small on/off row used by the host-only Live settings panel. */
+const SettingToggle: React.FC<{
+  label: string;
+  value: boolean;
+  onLabel: string;
+  offLabel: string;
+  disabled?: boolean;
+  onToggle: () => void;
+}> = ({ label, value, onLabel, offLabel, disabled, onToggle }) => (
+  <button
+    type="button"
+    disabled={disabled}
+    onClick={onToggle}
+    className="flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-left transition-colors hover:bg-white/[0.04] disabled:opacity-50"
+  >
+    <span>{label}</span>
+    <span
+      className={`inline-flex items-center gap-1.5 font-semibold ${
+        value ? 'text-emerald-300' : 'text-rose-300'
+      }`}
     >
-      <div
-        className="gfx-sheet w-full max-w-sm overflow-hidden rounded-3xl border border-amber-300/25 bg-[#0B0D16]/95 shadow-[0_24px_80px_-20px_rgba(251,191,36,0.45)]"
-        onClick={(event) => event.stopPropagation()}
+      {value ? onLabel : offLabel}
+      <span
+        className={`relative h-3.5 w-6 rounded-full transition-colors ${
+          value ? 'bg-emerald-400/70' : 'bg-slate-600'
+        }`}
       >
-        <div className="flex items-center gap-2 border-b border-white/10 bg-gradient-to-r from-amber-400/15 via-orange-500/10 to-pink-500/15 px-3 py-2.5">
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-amber-300 to-orange-500 text-[#1A1206]">
-            <Sparkles className="h-3.5 w-3.5" />
+        <span
+          className={`absolute top-0.5 h-2.5 w-2.5 rounded-full bg-white transition-all ${
+            value ? 'left-3' : 'left-0.5'
+          }`}
+        />
+      </span>
+    </span>
+  </button>
+);
+
+/** Compact floating win banner — replaces the old blocking "Lucky Open" sheet.
+ *  It never covers the room; the normal gift effects and chat keep playing. */
+const LuckyWinBanner: React.FC<{ notice: LuckyNotice }> = ({ notice }) => {
+  const meta = LUCKY_TIER_META[notice.tier] ?? LUCKY_TIER_META.small;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-16 z-30 flex justify-center px-4">
+      <div
+        className={`gfx-pop flex items-center gap-2 rounded-full border border-amber-300/40 bg-gradient-to-r from-amber-500/25 via-orange-500/20 to-pink-500/25 px-3.5 py-2 shadow-[0_8px_30px_-12px_rgba(251,191,36,0.9)] backdrop-blur-md ring-1 ${meta.ring}`}
+      >
+        <span
+          className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border border-white/15 bg-[#0A1626] font-display text-[11px] font-black italic ${meta.text}`}
+        >
+          ×{formatLuckyMultiplier(notice.multiplier)}
+        </span>
+        <div className="min-w-0 text-left">
+          <p className={`text-[9px] font-black uppercase tracking-[0.14em] ${meta.text}`}>
+            {meta.label}
+          </p>
+          <p className="font-mono text-[12px] font-black tabular-nums text-white">
+            +{notice.coins.toLocaleString()}{' '}
+            <span className="text-[9px] text-amber-200/80">COINS</span>
+            <span className="mx-1.5 text-white/25">·</span>
+            <span className="text-cyan-300">💎 +{notice.diamonds.toLocaleString()}</span>
+          </p>
+        </div>
+        {notice.total > 1 && (
+          <span className="shrink-0 rounded-full bg-black/30 px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-white/80">
+            {notice.count}/{notice.total}
           </span>
-          <div className="min-w-0">
-            <p className="font-display text-sm font-black tracking-tight text-white">
-              Lucky Open
-            </p>
-            <p className="text-[9px] text-amber-100/70">
-              {busy ? 'Opening…' : `${draws.length} result${draws.length === 1 ? '' : 's'}`}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Lucky results"
-            className="ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.06] text-slate-300 hover:text-white"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        <div className="max-h-[46vh] space-y-1 overflow-y-auto p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {newestFirst.map((draw) => {
-            const meta = LUCKY_TIER_META[draw.tier] ?? LUCKY_TIER_META.small;
-            return (
-              <div
-                key={draw.key}
-                className={`flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.03] px-2 py-1.5 ring-1 ${meta.ring}`}
-              >
-                <span
-                  className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/10 bg-[#0A1626] font-display text-[11px] font-black italic ${meta.text}`}
-                >
-                  ×{formatLuckyMultiplier(draw.multiplier)}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[11px] font-bold text-white">
-                    {draw.recipientName}
-                  </p>
-                  <p className={`text-[8.5px] font-bold uppercase tracking-[0.12em] ${meta.text}`}>
-                    {meta.label}
-                  </p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className="font-mono text-[11px] font-black tabular-nums text-amber-300">
-                    +{draw.value.toLocaleString()}
-                  </p>
-                  <p className="font-mono text-[8.5px] font-bold tabular-nums text-cyan-300">
-                    💎 {draw.diamonds.toLocaleString()}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="border-t border-white/10 px-3 py-2">
-          <div className="flex items-center justify-between text-[10px] font-semibold">
-            <span className="text-slate-400">
-              Total won
-            </span>
-            <span className="font-mono text-[12px] font-black tabular-nums text-amber-200">
-              +{totalCoins.toLocaleString()} Coins
-            </span>
-          </div>
-          <div className="mt-0.5 flex items-center justify-between text-[9px]">
-            <span className="text-slate-500">Recipients keep 2% as Diamonds</span>
-            <span className="font-mono font-bold tabular-nums text-cyan-300">
-              +{totalDiamonds.toLocaleString()} 💎
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="mt-2 h-8 w-full rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 text-[11px] font-extrabold text-[#1A1206] transition-all hover:brightness-110 active:scale-[0.99]"
-          >
-            Collect
-          </button>
-        </div>
+        )}
       </div>
     </div>
   );
@@ -434,6 +405,18 @@ interface LiveRoomViewProps {
   onDeleteComment: (roomId: string, comment: RoomComment) => void;
   onAddModerator: (roomId: string, uid: string) => void;
   onRemoveModerator: (roomId: string, uid: string) => void;
+  onUpdateRoomSettings: (
+    roomId: string,
+    updates: {
+      isPrivateFollowersOnly?: boolean;
+      mode?: RoomMode;
+      seatCount?: number;
+      allowGuestRequests?: boolean;
+      allowViewerComments?: boolean;
+      allowGifts?: boolean;
+      hostApprovalForGuests?: boolean;
+    }
+  ) => Promise<void>;
   onInviteViewer: (uid: string) => void;
   onReportUser: (uid: string) => void;
   onToggleBlock: (uid: string) => void;
@@ -475,6 +458,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   onDeleteComment,
   onAddModerator,
   onRemoveModerator,
+  onUpdateRoomSettings,
   onInviteViewer,
   onReportUser,
   onToggleBlock,
@@ -496,9 +480,34 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   );
   const canModerate = isOwnerHost || isAdminUser || isModerator;
   const canModerateSeats = canModerate;
+  const canEditRoomSettings = isOwnerHost || isAdminUser;
+  const [settingsBusy, setSettingsBusy] = useState(false);
+  const [settingsModTarget, setSettingsModTarget] = useState('');
   const allowGuestRequests = room.allowGuestRequests !== false;
   const allowViewerComments = room.allowViewerComments !== false;
   const allowGifts = room.allowGifts !== false;
+  const hostApprovalForGuests = room.hostApprovalForGuests !== false;
+
+  /** Persist one room setting (host / admin only). */
+  const updateSetting = async (
+    label: string,
+    updates: Parameters<typeof onUpdateRoomSettings>[1]
+  ) => {
+    if (!canEditRoomSettings || settingsBusy || isOfflineSimulated) return;
+    setSettingsBusy(true);
+    try {
+      await onUpdateRoomSettings(room.roomId, updates);
+      pushToast('Room settings updated', label, 'success');
+    } catch (error) {
+      pushToast(
+        'Could not update settings',
+        error instanceof Error ? error.message : 'Please try again.',
+        'error'
+      );
+    } finally {
+      setSettingsBusy(false);
+    }
+  };
   const mySeat = useMemo(
     () =>
       currentUser
@@ -568,8 +577,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [luckyBoxId, setLuckyBoxId] = useState<string>(Object.values(LUCKY_GIFTS)[0]?.giftId ?? '');
   const [luckyQty, setLuckyQty] = useState<1 | 5 | 10>(1);
   const [luckyBusy, setLuckyBusy] = useState(false);
-  const [luckyDraws, setLuckyDraws] = useState<LuckyDrawEntry[]>([]);
-  const [luckyResultOpen, setLuckyResultOpen] = useState(false);
+  const [luckyNotice, setLuckyNotice] = useState<LuckyNotice | null>(null);
+  const luckyNoticeTimerRef = useRef<number | null>(null);
   const luckyBox = Object.values(LUCKY_GIFTS).find((b) => b.giftId === luckyBoxId) ?? Object.values(LUCKY_GIFTS)[0];
   const selectedGift = gifts.find((g) => g.giftId === selectedGiftId) ?? null;
   const visibleGifts =
@@ -748,7 +757,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     if (newest.id !== seenGiftIdRef.current) {
       seenGiftIdRef.current = newest.id;
       const gift =
-        (newest.giftId ? GIFT_BY_ID[newest.giftId] : undefined) ??
+        (newest.giftId ? GIFT_BY_ID.get(newest.giftId) : undefined) ??
         (newest.giftId ? LUCKY_BY_ID[newest.giftId] : undefined) ??
         gifts.find((g) => g.name === newest.giftName);
       if (!gift) return;
@@ -783,11 +792,26 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   useEffect(() => {
     return () => {
       if (receivedTimerRef.current) window.clearTimeout(receivedTimerRef.current);
+      if (luckyNoticeTimerRef.current) window.clearTimeout(luckyNoticeTimerRef.current);
     };
   }, []);
 
   const handleGiftFxExpire = (key: string) => {
     setGiftFx((prev) => prev.filter((f) => f.key !== key));
+  };
+
+  /** Show one Lucky result as a brief floating banner (no blocking result page). */
+  const showLuckyNotice = (roll: LuckyRoll, diamonds: number, count: number, total: number) => {
+    setLuckyNotice({
+      multiplier: roll.multiplier,
+      coins: roll.senderReturnCoins,
+      diamonds,
+      tier: roll.tier,
+      count,
+      total,
+    });
+    if (luckyNoticeTimerRef.current) window.clearTimeout(luckyNoticeTimerRef.current);
+    luckyNoticeTimerRef.current = window.setTimeout(() => setLuckyNotice(null), 4200);
   };
 
   // Each selected guest receives the requested quantity of independent rolls.
@@ -815,9 +839,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     }
 
     setLuckyBusy(true);
-    setLuckyDraws([]);
-    const collected: LuckyDrawEntry[] = []
-    // luckyResultOpen will be set to true when first delivery succeeds;
     let opened = 0;
     let failed = 0;
     let won = 0;
@@ -836,16 +857,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         opened += 1;
         won += roll.senderReturnCoins;
         diamonds += returned;
-        collected.push({
-          ...roll,
-          value: roll.senderReturnCoins,
-          diamonds: returned,
-          key: `d${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
-          recipientUid: target.uid,
-          recipientName: target.name,
-        });
-        setLuckyDraws([...collected]);
-        setLuckyResultOpen(true);
+        showLuckyNotice(roll, returned, opened, deliveries.length);
         if (i < deliveries.length - 1) {
           await new Promise((resolve) => setTimeout(resolve, 380));
         }
@@ -1459,24 +1471,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     setKickTargetUid(null);
     onKickViewer(room.roomId, viewerUid);
     setViewerUids((prev) => prev.filter((uid) => uid !== viewerUid));
-  };
-
-  const handleMuteAllGuests = () => {
-    seats.forEach((seat) => {
-      if (seat.status === 'OCCUPIED' && !seat.isMuted) onToggleMuteGuest(room.roomId, seat);
-    });
-  };
-
-  const handleLockAllSeats = () => {
-    seats.forEach((seat) => {
-      if (seat.status === 'AVAILABLE') onToggleSeatLock(room.roomId, seat);
-    });
-  };
-
-  const handleUnlockAllSeats = () => {
-    seats.forEach((seat) => {
-      if (seat.status === 'LOCKED') onToggleSeatLock(room.roomId, seat);
-    });
   };
 
   const occupiedCount = seats.filter((s) => s.status === 'OCCUPIED').length;
@@ -2777,14 +2771,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       {/* Gift effects overlay (particles + banners + cinematic gifts) */}
       <GiftEffectsOverlay fx={giftFx} onExpire={handleGiftFxExpire} />
 
-      {/* Lucky results (server-rolled): shown as soon as each open returns */}
-      {luckyResultOpen && luckyDraws.length > 0 && (
-        <LuckyResultOverlay
-          draws={luckyDraws}
-          busy={luckyBusy}
-          onClose={() => setLuckyResultOpen(false)}
-        />
-      )}
+      {/* Lucky results: compact floating banner, never blocks the room */}
+      {luckyNotice && <LuckyWinBanner notice={luckyNotice} />}
 
       {/* Recipient feedback: exact Diamonds earned */}
       {receivedNotice && (
@@ -2876,11 +2864,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           <span className="mr-2 text-xs font-bold text-amber-200">
                             {comment.displayName}
                           </span>
-                          {(GIFT_BY_ID[comment.giftId] ??
+                          {(GIFT_BY_ID.get(comment.giftId) ??
                             LUCKY_BY_ID[comment.giftId]) && (
                             <GiftArtwork
                               src={
-                                (GIFT_BY_ID[comment.giftId] ??
+                                (GIFT_BY_ID.get(comment.giftId) ??
                                   LUCKY_BY_ID[comment.giftId])!.imageUrl
                               }
                               size={22}
@@ -2976,11 +2964,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           className="inline-flex w-fit max-w-full flex-wrap items-center gap-x-1 gap-y-0.5 rounded-[10px] bg-amber-950/25 px-2 py-1 ring-1 ring-amber-300/15 backdrop-blur-sm"
                         >
                           {comment.giftId &&
-                            (GIFT_BY_ID[comment.giftId] ??
+                            (GIFT_BY_ID.get(comment.giftId) ??
                               LUCKY_BY_ID[comment.giftId]) && (
                               <GiftArtwork
                                 src={
-                                  (GIFT_BY_ID[comment.giftId] ??
+                                  (GIFT_BY_ID.get(comment.giftId) ??
                                     LUCKY_BY_ID[comment.giftId])!.imageUrl
                                 }
                                 size={16}
@@ -3541,7 +3529,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 <SlidersHorizontal className="w-4 h-4 text-violet-300" />
                 Live settings
               </h3>
-              <p className="text-[10px] text-slate-400 mt-0.5">Changes apply to this device only.</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">
+                {canEditRoomSettings
+                  ? 'Changes apply to everyone in this room.'
+                  : 'Only the host can change room settings.'}
+              </p>
             </div>
             <button
               type="button"
@@ -3728,102 +3720,194 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             </div>
           )}
 
-          {canModerateSeats && !isSolo && (
-            <div className="space-y-1.5">
-              <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Stage controls</h4>
-              <button
-                type="button"
-                onClick={handleMuteAllGuests}
-                disabled={!seats.some((s) => s.status === 'OCCUPIED' && !s.isMuted)}
-                className="w-full h-10 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-40 border border-white/[0.07] px-3 flex items-center justify-between transition-colors"
-              >
-                <span className="text-xs text-slate-200">Mute all guests</span>
-                <MicOff className="w-3.5 h-3.5 text-rose-300" />
-              </button>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleLockAllSeats}
-                  disabled={!seats.some((s) => s.status === 'AVAILABLE')}
-                  className="h-10 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-40 border border-white/[0.07] text-[11px] font-semibold text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Lock className="w-3.5 h-3.5" /> Lock seats
-                </button>
-                <button
-                  type="button"
-                  onClick={handleUnlockAllSeats}
-                  disabled={!seats.some((s) => s.status === 'LOCKED')}
-                  className="h-10 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-40 border border-white/[0.07] text-[11px] font-semibold text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Unlock className="w-3.5 h-3.5" /> Unlock seats
-                </button>
-              </div>
-            </div>
-          )}
-
           <div className="space-y-1.5">
-            <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Room</h4>
+            <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+              <span>Room</span>
+              {!canEditRoomSettings && (
+                <span className="text-[9px] normal-case tracking-normal text-slate-500">
+                  Host controls
+                </span>
+              )}
+            </h4>
             <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] px-3 py-2.5 space-y-1.5 text-[11px] text-slate-300">
-              <p className="flex items-center justify-between gap-2">
-                <span>Privacy</span>
-                <span className="font-semibold text-white">
-                  {room.isPrivateFollowersOnly ? 'Followers only' : 'Public'}
-                </span>
-              </p>
-              <p className="flex items-center justify-between gap-2">
+              <SettingToggle
+                label="Privacy"
+                value={!room.isPrivateFollowersOnly}
+                onLabel="Public"
+                offLabel="Followers only"
+                disabled={!canEditRoomSettings || settingsBusy || isOfflineSimulated}
+                onToggle={() =>
+                  void updateSetting(
+                    room.isPrivateFollowersOnly ? 'Room is now public.' : 'Room is now followers only.',
+                    { isPrivateFollowersOnly: !room.isPrivateFollowersOnly }
+                  )
+                }
+              />
+              <div className="flex items-center justify-between gap-2 py-1">
                 <span>Mode</span>
-                <span className="font-semibold text-white">
-                  {room.mode === 'VIDEO'
-                    ? 'Video live'
-                    : room.mode === 'AUDIO'
-                    ? 'Audio board'
-                    : 'Multi-guest board'}
-                </span>
-              </p>
+                <select
+                  value={room.mode}
+                  disabled={!canEditRoomSettings || settingsBusy || isOfflineSimulated}
+                  onChange={(event) =>
+                    void updateSetting('Room mode changed.', {
+                      mode: event.target.value as RoomMode,
+                    })
+                  }
+                  className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-[11px] font-semibold text-white focus:outline-none focus:border-violet-400/60 disabled:opacity-50"
+                >
+                  <option value="VIDEO">Video live</option>
+                  <option value="AUDIO">Audio board</option>
+                  <option value="MULTI_GUEST">Multi-guest board</option>
+                </select>
+              </div>
               {!isSolo && (
                 <>
-                  <p className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 py-1">
                     <span>Seats</span>
-                    <span className="font-semibold text-white">
-                      {occupiedCount}/{seats.length} occupied
+                    <span className="flex items-center gap-1.5">
+                      <span className="font-semibold text-white">
+                        {occupiedCount}/{seats.length} occupied
+                      </span>
+                      <select
+                        value={normalizeSeatCount(room.seatCount)}
+                        disabled={!canEditRoomSettings || settingsBusy || isOfflineSimulated}
+                        onChange={(event) =>
+                          void updateSetting(
+                            `Seat capacity set to ${event.target.value}.`,
+                            { seatCount: Number(event.target.value) }
+                          )
+                        }
+                        className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-[11px] font-semibold text-white focus:outline-none focus:border-violet-400/60 disabled:opacity-50"
+                      >
+                        <option value={8}>8</option>
+                        <option value={12}>12</option>
+                        <option value={16}>16</option>
+                        <option value={24}>24</option>
+                      </select>
                     </span>
-                  </p>
-                  <p className="flex items-center justify-between gap-2">
-                    <span>Guest requests</span>
-                    <span className={`font-semibold ${allowGuestRequests ? 'text-emerald-300' : 'text-rose-300'}`}>
-                      {allowGuestRequests ? 'Allowed' : 'Closed'}
-                    </span>
-                  </p>
-                  <p className="flex items-center justify-between gap-2">
-                    <span>Seat approval</span>
-                    <span className="font-semibold text-white">Host approval</span>
-                  </p>
+                  </div>
+                  <SettingToggle
+                    label="Guest requests"
+                    value={allowGuestRequests}
+                    onLabel="Allowed"
+                    offLabel="Closed"
+                    disabled={!canEditRoomSettings || settingsBusy || isOfflineSimulated}
+                    onToggle={() =>
+                      void updateSetting(
+                        allowGuestRequests ? 'Guest requests closed.' : 'Guest requests allowed.',
+                        { allowGuestRequests: !allowGuestRequests }
+                      )
+                    }
+                  />
+                  <SettingToggle
+                    label="Seat approval"
+                    value={hostApprovalForGuests}
+                    onLabel="Host approval"
+                    offLabel="Auto approve"
+                    disabled={!canEditRoomSettings || settingsBusy || isOfflineSimulated}
+                    onToggle={() =>
+                      void updateSetting(
+                        hostApprovalForGuests
+                          ? 'Guests can now join seats without approval.'
+                          : 'Host approval is now required.',
+                        { hostApprovalForGuests: !hostApprovalForGuests }
+                      )
+                    }
+                  />
                 </>
               )}
-              <p className="flex items-center justify-between gap-2">
-                <span>Viewer chat</span>
-                <span className={`font-semibold ${allowViewerComments ? 'text-emerald-300' : 'text-rose-300'}`}>
-                  {allowViewerComments ? 'Allowed' : 'Read only'}
-                </span>
-              </p>
-              <p className="flex items-center justify-between gap-2">
-                <span>Gifts</span>
-                <span className={`font-semibold ${allowGifts ? 'text-emerald-300' : 'text-rose-300'}`}>
-                  {allowGifts ? 'Allowed' : 'Disabled'}
-                </span>
-              </p>
-              {canModerateSeats && (
-                <p className="flex items-center justify-between gap-2">
-                  <span>Moderators</span>
-                  <span className="font-semibold text-white">
-                    {moderators.length === 0 ? 'None yet' : `${moderators.length} assigned`}
-                  </span>
-                </p>
+              <SettingToggle
+                label="Viewer chat"
+                value={allowViewerComments}
+                onLabel="Allowed"
+                offLabel="Read only"
+                disabled={!canEditRoomSettings || settingsBusy || isOfflineSimulated}
+                onToggle={() =>
+                  void updateSetting(
+                    allowViewerComments ? 'Viewer chat is now read only.' : 'Viewer chat is now allowed.',
+                    { allowViewerComments: !allowViewerComments }
+                  )
+                }
+              />
+              <SettingToggle
+                label="Gifts"
+                value={allowGifts}
+                onLabel="Allowed"
+                offLabel="Disabled"
+                disabled={!canEditRoomSettings || settingsBusy || isOfflineSimulated}
+                onToggle={() =>
+                  void updateSetting(
+                    allowGifts ? 'Gifts are now disabled.' : 'Gifts are now allowed.',
+                    { allowGifts: !allowGifts }
+                  )
+                }
+              />
+              {canEditRoomSettings && (
+                <div className="pt-1 border-t border-white/[0.06]">
+                  <p className="flex items-center justify-between gap-2 mb-1.5">
+                    <span>Moderators</span>
+                    <span className="font-semibold text-white">
+                      {moderators.length === 0 ? 'None yet' : `${moderators.length} assigned`}
+                    </span>
+                  </p>
+                  {moderators.length > 0 && (
+                    <div className="space-y-1 mb-1.5">
+                      {moderators.map((mod) => (
+                        <div
+                          key={mod.uid}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-white/[0.04] px-2 py-1"
+                        >
+                          <span className="truncate text-[11px] text-white">
+                            {mod.displayName || mod.username}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={isOfflineSimulated}
+                            onClick={() => onRemoveModerator(room.roomId, mod.uid)}
+                            className="shrink-0 text-[10px] font-bold text-rose-300 hover:text-rose-200 disabled:opacity-50"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={settingsModTarget}
+                      onChange={(event) => setSettingsModTarget(event.target.value)}
+                      disabled={isOfflineSimulated}
+                      className="min-w-0 flex-1 h-8 rounded-lg border border-white/10 bg-black/40 px-2 text-[11px] text-white focus:outline-none disabled:opacity-50"
+                    >
+                      <option value="">Select a viewer…</option>
+                      {viewerUids
+                        .filter((uid) => uid !== room.hostUid && !moderators.some((m) => m.uid === uid))
+                        .map((uid) => {
+                          const person = users.find((u) => u.uid === uid);
+                          return (
+                            <option key={uid} value={uid}>
+                              {person?.displayName || person?.username || uid.slice(0, 8)}
+                            </option>
+                          );
+                        })}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!settingsModTarget || isOfflineSimulated}
+                      onClick={() => {
+                        onAddModerator(room.roomId, settingsModTarget);
+                        setSettingsModTarget('');
+                      }}
+                      className="h-8 shrink-0 rounded-lg bg-violet-500/20 px-3 text-[11px] font-bold text-violet-200 hover:bg-violet-500/30 disabled:opacity-50"
+                    >
+                      Add
+                    </button>
+                  </div>
+                </div>
               )}
-              <p className="text-[10px] text-slate-500 pt-0.5">
-                Room settings are chosen when the room is created. Report abuse from the room
-                rail — repeated violations may remove live access.
-              </p>
+              {settingsBusy && (
+                <p className="text-[10px] text-violet-200/80 pt-0.5">Saving…</p>
+              )}
             </div>
           </div>
         </div>

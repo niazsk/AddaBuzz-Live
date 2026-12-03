@@ -1143,6 +1143,113 @@ export async function createLiveRoomDoc(
   return roomId;
 }
 
+/** Fields the host may change while a room is live. */
+export interface RoomSettingsUpdate {
+  isPrivateFollowersOnly?: boolean;
+  mode?: RoomMode;
+  seatCount?: number;
+  allowGuestRequests?: boolean;
+  allowViewerComments?: boolean;
+  allowGifts?: boolean;
+  hostApprovalForGuests?: boolean;
+}
+
+/** Persist live-room settings. Only the room host (or a platform admin) may
+ *  call this. Seat-capacity changes add/remove the matching seat documents. */
+export async function updateRoomSettingsDoc(
+  roomId: string,
+  actor: UserProfile,
+  updates: RoomSettingsUpdate
+): Promise<void> {
+  const path = `liveRooms/${roomId}`;
+  try {
+    await runTransaction(db, async (tx) => {
+      const roomRef = doc(db, 'liveRooms', roomId);
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) throw new Error('Room not found.');
+      const data = snap.data()!;
+      const isAdmin =
+        isAdminBootstrapEmail(auth.currentUser?.email) &&
+        auth.currentUser?.emailVerified === true;
+      if (data.hostUid !== actor.uid && !isAdmin) {
+        throw new Error('Only the host can change room settings.');
+      }
+      if (data.status !== 'LIVE' && !isAdmin) {
+        throw new Error('Only live rooms can be changed.');
+      }
+
+      const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      if (updates.isPrivateFollowersOnly !== undefined) {
+        patch.isPrivateFollowersOnly = Boolean(updates.isPrivateFollowersOnly);
+      }
+      if (updates.mode !== undefined) {
+        patch.mode = updates.mode;
+      }
+      if (updates.allowGuestRequests !== undefined) {
+        patch.allowGuestRequests = Boolean(updates.allowGuestRequests);
+      }
+      if (updates.allowViewerComments !== undefined) {
+        patch.allowViewerComments = Boolean(updates.allowViewerComments);
+      }
+      if (updates.allowGifts !== undefined) {
+        patch.allowGifts = Boolean(updates.allowGifts);
+      }
+      if (updates.hostApprovalForGuests !== undefined) {
+        patch.hostApprovalForGuests = Boolean(updates.hostApprovalForGuests);
+      }
+
+      if (updates.seatCount !== undefined) {
+        const next = normalizeSeatCount(updates.seatCount);
+        const current = normalizeSeatCount(data.seatCount);
+        if (next !== current) {
+          if (next > current) {
+            for (let i = current + 1; i <= next; i += 1) {
+              tx.set(doc(db, 'liveRooms', roomId, 'seats', `seat_${i}`), {
+                seatNumber: i,
+                status: 'AVAILABLE',
+                isLocked: false,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          } else {
+            const removeSnaps = await Promise.all(
+              Array.from({ length: current - next }, (_, idx) =>
+                tx.get(doc(db, 'liveRooms', roomId, 'seats', `seat_${next + idx + 1}`))
+              )
+            );
+            if (
+              removeSnaps.some(
+                (s) =>
+                  s.exists() &&
+                  (s.data().status === 'OCCUPIED' || s.data().status === 'REQUESTED')
+              )
+            ) {
+              throw new Error('Remove guests from the extra seats before reducing capacity.');
+            }
+            removeSnaps.forEach((s, idx) => {
+              if (s.exists()) tx.delete(s.ref);
+            });
+          }
+          patch.seatCount = next;
+        }
+      }
+
+      tx.update(roomRef, patch);
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.startsWith('Room not') ||
+        error.message.startsWith('Only the host') ||
+        error.message.startsWith('Only live rooms') ||
+        error.message.startsWith('Remove guests'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function endLiveRoomDoc(roomId: string): Promise<void> {
   try {
     await runTransaction(db, async (tx) => {
@@ -1400,6 +1507,23 @@ export async function requestRoomSeatDoc(
       }
       if (seatData.status !== 'AVAILABLE' || seatData.isLocked === true) {
         throw new Error(`Seat ${seatNumber} is no longer available.`);
+      }
+
+      // With host approval disabled the guest joins immediately; no join
+      // request is created and no moderator action is needed.
+      if (roomData.hostApprovalForGuests === false) {
+        tx.update(seatRef, {
+          status: 'OCCUPIED',
+          occupantUid: user.uid,
+          occupantName: clampStr(user.displayName, 64),
+          occupantUsername: clampStr(user.username, 32),
+          occupantAvatarColor: clampStr(user.avatarColor, 24),
+          occupantFrameId: clampStr(user.frameId ?? 'none', 48),
+          isMuted: false,
+          isSpeaking: true,
+          updatedAt: serverTimestamp(),
+        });
+        return 'joined' as const;
       }
 
       tx.update(seatRef, {
