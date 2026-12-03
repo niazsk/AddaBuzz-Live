@@ -1,0 +1,21 @@
+﻿// Lazy loaded views - will be code-split into separate chunks
+const AdminPanelView = React.lazy(() => import('./components/views/AdminPanelView'));
+const GoldenFlowerView = React.lazy(() => import('./components/views/GoldenFlowerView'));
+const GfHistoryView = React.lazy(() => import('./components/views/GfHistoryView'));
+const CoinFlipView = React.lazy(() => import('./components/views/CoinFlipView'));
+const BingoView = React.lazy(() => import('./components/views/BingoView'));
+const PlinkoView = React.lazy(() => import('./components/views/PlinkoView'));
+const CrashView = React.lazy(() => import('./components/views/CrashView'));
+const MinesView = React.lazy(() => import('./components/views/MinesView'));
+const HiLoView = React.lazy(() => import('./components/views/HiLoView'));
+const RouletteView = React.lazy(() => import('./components/views/RouletteView'));
+const GameHistoryView = React.lazy(() => import('./components/views/GameHistoryView'));
+const AgencyRewardView = React.lazy(() => import('./components/views/AgencyRewardView'));
+const SuperAgencyManagementView = React.lazy(() => import('./components/views/SuperAgencyManagementView'));
+const AgentPromoteView = React.lazy(() => import('./components/views/AgentPromoteView'));
+const AgentRankingView = React.lazy(() => import('./components/views/AgentRankingView'));
+const RankView = React.lazy(() => import('./components/views/RankView'));
+const HonorLevelView = React.lazy(() => import('./components/views/HonorLevelView'));
+const SalaryView = React.lazy(() => import('./components/views/SalaryView'));
+const DepositView = React.lazy(() => import('./components/views/DepositView'));
+const CoinsConvertView = React.lazy(() => import('./components/views/CoinsConvertView'));
