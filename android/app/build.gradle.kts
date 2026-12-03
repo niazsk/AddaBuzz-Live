@@ -9,9 +9,23 @@ android {
     defaultConfig {
         applicationId = "com.addabuzz.live"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 35
         versionCode = 5
         versionName = "1.0.4"
+        // App signing configuration (generate keystore and set env vars)
+        signingConfigs {
+            create("release") {
+                storeFile = file("../addabuzz-release.keystore")
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = "addabuzz"
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+        buildTypes {
+            release {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 
     buildTypes {
