@@ -1,4 +1,4 @@
-﻿# AddaBuzz Live — Problems Report
+# AddaBuzz Live — Problems Report
 
 **Last Updated**: December 2, 2026  
 **Repo**: `niazsk/AddaBuzz-Live`  
@@ -11,37 +11,20 @@
 | Category | Status |
 |----------|--------|
 | 🌐 Web App | 🟢 ALL CLEAR |
-| 📱 Android APK | 🟡 9 ISSUES REMAINING |
+| 📱 Android APK | 🟡 8 ISSUES REMAINING |
 
 | Priority | Count |
 |----------|-------|
-| 🔴 Critical | 1 |
+| 🔴 Critical | 0 |
 | 🟠 High | 3 |
 | 🟡 Medium | 3 |
 | 🔵 Low | 2 |
 
 ---
 
-## 🔴 Critical Issues
-
-### 1. Java 17 JDK Required for APK Builds
-**Problem**: Java 17 JDK not installed on system  
-**Impact**: Cannot build Android APK locally  
-
-**How to Fix**:
-1. Download: https://adoptium.net/temurin/releases/?version=17
-2. Install Temurin JDK 17 (LTS)
-3. Set JAVA_HOME environment variable
-4. Test: `npm run android:version`
-5. Build: `npm run android:debug`
-
-**Guide**: `GRADLE_WRAPPER_SETUP.md`
-
----
-
 ## 🟠 High Priority
 
-### 2. POST_NOTIFICATIONS Permission Missing (Android 13+)
+### 1. POST_NOTIFICATIONS Permission Missing (Android 13+)
 **Problem**: Android 13+ এ runtime notification permission request নেই  
 **Impact**: FCM push notifications কাজ নাও করতে পারে  
 
@@ -59,7 +42,7 @@ if (Build.VERSION.SDK_INT >= 33) {
 }
 ```
 
-### 3. FOREGROUND_SERVICE Permission Missing (Android 14+)
+### 2. FOREGROUND_SERVICE Permission Missing (Android 14+)
 **Problem**: Android 14+ এ foreground service permission দরকার  
 **Impact**: Background audio/video crash হতে পারে  
 
@@ -69,7 +52,7 @@ if (Build.VERSION.SDK_INT >= 33) {
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 ```
 
-### 4. App Signing Configuration Missing
+### 3. App Signing Configuration Missing
 **Problem**: Release APK sign করার configuration নেই  
 **Impact**: Production APK তৈরি করা যাচ্ছে না  
 
@@ -102,7 +85,7 @@ if (Build.VERSION.SDK_INT >= 33) {
 
 ## 🟡 Medium Priority
 
-### 5. APK Update URL Uses GitHub Raw
+### 4. APK Update URL Uses GitHub Raw
 **Problem**: Slow এবং rate-limited GitHub raw URL  
 **Current**: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk`  
 **Better**: Firebase Hosting  
@@ -113,7 +96,7 @@ private static final String APK_UPDATE_URL =
     "https://addabuzz-live-usa.web.app/addabuzz-live.apk";
 ```
 
-### 6. No Automated APK Build Pipeline
+### 5. No Automated APK Build Pipeline
 **Problem**: Manual APK building time-consuming  
 **Solution**: GitHub Actions workflow  
 
@@ -141,7 +124,7 @@ jobs:
           path: android/app/build/outputs/apk/release/*.apk
 ```
 
-### 7. Service Worker Cache Strategy Too Aggressive
+### 6. Service Worker Cache Strategy Too Aggressive
 **Problem**: প্রতিবার service worker unregister করছে  
 **Impact**: PWA caching benefits হারিয়ে যাচ্ছে  
 
@@ -164,7 +147,7 @@ view.evaluateJavascript(
 
 ## 🔵 Low Priority
 
-### 8. targetSdk Should Be 35
+### 7. targetSdk Should Be 35
 **Problem**: compileSdk 36 কিন্তু targetSdk 34  
 
 **Fix** `android/app/build.gradle.kts`:
@@ -177,7 +160,7 @@ android {
 }
 ```
 
-### 9. Manual APK Version Management
+### 8. Manual APK Version Management
 **Problem**: versionCode/versionName manually update করতে হয়  
 
 **Fix** `android/app/build.gradle.kts`:
@@ -198,14 +181,18 @@ android {
 
 ## 📊 Summary
 
-**Total Issues**: 9  
-**By Priority**: 1 Critical + 3 High + 3 Medium + 2 Low
+**Total Issues**: 8  
+**By Priority**: 0 Critical + 3 High + 3 Medium + 2 Low
+
+**Resolved Today**:
+- ✅ Java 17 JDK installed (OpenJDK 17.0.21.1)
+- ✅ Gradle 8.11 working
+- ✅ Android build commands ready
 
 **Next Steps**:
-1. Install Java 17 JDK (Critical)
-2. Add Android permissions (High)
-3. Set up app signing (High)
-4. Build release APK
+1. Add Android permissions (High)
+2. Set up app signing (High)
+3. Build release APK
 
 **Documentation**:
 - `GRADLE_WRAPPER_SETUP.md` - Java installation
@@ -214,4 +201,4 @@ android {
 
 ---
 
-**Status**: 🟢 Web Ready | 🟡 Android: 9 Issues to Fix
+**Status**: 🟢 Web Ready | 🟡 Android: 8 Issues to Fix
