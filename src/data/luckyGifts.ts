@@ -72,10 +72,10 @@ const LUCKY_LADDER: Array<{ mult: number; weight: number }> = [
 
 /** Original rollLucky - kept for backward compatibility. */
 export function luckyTier(multiplier: number): LuckyTier {
-  if (multiplier >= LUCKY_MAX_MULTIPLIER) return 'jackpot';
-  if (multiplier >= 50) return 'mega';
-  if (multiplier >= 10) return 'big';
-  if (multiplier >= 2) return 'nice';
+  if (multiplier >= 100) return 'jackpot';
+  if (multiplier >= 10) return 'mega';
+  if (multiplier >= 2) return 'big';
+  if (multiplier >= 0.5) return 'nice';
   return 'small';
 }
 
@@ -139,13 +139,20 @@ export const GIFT_BY_ID: Record<string, LuckyGiftBox> = Object.fromEntries(
 );
 
 /**
- * LuckyOpenResult interface - kept for backward compatibility with firestoreService.ts.
+ * Result returned by the server-authoritative `openLuckyGift` callable.
+ * `value` is a legacy alias of `senderReturnCoins`; `diamonds` is the
+ * recipient's fixed 2% reward (identical to `recipientDiamondsAwarded`).
  */
 export interface LuckyOpenResult {
   value: number;
   multiplier: number;
+  senderReturnCoins: number;
+  netSenderCoinDelta: number;
   diamonds: number;
+  recipientDiamondsAwarded: number;
   tier: LuckyTier;
+  isBonus: boolean;
+  status: 'COMPLETED';
   coinBalance: number;
 }
 
@@ -170,7 +177,8 @@ export type GiftCatalogItem = {
  */
 export type MultiplierEntry = { mult: number; weight: number };
 
-/** Default multiplier table (house edge tuned for ~94.7% RTP). */
+/** Default multiplier table. Weights are relative; tune them here or override
+ *  server-side with the `luckyConfig/multiplierTable` Firestore document. */
 export const DEFAULT_MULTIPLIER_TABLE: MultiplierEntry[] = [
   { mult: 0, weight: 35 },   // Loss: sender gets 0× gift_price (loses all spent)
   { mult: 0.2, weight: 25 }, // Partial return: sender gets 0.2× gift_price back
@@ -190,30 +198,78 @@ export const MULTIPLIER_TABLE_WEIGHT_SUM = DEFAULT_MULTIPLIER_TABLE.reduce(
 );
 
 /** Deterministic 2% diamond reward for the recipient.
- *  Calculated as: Math.floor(gift_price * 0.02)
  *  Validation examples from business rules:
- *    gift_price = 200  -> recipient_diamonds = 4  (200 * 0.02 = 4)
- *    gift_price = 1000 -> recipient_diamonds = 20 (1000 * 0.02 = 20)
- *    gift_price = 5000 -> recipient_diamonds = 100 (5000 * 0.02 = 100)
+ *    gift_price = 200  -> recipient_diamonds = 4
+ *    gift_price = 1000 -> recipient_diamonds = 20
+ *    gift_price = 5000 -> recipient_diamonds = 100
  */
 export function calculateRecipientDiamonds(giftPrice: number): number {
-  return Math.floor(giftPrice * 0.02);
+  if (!Number.isFinite(giftPrice) || giftPrice <= 0) return 0;
+  return Math.floor(Math.floor(giftPrice) * 0.02);
 }
 
-/** Weighted random selection from a multiplier table (new). */
+/** Balance guard: the sender must be able to cover the FULL gift price. */
+export function canAffordLucky(giftPrice: number, coinBalance: number): boolean {
+  return (
+    Number.isFinite(giftPrice) &&
+    giftPrice > 0 &&
+    Number.isFinite(coinBalance) &&
+    coinBalance >= giftPrice
+  );
+}
+
+/** Select a multiplier for a known roll unit in [0, 1). Pure and deterministic —
+ *  the server uses the identical algorithm so tests can verify win/loss cases. */
+export function selectMultiplierWithRoll(
+  rollUnit: number,
+  table: MultiplierEntry[] = DEFAULT_MULTIPLIER_TABLE
+): MultiplierEntry {
+  const safeTable = table.length > 0 ? table : DEFAULT_MULTIPLIER_TABLE;
+  const total = safeTable.reduce((sum, entry) => sum + entry.weight, 0);
+  if (!Number.isFinite(total) || total <= 0) return safeTable[safeTable.length - 1];
+  const clamped = Math.min(Math.max(Number.isFinite(rollUnit) ? rollUnit : 0, 0), 0.999999999);
+  const point = clamped * total;
+  let acc = 0;
+  for (const step of safeTable) {
+    acc += step.weight;
+    if (point < acc) return step;
+  }
+  return safeTable[safeTable.length - 1];
+}
+
+/** Weighted random selection using a configurable table. */
 export function selectMultiplier(
   table: MultiplierEntry[] = DEFAULT_MULTIPLIER_TABLE
 ): { mult: number; weight: number } {
-  const roll = Math.random() * MULTIPLIER_TABLE_WEIGHT_SUM;
-  let acc = 0;
-  for (const step of table) {
-    acc += step.weight;
-    if (roll < acc) {
-      return step;
-    }
-  }
-  // Fallback to last entry if rounding issues
-  return DEFAULT_MULTIPLIER_TABLE[DEFAULT_MULTIPLIER_TABLE.length - 1];
+  return selectMultiplierWithRoll(Math.random(), table);
+}
+
+/** Full deterministic Lucky outcome for a known roll unit. */
+export interface LuckyOutcome {
+  multiplier: number;
+  senderReturnCoins: number;
+  netSenderCoinDelta: number;
+  recipientDiamonds: number;
+  tier: LuckyTier;
+  isBonus: boolean;
+}
+
+export function computeLuckyOutcome(
+  giftPrice: number,
+  rollUnit: number,
+  table: MultiplierEntry[] = DEFAULT_MULTIPLIER_TABLE
+): LuckyOutcome {
+  const price = Number.isFinite(giftPrice) && giftPrice > 0 ? Math.floor(giftPrice) : 0;
+  const { mult } = selectMultiplierWithRoll(rollUnit, table);
+  const senderReturnCoins = Math.round(price * mult);
+  return {
+    multiplier: mult,
+    senderReturnCoins,
+    netSenderCoinDelta: -price + senderReturnCoins,
+    recipientDiamonds: calculateRecipientDiamonds(price),
+    tier: luckyTier(mult),
+    isBonus: senderReturnCoins > price,
+  };
 }
 
 /** Lucky roll result including sender return coins and net delta (new). */

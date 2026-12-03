@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { UserProfileModal } from '../../components/modals/UserProfileModal';
 import {
   Armchair,
   Ban,
@@ -483,6 +484,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const canEditRoomSettings = isOwnerHost || isAdminUser;
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [settingsModTarget, setSettingsModTarget] = useState('');
+  const [viewerProfileOpen, setViewerProfileOpen] = useState(false);
+  const [viewerProfileUid, setViewerProfileUid] = useState('');
   const allowGuestRequests = room.allowGuestRequests !== false;
   const allowViewerComments = room.allowViewerComments !== false;
   const allowGifts = room.allowGifts !== false;
@@ -548,6 +551,30 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [sendingChat, setSendingChat] = useState(false);
   const [messageMenuId, setMessageMenuId] = useState<string | null>(null);
+
+  const userProfiles = useMemo(() => {
+    const map: Record<string, UserProfile | null> = {};
+    users.forEach((u) => {
+      map[u.uid] = {
+        uid: u.uid,
+        displayName: u.displayName ?? u.username ?? 'Unknown',
+        username: u.username ?? '',
+        avatarUrl: u.avatarUrl,
+        avatarColor: u.avatarColor,
+        bio: u.bio,
+        followersCount: u.followersCount ?? 0,
+        followingCount: u.followingCount ?? 0,
+        isOnline: u.isOnline ?? false,
+        showPresence: u.showPresence ?? false,
+        lastActiveLabel: u.lastActiveLabel ?? '',
+        isNewCreator: u.isNewCreator ?? false,
+        isSuspended: u.isSuspended ?? false,
+        isHost: u.isHost ?? false,
+        profile: u.profile ?? false,
+      } as UserProfile | null;
+    });
+    return map;
+  }, [users, followingUids, blockedUids]);
 
   const mediaHandleRef = useRef<LocalMediaHandle | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -2421,7 +2448,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     if ((event.target as HTMLElement).closest('button')) return;
                     if (canControlSeat) return; // host tap = moderation controls
                     if (!isOccupied || !seat.occupantUid || isMySeat) return;
-                    openGiftForUid(seat.occupantUid);
+                    // Open viewer profile mini-page on seat click
+                    setViewerProfileUid(seat.occupantUid);
+                    setViewerProfileOpen(true);
                   }}
                 >
                   <div className="flex h-full min-w-0 flex-col">
@@ -4032,4 +4061,29 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       )}
     </div>
   );
+  {/* Viewer profile mini-page — opens when clicking an occupied seat */}
+  {viewerProfileOpen && viewerProfileUid && userProfiles[viewerProfileUid] && (
+    <UserProfileModal
+      user={userProfiles[viewerProfileUid]}
+      isFollowing={followingUids.includes(viewerProfileUid)}
+      isBlocked={blockedUids.includes(viewerProfileUid)}
+      onClose={() => setViewerProfileOpen(false)}
+      onToggleFollow={(uid) => {
+        onToggleFollow(uid);
+        setViewerProfileOpen(false);
+      }}
+      onStartMessage={(user) => {
+        onStartMessage(user);
+        setViewerProfileOpen(false);
+      }}
+      onToggleBlock={(uid) => {
+        onToggleBlock(uid);
+        setViewerProfileOpen(false);
+      }}
+      onReportUser={(user) => {
+        onReportUser(user);
+        setViewerProfileOpen(false);
+      }}
+    />
+  )}
 };

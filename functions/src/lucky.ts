@@ -1,50 +1,51 @@
 import { randomInt } from 'node:crypto';
 
 /**
- * Configurable multiplier table for Lucky gift outcomes.
- * Weights determine probability; multipliers determine sender coin return.
- * Tuning these values changes the house edge and win distribution.
- * Keep in sync with `src/data/luckyGifts.ts` DEFAULT_MULTIPLIER_TABLE
- * when adjusting probabilities.
+ * Lucky gift payout engine (server-authoritative).
+ *
+ * Business rules implemented here:
+ *  - The sender pays the full gift price up front.
+ *  - A weighted random multiplier decides how many coins come back.
+ *  - The recipient ALWAYS receives floor(gift_price * 0.02) Diamonds,
+ *    independent of the sender's multiplier.
+ *
+ * The multiplier table is data: edit DEFAULT_MULTIPLIER_TABLE or override it
+ * with the `luckyConfig/multiplierTable` Firestore document. See
+ * `resolveMultiplierTable()` below for the accepted document shape.
  */
+export type LuckyTier = 'small' | 'nice' | 'big' | 'mega' | 'jackpot';
+
 export type MultiplierEntry = { mult: number; weight: number };
 
-/** Default multiplier table (house edge tuned for ~94.7% RTP). */
+/** Default multiplier table. Weights are relative, not percentages. */
 export const DEFAULT_MULTIPLIER_TABLE: MultiplierEntry[] = [
-  { mult: 0, weight: 35 },   // Loss: sender gets 0× gift_price (loses all spent)
-  { mult: 0.2, weight: 25 }, // Partial return: sender gets 0.2× gift_price back
-  { mult: 0.5, weight: 20 }, // Partial return: sender gets 0.5× gift_price back
-  { mult: 1, weight: 10 },   // Break-even: sender gets 1× gift_price back
-  { mult: 2, weight: 5 },    // Profit: sender gets 2× gift_price back
-  { mult: 5, weight: 3 },    // Profit: sender gets 5× gift_price back
-  { mult: 10, weight: 1 },   // Big profit: sender gets 10× gift_price back
-  { mult: 50, weight: 0.5 }, // Rare profit: sender gets 50× gift_price back
-  { mult: 100, weight: 0.2 }, // Extreme profit: sender gets 100× gift_price back
+  { mult: 0, weight: 35 }, // Loss: sender gets 0x back
+  { mult: 0.2, weight: 25 }, // Partial return
+  { mult: 0.5, weight: 20 }, // Partial return
+  { mult: 1, weight: 10 }, // Break-even
+  { mult: 2, weight: 5 }, // Profit
+  { mult: 5, weight: 3 }, // Profit
+  { mult: 10, weight: 1 }, // Big profit
+  { mult: 50, weight: 0.5 }, // Jackpot-ish
+  { mult: 100, weight: 0.2 }, // Extreme
 ];
 
-/** Total weight sum for random selection (must match DEFAULT_MULTIPLIER_TABLE). */
 export const MULTIPLIER_TABLE_WEIGHT_SUM = DEFAULT_MULTIPLIER_TABLE.reduce(
   (sum, entry) => sum + entry.weight,
   0
 );
 
-/** Deterministic 2% diamond reward for the recipient.
- *  Calculated as: Math.floor(gift_price * 0.02)
- *  Validation examples from business rules:
- *    gift_price = 200  -> recipient_diamonds = 4  (200 * 0.02 = 4)
- *    gift_price = 1000 -> recipient_diamonds = 20 (1000 * 0.02 = 20)
- *    gift_price = 5000 -> recipient_diamonds = 100 (5000 * 0.02 = 100)
- */
+/** Recipient always gets 2% of the ORIGINAL gift price, floored to whole diamonds. */
 export function calculateRecipientDiamonds(giftPrice: number): number {
-  return Math.floor(giftPrice * 0.02);
+  if (!Number.isFinite(giftPrice) || giftPrice <= 0) return 0;
+  return Math.floor(Math.floor(giftPrice) * 0.02);
 }
 
-/** Tier lookup based on multiplier. */
-export function luckyTier(multiplier: number): string {
-  if (multiplier >= 520) return 'jackpot';
-  if (multiplier >= 50) return 'mega';
-  if (multiplier >= 10) return 'big';
-  if (multiplier >= 2) return 'nice';
+export function luckyTier(multiplier: number): LuckyTier {
+  if (multiplier >= 100) return 'jackpot';
+  if (multiplier >= 10) return 'mega';
+  if (multiplier >= 2) return 'big';
+  if (multiplier >= 0.5) return 'nice';
   return 'small';
 }
 
@@ -53,72 +54,94 @@ function randomUnit(): number {
   return randomInt(0, 1_000_000) / 1_000_000;
 }
 
-/** Weighted random selection from a multiplier table. */
-function selectMultiplier(
+/** Select a multiplier for a given roll unit in [0, 1). Pure and deterministic. */
+export function selectMultiplierWithRoll(
+  rollUnit: number,
   table: MultiplierEntry[] = DEFAULT_MULTIPLIER_TABLE
-): { mult: number; weight: number } {
-  const roll = randomUnit() * MULTIPLIER_TABLE_WEIGHT_SUM;
+): MultiplierEntry {
+  const safeTable = table.length > 0 ? table : DEFAULT_MULTIPLIER_TABLE;
+  const total = safeTable.reduce((sum, entry) => sum + entry.weight, 0);
+  if (!Number.isFinite(total) || total <= 0) return safeTable[safeTable.length - 1];
+  const clamped = Math.min(Math.max(Number.isFinite(rollUnit) ? rollUnit : 0, 0), 0.999999999);
+  const point = clamped * total;
   let acc = 0;
-  for (const step of table) {
+  for (const step of safeTable) {
     acc += step.weight;
-    if (roll < acc) {
-      return step;
-    }
+    if (point < acc) return step;
   }
-  // Fallback to last entry if rounding issues
-  return DEFAULT_MULTIPLIER_TABLE[DEFAULT_MULTIPLIER_TABLE.length - 1];
+  return safeTable[safeTable.length - 1];
 }
 
-/**
- * Rolls a server-side Lucky gift outcome.
- *
- * Returns an object with:
- *   - multiplier: the selected multiplier entry
- *   - senderReturnCoins: coins returned to sender (gift_price × mult), rounded
- *   - netSenderCoinDelta: net coin change: -gift_price + senderReturnCoins
- *   - diamonds: recipient diamonds (ALWAYS gift_price × 0.02, deterministic)
- *   - tier: tier name string based on multiplier
- *
- * Business rule: Recipient always receives exactly 2% of the gift price as diamonds,
- * regardless of which multiplier is rolled for the sender's coin outcome.
- */
-export function rollLucky(price: number): {
+/** Convenience wrapper that supplies a fresh cryptographic random unit. */
+export function selectMultiplier(
+  table: MultiplierEntry[] = DEFAULT_MULTIPLIER_TABLE
+): MultiplierEntry {
+  return selectMultiplierWithRoll(randomUnit(), table);
+}
+
+export interface LuckyOutcome {
   multiplier: number;
   senderReturnCoins: number;
   netSenderCoinDelta: number;
-  diamonds: number;
-  tier: string;
-} {
-  const { mult } = selectMultiplier(DEFAULT_MULTIPLIER_TABLE);
-  const multiplier = mult;
-  // sender_return_coins = gift_price × multiplier (rounded to whole coins)
-  const senderReturnCoins = Math.round(price * multiplier);
-  // net sender coin delta: -giftPrice + senderReturnCoins
-  const netSenderCoinDelta = -price + senderReturnCoins;
-  // Recipient diamonds are ALWAYS 2% of gift_price (deterministic, NOT based on multiplier)
-  const diamonds = calculateRecipientDiamonds(price);
-  // Tier based on multiplier
-  const tier = luckyTier(multiplier);
+  recipientDiamonds: number;
+  tier: LuckyTier;
+  isBonus: boolean;
+}
+
+/** Pure outcome calculation for a known roll unit — used by the callable and tests. */
+export function computeLuckyOutcome(
+  giftPrice: number,
+  rollUnit: number,
+  table: MultiplierEntry[] = DEFAULT_MULTIPLIER_TABLE
+): LuckyOutcome {
+  const price = Number.isFinite(giftPrice) && giftPrice > 0 ? Math.floor(giftPrice) : 0;
+  const { mult } = selectMultiplierWithRoll(rollUnit, table);
+  const senderReturnCoins = Math.round(price * mult);
   return {
-    multiplier,
+    multiplier: mult,
     senderReturnCoins,
-    netSenderCoinDelta,
-    diamonds,
-    tier,
+    netSenderCoinDelta: -price + senderReturnCoins,
+    recipientDiamonds: calculateRecipientDiamonds(price),
+    tier: luckyTier(mult),
+    isBonus: senderReturnCoins > price,
   };
 }
 
-/** Full transaction result for the openLuckyGift HFC. */
-export interface OpenLuckyResult {
-  multiplier: number;
-  senderReturnCoins: number;
-  netSenderCoinDelta: number;
-  diamonds: number;
-  tier: string;
-  recipientDiamonds: number;
+export interface LuckyRoll extends LuckyOutcome {
+  /** Legacy alias for senderReturnCoins, kept for older clients. */
+  value: number;
 }
 
-/** Lucky box definition (shared with client). */
+/** Roll a fresh server-side outcome. */
+export function rollLucky(
+  giftPrice: number,
+  table: MultiplierEntry[] = DEFAULT_MULTIPLIER_TABLE
+): LuckyRoll {
+  const outcome = computeLuckyOutcome(giftPrice, randomUnit(), table);
+  return { ...outcome, value: outcome.senderReturnCoins };
+}
+
+/** Validate a Firestore config document into a usable multiplier table. */
+export function resolveMultiplierTable(data: unknown): MultiplierEntry[] {
+  const raw = (data as { entries?: unknown; table?: unknown } | null)?.entries ??
+    (data as { table?: unknown } | null)?.table;
+  if (!Array.isArray(raw)) return DEFAULT_MULTIPLIER_TABLE;
+  const entries = raw
+    .filter((item): item is MultiplierEntry =>
+      Boolean(
+        item &&
+          typeof item === 'object' &&
+          Number.isFinite((item as MultiplierEntry).mult) &&
+          (item as MultiplierEntry).mult >= 0 &&
+          Number.isFinite((item as MultiplierEntry).weight) &&
+          (item as MultiplierEntry).weight > 0
+      )
+    )
+    .map((item) => ({ mult: Number(item.mult), weight: Number(item.weight) }))
+    .slice(0, 32);
+  return entries.length > 0 ? entries : DEFAULT_MULTIPLIER_TABLE;
+}
+
 export interface LuckyBox {
   giftId: string;
   name: string;
@@ -151,3 +174,8 @@ export const LUCKY_BOXES: Record<string, LuckyBox> = {
   lucky_jackpot: { giftId: 'lucky_jackpot', name: 'Lucky Jackpot', price: 100000 },
   lucky_legend: { giftId: 'lucky_legend', name: 'Lucky Legend', price: 200000 },
 };
+
+export function luckyBoxFor(giftId: unknown): LuckyBox | null {
+  if (typeof giftId !== 'string') return null;
+  return LUCKY_BOXES[giftId] ?? null;
+}

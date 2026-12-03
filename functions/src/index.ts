@@ -3,7 +3,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { luckyBoxFor, luckyTier, rollLucky } from './lucky';
+import { luckyBoxFor, luckyTier, resolveMultiplierTable, rollLucky } from './lucky';
 
 initializeApp();
 const db = getFirestore();
@@ -83,6 +83,9 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
   const roomRef = db.doc(`liveRooms/${roomId}`);
   const eventRef = db.doc(`giftEvents/${eventId}`);
   const rateRef = db.doc(`luckyRateLimits/${uid}`);
+  // Tunable weights: create luckyConfig/multiplierTable with { entries: [{ mult, weight }] }
+  // to override DEFAULT_MULTIPLIER_TABLE without a code deploy.
+  const configRef = db.doc('luckyConfig/multiplierTable');
 
   try {
     return await db.runTransaction(async (tx) => {
@@ -95,6 +98,7 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
         roomSnap,
         eventSnap,
         rateSnap,
+        configSnap,
       ] = await Promise.all([
         tx.get(senderWalletRef),
         tx.get(senderUserRef),
@@ -103,7 +107,9 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
         tx.get(roomRef),
         tx.get(eventRef),
         tx.get(rateRef),
+        tx.get(configRef),
       ]);
+      const multiplierTable = resolveMultiplierTable(configSnap.data());
 
       if (!senderWalletSnap.exists) {
         throw new HttpsError('failed-precondition', 'Wallet not initialized.');
@@ -121,13 +127,21 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
         if (existing.senderUid !== uid || existing.recipientUid !== recipientUid) {
           throw new HttpsError('failed-precondition', 'This request id is already in use.');
         }
-        const multTenths = Number(existing.luckyMultiplier ?? 10);
-        const multiplier = multTenths / 10;
+        const multiplier = Number(existing.multiplierApplied ?? Number(existing.luckyMultiplier ?? 10) / 10);
+        const senderReturnCoins = Number(
+          existing.senderReturnCoins ?? existing.luckyValue ?? 0
+        );
+        const recipientDiamonds = Number(existing.recipientDiamondsAwarded ?? existing.recipientDiamonds ?? 0);
         return {
-          value: Number(existing.luckyValue ?? 0),
+          value: senderReturnCoins,
           multiplier,
-          diamonds: Number(existing.recipientDiamonds ?? 0),
+          senderReturnCoins,
+          netSenderCoinDelta: Number(existing.netSenderCoinDelta ?? -box.price + senderReturnCoins),
+          diamonds: recipientDiamonds,
+          recipientDiamondsAwarded: recipientDiamonds,
           tier: luckyTier(multiplier),
+          isBonus: Boolean(existing.isBonus ?? senderReturnCoins > box.price),
+          status: 'COMPLETED',
           coinBalance: coins,
         };
       }
@@ -230,13 +244,13 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
       }
 
       // ---- Roll + writes ----
-      const roll = rollLucky(box.price);
+      const roll = rollLucky(box.price, multiplierTable);
       // senderReturnCoins: coins returned to sender (gift_price × multiplier, rounded)
       const senderReturnCoins = roll.senderReturnCoins;
       // netSenderCoinDelta: -giftPrice + senderReturnCoins (may be negative = loss, positive = profit)
       const netSenderCoinDelta = roll.netSenderCoinDelta;
       // Recipient diamonds are ALWAYS 2% of gift_price (deterministic, NOT based on multiplier)
-      const recipientDiamonds = roll.diamonds;
+      const recipientDiamonds = roll.recipientDiamonds;
       const giftName = `${box.name} \u00d7${roll.multiplier}`;
       const senderTxId = `tx_${nowMs}_${randomId()}`;
       const winTxId = `tx_w_${nowMs}_${randomId()}`;
@@ -341,6 +355,7 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
         });
       }
 
+      // Immutable receipt — the security anchor for every wallet credit.
       tx.set(eventRef, {
         eventId,
         contextType: 'ROOM',
@@ -354,8 +369,16 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
         giftName: clampText(giftName, 48),
         giftCurrency: 'COIN',
         giftAmount: box.price,
-        recipientDiamonds: roll.diamonds,
-        luckyValue: roll.value,
+        status: 'COMPLETED',
+        // Spec fields — all derived from the server-side roll only.
+        multiplierApplied: roll.multiplier,
+        senderReturnCoins,
+        netSenderCoinDelta,
+        recipientDiamondsAwarded: recipientDiamonds,
+        isBonus: roll.isBonus,
+        // Legacy field names kept readable for older clients/dashboards.
+        recipientDiamonds,
+        luckyValue: senderReturnCoins,
         luckyMultiplier: Math.round(roll.multiplier * 10),
         ...(commissionUid
           ? { commissionUid, commissionAmount, commissionRate }
@@ -382,7 +405,12 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
         giftAmount: box.price,
         giftRecipientUid: recipientUid,
         giftRecipientName: clampText(recipientDisplayName, 64),
-        giftRecipientDiamonds: roll.diamonds,
+        giftRecipientDiamonds: recipientDiamonds,
+        // Real-time gift animation broadcast metadata.
+        luckyMultiplier: roll.multiplier,
+        luckyIsBonus: roll.isBonus,
+        senderReturnCoins,
+        netSenderCoinDelta,
         createdAt: FieldValue.serverTimestamp(),
       });
 
@@ -397,14 +425,16 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
       );
 
       return {
+        value: senderReturnCoins,
         multiplier: roll.multiplier,
-        senderReturnCoins: roll.senderReturnCoins,
-        netSenderCoinDelta: roll.netSenderCoinDelta,
-        diamonds: roll.diamonds,
+        senderReturnCoins,
+        netSenderCoinDelta,
+        diamonds: recipientDiamonds,
+        recipientDiamondsAwarded: recipientDiamonds,
         tier: roll.tier,
+        isBonus: roll.isBonus,
+        status: 'COMPLETED',
         coinBalance: senderCoinBalance,
-        // Recipient 2% diamond reward (deterministic, independent of multiplier)
-        recipientDiamondsAwarded: roll.diamonds,
       };
     });
   } catch (error) {

@@ -442,12 +442,9 @@ service cloud.firestore {
           (
             data.giftId.matches('^lucky_[a-z]+$') &&
             'luckyValue' in data &&
-            data.luckyValue is int && data.luckyValue >= 50 && data.luckyValue <= 1000000 &&
-            data.luckyValue % 50 == 0 &&
+            data.luckyValue is int && data.luckyValue >= 0 && data.luckyValue <= data.giftAmount * 520 &&
             'luckyMultiplier' in data &&
-            data.luckyMultiplier is int && data.luckyMultiplier >= 1 && data.luckyMultiplier <= 5200 &&
-            data.luckyValue <= data.giftAmount * 520 &&
-            data.recipientDiamonds * 50 == data.luckyValue
+            data.luckyMultiplier is int && data.luckyMultiplier >= 1 && data.luckyMultiplier <= 5200
           )
         ) &&
         data.createdAt == request.time &&

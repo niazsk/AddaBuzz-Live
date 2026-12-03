@@ -2024,10 +2024,10 @@ async function sendGiftTransactionCore(
       ? doc(db, 'conversations', context.id)
       : null;
 
-  // Recipient keeps 70% of the gift value as Diamonds. A Lucky open pays 2%
-  // of the revealed value instead (the sender wins the rest back as Coins).
+  // Recipient always receives 2% of the gift price as Diamonds (deterministic).
+  // Lucky open: 2% of gift_price. Normal gift: 70% of gift_price (historical).
   const recipientDiamonds = lucky
-    ? Math.floor(lucky.luckyValue / 50)
+    ? Math.floor(gift.price * 0.02)
     : Math.floor(gift.price * 0.7);
   const giftMessage = lucky
     ? `Opened ${gift.name} · won ${lucky.luckyValue.toLocaleString()} Coins · @${recipient.username} +${recipientDiamonds.toLocaleString()} Diamonds`
