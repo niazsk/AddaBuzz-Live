@@ -213,6 +213,9 @@ export default function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [activeDirectMessages, setActiveDirectMessages] = useState<DirectMessage[]>([]);
+  // Profile Coins / Diamonds shortcuts open narrow wallet pages.
+  const [walletCoinsOnly, setWalletCoinsOnly] = useState(false);
+  const [walletDiamondsOnly, setWalletDiamondsOnly] = useState(false);
   const [conversationPrefs, setConversationPrefs] = useState<ConversationPrefs[]>([]);
   const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([]);
   const [presence, setPresence] = useState<Record<string, number>>({});
@@ -612,11 +615,17 @@ export default function App() {
       setActiveSection(walletReturnRef.current);
     } else {
       walletReturnRef.current = activeSection;
+      setWalletCoinsOnly(false);
+      setWalletDiamondsOnly(false);
       setActiveSection('wallet');
     }
   };
 
   const handleSelectSection = (section: AppSection) => {
+    // Full Wallet Center opens only via the Wallet tile; the Profile Coins /
+    // Diamonds shortcuts set their own narrow-page flags.
+    setWalletCoinsOnly(false);
+    setWalletDiamondsOnly(false);
     if (section === 'wallet') {
       handleToggleWallet();
     } else if (section === 'admin-panel') {
@@ -2431,6 +2440,8 @@ export default function App() {
               tradingCoinBalance={tradingCoinBalance}
               transactions={transactions}
               currentUser={currentUser}
+              coinsOnly={walletCoinsOnly}
+              diamondsOnly={walletDiamondsOnly}
               onOpenSection={handleSelectSection}
               onBack={() => handleToggleWallet()}
               onToast={pushToast}
@@ -2622,6 +2633,18 @@ export default function App() {
               visitorUids={visitorUids}
               blockedUids={blockedUids}
               isAdminUser={isAdminUser}
+              onOpenCoinsPage={() => {
+                setWalletCoinsOnly(true);
+                setWalletDiamondsOnly(false);
+                walletReturnRef.current = 'profile';
+                setActiveSection('wallet');
+              }}
+              onOpenDiamondsPage={() => {
+                setWalletDiamondsOnly(true);
+                setWalletCoinsOnly(false);
+                walletReturnRef.current = 'profile';
+                setActiveSection('wallet');
+              }}
               friendsCount={followingUids.filter((uid) => followerUids.includes(uid)).length}
               coinBalance={coinBalance}
               diamondBalance={diamondBalance}

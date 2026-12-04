@@ -321,7 +321,7 @@ service cloud.firestore {
           'seatNumber', 'status', 'occupantUid', 'occupantName',
           'occupantUsername', 'occupantAvatarColor', 'occupantFrameId', 'isLocked', 'isMuted', 'isSpeaking', 'updatedAt'
         ]) &&
-        data.seatNumber is int && data.seatNumber >= 1 && data.seatNumber <= 24 &&
+        data.seatNumber is int && data.seatNumber >= 1 && data.seatNumber <= 26 &&
         data.status in ['AVAILABLE', 'REQUESTED', 'OCCUPIED', 'LOCKED'] &&
         (!('occupantUid' in data) || data.occupantUid == '' || isValidId(data.occupantUid)) &&
         (!('occupantName' in data) || (data.occupantName is string && data.occupantName.size() <= 64)) &&
@@ -365,7 +365,7 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64 &&
         (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 24)) &&
         (!('frameId' in data) || (data.frameId is string && data.frameId.size() <= 48)) &&
-        (!('preferredSeatNumber' in data) || (data.preferredSeatNumber is int && data.preferredSeatNumber >= 1 && data.preferredSeatNumber <= 24)) &&
+        (!('preferredSeatNumber' in data) || (data.preferredSeatNumber is int && data.preferredSeatNumber >= 1 && data.preferredSeatNumber <= 26)) &&
         data.createdAt == request.time;
     }
 
@@ -1255,7 +1255,7 @@ service cloud.firestore {
       // Multi-guest seats (new rooms: 8 / 12 / 16; legacy 24-seat rooms remain supported)
       match /seats/{seatId} {
         allow get: if isValidId(roomId) && isValidId(seatId) && canViewRoom(roomId);
-        allow list: if resource.data.seatNumber >= 1 && resource.data.seatNumber <= 24 && canViewRoom(roomId);
+        allow list: if resource.data.seatNumber >= 1 && resource.data.seatNumber <= 26 && canViewRoom(roomId);
         allow delete: if isAdmin() || isRoomHost(roomId);
         allow create: if isVerifiedUser() &&
           (isRoomHostAfter(roomId) || isAdmin()) &&

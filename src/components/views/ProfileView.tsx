@@ -73,6 +73,8 @@ interface ProfileViewProps {
   onUnblockUser: (uid: string) => void;
   onOpenUserProfile?: (user: UserProfile) => void;
   onOpenSection: (section: AppSection) => void;
+  onOpenCoinsPage?: () => void;
+  onOpenDiamondsPage?: () => void;
   onOpenAuth: () => void;
   onSignOut: () => void;
   onToast?: (
@@ -165,6 +167,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onUnblockUser,
   onOpenUserProfile,
   onOpenSection,
+  onOpenCoinsPage,
+  onOpenDiamondsPage,
   onOpenAuth,
   onSignOut,
   onToast,
@@ -617,7 +621,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <button
                   type="button"
-                  onClick={() => onOpenSection('wallet')}
+                  onClick={() => (onOpenCoinsPage ? onOpenCoinsPage() : onOpenSection('wallet'))}
                   className="group flex items-center gap-2.5 border-t border-white/[0.07] pt-3 text-left transition-colors hover:bg-white/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400/[0.12]">
@@ -635,7 +639,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onOpenSection('wallet')}
+                  onClick={() => (onOpenDiamondsPage ? onOpenDiamondsPage() : onOpenSection('wallet'))}
                   className="group flex items-center gap-2.5 border-t border-white/[0.07] pt-3 text-left transition-colors hover:bg-white/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-400/[0.12]">

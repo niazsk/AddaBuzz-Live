@@ -23,6 +23,10 @@ interface WalletViewProps {
   onOpenSection?: (section: AppSection) => void;
   onBack?: () => void;
   onToast?: (title: string, desc?: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
+  /** When true the page shows only the Coin card + Convert option. */
+  coinsOnly?: boolean;
+  /** When true the page shows only the Diamond card + Withdraw option. */
+  diamondsOnly?: boolean;
 }
 
 export const WalletView: React.FC<WalletViewProps> = ({
@@ -34,6 +38,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
   onOpenSection,
   onBack,
   onToast,
+  coinsOnly = false,
+  diamondsOnly = false,
 }) => {
   const [filter, setFilter] = useState<'ALL' | CurrencyType>('ALL');
   const [category, setCategory] = useState<'ALL' | 'SENT' | 'RECEIVED' | 'BALANCE'>('ALL');
@@ -110,9 +116,15 @@ export const WalletView: React.FC<WalletViewProps> = ({
             </button>
           )}
           <div>
-            <h1 className="font-display text-2xl font-bold text-white">Wallet Center</h1>
+            <h1 className="font-display text-2xl font-bold text-white">
+              {coinsOnly ? 'Coins' : diamondsOnly ? 'Diamonds' : 'Wallet Center'}
+            </h1>
             <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Balances, gifts and balance changes, audited server-side.
+              {coinsOnly
+                ? 'Convert Coins to Diamonds.'
+                : diamondsOnly
+                  ? 'Withdraw Diamonds to the BD Agent & Agents.'
+                  : 'Balances, gifts and balance changes, audited server-side.'}
             </p>
           </div>
         </div>
@@ -125,6 +137,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       {/* Balance Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {/* Coin Balance Card with Convert to Diamonds */}
+        {!diamondsOnly && (
         <div className="rounded-3xl bg-gradient-to-br from-amber-500/15 via-[#111420] to-[#111420] border border-amber-500/25 p-5 space-y-3 flex flex-col justify-between">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -154,8 +167,10 @@ export const WalletView: React.FC<WalletViewProps> = ({
             <span>Convert Coins to Diamonds</span>
           </button>
         </div>
+        )}
 
         {/* Diamond Balance Card with Diamonds Withdraw */}
+        {!coinsOnly && (
         <div className="rounded-3xl bg-gradient-to-br from-sky-500/15 via-[#111420] to-[#111420] border border-sky-500/25 p-5 space-y-3 flex flex-col justify-between">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -185,9 +200,11 @@ export const WalletView: React.FC<WalletViewProps> = ({
             <span>Diamonds Withdraw</span>
           </button>
         </div>
+        )}
       </div>
 
       {/* Wallet details */}
+      {!coinsOnly && !diamondsOnly && (
       <div className="rounded-2xl bg-[#111420] border border-white/[0.08] px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-slate-400">
         <span>
           Account <span className="font-mono text-slate-200">@{currentUser?.username ?? '—'}</span>
@@ -203,9 +220,10 @@ export const WalletView: React.FC<WalletViewProps> = ({
           Balances change only through audited transactions
         </span>
       </div>
+      )}
 
       {/* Agency Reward (15-Day Deposit) banner for Agents/Super Agents */}
-      {isAgencyUser && (
+      {isAgencyUser && !coinsOnly && !diamondsOnly && (
         <div className="rounded-2xl bg-[#111420] border border-violet-500/30 p-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-violet-500/20 flex items-center justify-center text-violet-400">
@@ -229,7 +247,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       )}
 
       {/* Agency Coins Trading Balance banner for Agents */}
-      {isAgencyUser && (
+      {isAgencyUser && !coinsOnly && !diamondsOnly && (
         <div className="rounded-2xl bg-[#111420] border border-violet-500/30 p-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-violet-500/20 flex items-center justify-center text-violet-400">
@@ -332,6 +350,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       )}
 
       {/* Immutable Ledger Table */}
+      {!coinsOnly && !diamondsOnly && (
       <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -444,6 +463,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 };

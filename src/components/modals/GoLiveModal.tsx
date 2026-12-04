@@ -31,7 +31,7 @@ interface GoLiveModalProps {
   onStartLiveRoom: (payload: CreateLiveRoomPayload) => Promise<boolean> | boolean;
 }
 
-const SEAT_OPTIONS = [8, 12, 16] as const;
+const SEAT_OPTIONS = [8, 12, 14, 16, 18, 24, 26] as const;
 
 type PreviewState = 'idle' | 'starting' | 'ready' | 'error';
 type SetupTab = 'format' | 'details' | 'access';

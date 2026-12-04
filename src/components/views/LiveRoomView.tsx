@@ -1581,10 +1581,20 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         colCount: 6,
         rows: [[1, 1, 2], [1, 1, 2], [1, 1, 1, 1, 1, 1]],
       };
+    if (guests === 14)
+      return {
+        colCount: 6,
+        rows: [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1, 1, 1]],
+      };
     if (guests === 16)
       return {
         colCount: 8,
         rows: [[1, 1, 1, 1, 2], [1, 1, 1, 1, 2], [1, 1, 1, 1, 2, 2]],
+      };
+    if (guests === 18)
+      return {
+        colCount: 8,
+        rows: [[1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 2, 2]],
       };
     if (guests === 24)
       return {
@@ -1594,6 +1604,16 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           [1, 1, 1, 1, 1, 1],
           [1, 1, 1, 1, 2, 2],
           [1, 1, 1, 1, 2, 2],
+        ],
+      };
+    if (guests === 26)
+      return {
+        colCount: 8,
+        rows: [
+          [1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 2],
+          [1, 1, 1, 1, 1, 2],
         ],
       };
     // Fallback for non-standard capacities: even rows of up to 6.
@@ -3762,8 +3782,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       >
                         <option value={8}>8</option>
                         <option value={12}>12</option>
+                        <option value={14}>14</option>
                         <option value={16}>16</option>
+                        <option value={18}>18</option>
                         <option value={24}>24</option>
+                        <option value={26}>26</option>
                       </select>
                     </span>
                   </div>
