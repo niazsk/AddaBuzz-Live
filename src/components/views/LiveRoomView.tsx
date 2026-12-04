@@ -3781,11 +3781,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                         className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-[11px] font-semibold text-white focus:outline-none focus:border-violet-400/60 disabled:opacity-50"
                       >
                         <option value={8}>8</option>
-                        <option value={12}>12</option>
                         <option value={14}>14</option>
-                        <option value={16}>16</option>
                         <option value={18}>18</option>
-                        <option value={24}>24</option>
                         <option value={26}>26</option>
                       </select>
                     </span>

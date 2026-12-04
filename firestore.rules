@@ -297,7 +297,7 @@ service cloud.firestore {
         isValidId(data.hostUid) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
         (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
-        (!('seatCount' in data) || data.seatCount in [8, 12, 16, 24]) &&
+        (!('seatCount' in data) || data.seatCount in [8, 12, 14, 16, 18, 24, 26]) &&
         data.category in ['Popular', 'Music', 'Entertainment', 'Friendship', 'Chat', 'Gaming', 'Talent', 'Education', 'Talk Show', 'New Live'] &&
         data.mode in ['VIDEO', 'AUDIO', 'MULTI_GUEST'] &&
         data.status in ['LIVE', 'ENDED'] &&
@@ -1206,7 +1206,7 @@ service cloud.firestore {
         isValidLiveRoom(incoming(), roomId) &&
         (incoming().hostUid == request.auth.uid || isAdmin()) &&
         incoming().status == 'LIVE' &&
-        incoming().get('seatCount', 8) in [8, 12, 16] &&
+        incoming().get('seatCount', 8) in [8, 14, 18, 26] &&
         incoming().viewerCount >= 1 &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;

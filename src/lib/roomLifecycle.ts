@@ -1,4 +1,4 @@
-export const SUPPORTED_SEAT_COUNTS = [8, 12, 14, 16, 18, 24, 26] as const;
+export const SUPPORTED_SEAT_COUNTS = [8, 14, 18, 26] as const;
 
 /** Multi-guest capacity is restricted to the supported grid sizes (default 8). */
 export const normalizeSeatCount = (value: unknown): number => {
