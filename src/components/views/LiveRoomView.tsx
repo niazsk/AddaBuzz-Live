@@ -1591,30 +1591,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         colCount: 8,
         rows: [[1, 1, 1, 1, 2], [1, 1, 1, 1, 2], [1, 1, 1, 1, 2, 2]],
       };
-    if (guests === 18)
+    if (guests === 20)
       return {
         colCount: 8,
-        rows: [[1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 2, 2]],
-      };
-    if (guests === 24)
-      return {
-        colCount: 8,
-        rows: [
-          [1, 1, 1, 1, 1, 1],
-          [1, 1, 1, 1, 1, 1],
-          [1, 1, 1, 1, 2, 2],
-          [1, 1, 1, 1, 2, 2],
-        ],
-      };
-    if (guests === 26)
-      return {
-        colCount: 8,
-        rows: [
-          [1, 1, 1, 1, 1, 1],
-          [1, 1, 1, 1, 1, 1],
-          [1, 1, 1, 1, 1, 2],
-          [1, 1, 1, 1, 1, 2],
-        ],
+        rows: [[1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1]],
       };
     // Fallback for non-standard capacities: even rows of up to 6.
     const colCount = Math.min(6, Math.max(3, Math.ceil(Math.sqrt(guests))));
@@ -3782,8 +3762,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       >
                         <option value={8}>8</option>
                         <option value={14}>14</option>
-                        <option value={18}>18</option>
-                        <option value={26}>26</option>
+                        <option value={20}>20</option>
                       </select>
                     </span>
                   </div>
