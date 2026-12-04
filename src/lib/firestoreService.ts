@@ -2624,6 +2624,119 @@ export async function resolveFruitManorBet(
   }
 }
 
+/**
+ * Fruit Manor: debit the stake and record the bet slip in ONE transaction.
+ *
+ * Doing these as two round-trips made confirmations slow and opened a race
+ * window where the shared round clock flipped to LOCKED between the debit
+ * and the bet write — the stake was refunded and the bet missed. Atomic here
+ * means the phase check, the debit and the bet slip commit together, or
+ * nothing does (no refund path, no lost bets).
+ */
+export async function placeFruitManorBetAtomic(params: {
+  betId: string;
+  roundId: string;
+  uid: string;
+  username: string;
+  fruitId: string;
+  fruitLabel: string;
+  stake: number;
+  multiplier: number;
+  idempotencyKey: string;
+}): Promise<string> {
+  const {
+    betId,
+    roundId,
+    uid,
+    username,
+    fruitId,
+    fruitLabel,
+    stake,
+    multiplier,
+    idempotencyKey,
+  } = params;
+  const txId = gameTxDocId(idempotencyKey);
+  const walletRef = doc(db, 'wallets', uid);
+  const txRef = doc(db, 'wallets', uid, 'transactions', txId);
+  const betRef = doc(db, 'fruitManorBets', betId);
+  const boardRef = doc(db, 'fruitManor', 'board');
+
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= GAME_TX_MAX_ATTEMPTS; attempt += 1) {
+    try {
+      await runTransaction(db, async (tx) => {
+        const [walletSnap, boardSnap, existingBet, existingTx] = await Promise.all([
+          tx.get(walletRef),
+          tx.get(boardRef),
+          tx.get(betRef),
+          tx.get(txRef),
+        ]);
+        // Idempotent replay: this bet is already fully recorded.
+        if (existingBet.exists() || existingTx.exists()) return;
+
+        if (!walletSnap.exists()) throw new Error('Wallet not initialized.');
+        const boardData = boardSnap.data();
+        if (!boardData) throw new Error('Connecting to the shared board — try again in a moment.');
+        if (boardData.roundId !== roundId) throw new Error('Betting is closed for this round.');
+        if (boardData.phase !== 'OPEN') throw new Error('Betting is closed for this round.');
+        if (Number(boardData.phaseEndsAt ?? 0) <= Date.now()) {
+          throw new Error('Betting is closed for this round.');
+        }
+
+        const coins = Number(walletSnap.data().coinBalance ?? 0);
+        if (coins < stake) {
+          throw new Error(`Insufficient Coins (need ${stake.toLocaleString('en-US')}).`);
+        }
+
+        const reason = `Fruit Manor bet ${roundId} — ${fruitLabel}`;
+        tx.update(walletRef, { coinBalance: coins - stake, updatedAt: serverTimestamp() });
+        tx.set(txRef, {
+          transactionId: txId,
+          uid,
+          currency: 'COIN',
+          direction: 'DEBIT',
+          amount: stake,
+          reason: clampStr(reason, 160),
+          idempotencyKey,
+          createdAt: serverTimestamp(),
+        });
+        tx.set(betRef, {
+          betId,
+          roundId,
+          uid,
+          username,
+          fruitId,
+          stake,
+          multiplier,
+          debitRef: txId,
+          status: 'ACCEPTED',
+          payout: 0,
+          createdAt: serverTimestamp(),
+        });
+      });
+      void bumpRewardProgress(uid, 'gamesPlayed', 1);
+      return txId;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : '';
+      // Permanent failures — never retry these.
+      if (
+        msg.startsWith('Betting is closed') ||
+        msg.startsWith('Insufficient') ||
+        msg.startsWith('Wallet not') ||
+        msg.startsWith('Connecting to the shared board')
+      ) {
+        throw new Error(msg);
+      }
+      lastError = error;
+      if (!isOptimisticWriteError(error)) {
+        handleFirestoreError(error, OperationType.WRITE, `fruitManorBets/${betId}`);
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, GAME_TX_RETRY_DELAY_MS * attempt));
+  }
+  handleFirestoreError(lastError, OperationType.WRITE, `fruitManorBets/${betId}`);
+}
+
 // ---------------------------------------------------------------------------
 // Golden Flower — Poppo-style shared seat-betting board. One round document,
 // a leader lease advances the phase clock, bets are public seat slips and each

@@ -3,10 +3,9 @@ import { classifySyncError } from '../../lib/sync';
 import {
   advanceFruitManorBoard,
   claimFruitManorLeadership,
-  createFruitManorBet,
   FRUIT_MANOR_LEADER_LEASE_MS,
   gameCoinCredit,
-  gameCoinDebit,
+  placeFruitManorBetAtomic,
   resolveFruitManorBet,
   SharedBet,
   SharedBoard,
@@ -723,44 +722,28 @@ export class FruitManorEngine {
     if (stake > availableBalance) return fail('Not enough Coins for this bet.');
 
     const roundId = board.roundId;
+    const betId = randId('FM-B-');
     let debitRef: string;
     try {
-      debitRef = await gameCoinDebit(
-        this.uid,
-        stake,
-        `Fruit Manor bet ${roundId} · ${fruit.label}`,
-        idempotencyKey
-      );
-    } catch (error) {
-      return fail(error instanceof Error ? error.message : 'Bet failed — try again.');
-    }
-    if (this.destroyed) return { ok: false, reason: 'Game closed.' };
-
-    const betId = randId('FM-B-');
-    try {
-      await createFruitManorBet({
+      // One atomic transaction: the phase check, the stake debit and the bet
+      // slip commit together — no two-step window for the round to close in,
+      // so bets are never silently refunded and confirmations come back in a
+      // single round-trip.
+      debitRef = await placeFruitManorBetAtomic({
         betId,
         roundId,
         uid: this.uid,
         username: this.username,
         fruitId,
+        fruitLabel: fruit.label,
         stake,
         multiplier: fruit.multiplier,
-        debitRef,
+        idempotencyKey,
       });
-    } catch {
-      // The debit went through but the shared bet could not be recorded —
-      // return the stake so no Coins are silently lost.
-      const refundKey = `fm-r-${idempotencyKey}`;
-      this.pending.push({
-        key: refundKey,
-        amount: stake,
-        reason: `Fruit Manor refund ${roundId} (bet not registered)`,
-      });
-      this.persistLedger();
-      void this.processPending();
-      return fail('Betting closed while your bet was processing — Coins refunded.');
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : 'Bet failed — try again.');
     }
+    if (this.destroyed) return { ok: false, reason: 'Game closed.' };
 
     const bet: FmBet = {
       betId,
