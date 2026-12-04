@@ -395,7 +395,7 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
         displayName: senderDisplayName,
         accountType: senderAccountType,
         text: clampText(
-          `Opened ${giftName} \u00b7 ${roll.tier} multiplier\n          Net sender coins: ${netSenderCoinDelta > 0 ? `+${netSenderCoinDelta.toLocaleString()}` : netSenderCoinDelta.toLocaleString()} ${netSenderCoinDelta === 0 ? '(break-even)' : ''}\n          Recipient diamonds: ${roll.diamonds.toLocaleString()} (2% of ${box.price.toLocaleString()} gift price)`,
+          `Opened ${giftName} \u00b7 ${roll.tier} multiplier\n          Net sender coins: ${netSenderCoinDelta > 0 ? `+${netSenderCoinDelta.toLocaleString()}` : netSenderCoinDelta.toLocaleString()} ${netSenderCoinDelta === 0 ? '(break-even)' : ''}\n          Recipient diamonds: ${recipientDiamonds.toLocaleString()} (2% of ${box.price.toLocaleString()} gift price)`,
           400
         ),
         isGiftEvent: true,
