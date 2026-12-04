@@ -137,10 +137,7 @@ import { GameHistoryView } from './components/views/GameHistoryView';
 import { GoldenFlowerView } from './components/views/GoldenFlowerView';
 import { GfHistoryView } from './components/views/GfHistoryView';
 import { CoinFlipView } from './components/views/CoinFlipView';
-import { BingoView } from './components/views/BingoView';
 import { PlinkoView } from './components/views/PlinkoView';
-import { CrashView } from './components/views/CrashView';
-import { MinesView } from './components/views/MinesView';
 import { HiLoView } from './components/views/HiLoView';
 import { RouletteView } from './components/views/RouletteView';
 import { ProfileView } from './components/views/ProfileView';
@@ -329,6 +326,9 @@ export default function App() {
       }
 
       try {
+        // The profile read touches Firestore — wait for the one-time
+        // persistence purge so the instance never starts mid-clear.
+        await firestoreReady;
         await syncSignedInProfile(fbUser);
         void initFCMForUser(fbUser.uid);
       } catch (error) {
@@ -444,48 +444,45 @@ export default function App() {
   // 3. Authenticated user subscriptions (Wallet, Follows/Blocks, Conversations, Promotions, Reports)
   useEffect(() => {
     if (!authReady || !firebaseUser || !currentUser) return;
+    let cancelled = false;
+    const unsubs: Array<() => void> = [];
 
-    const unsubWallet = subscribeWalletBalance(
-      currentUser.uid,
-      (coins, diamonds, tradingCoins) => {
-        setCoinBalance(coins);
-        setDiamondBalance(diamonds);
-        setTradingCoinBalance(tradingCoins);
-      }
-    );
-    // Flush any arcade win/refund credits that failed earlier (e.g. before
-    // the rules fix). Safe to call repeatedly; only retries queued items.
-    void flushArcadeCredits(currentUser.uid);
+    // Wait for the one-time persistence purge so the wallet listener (and the
+    // arcade-credit flush below) never race an IndexedDB clear.
+    void firestoreReady.then(() => {
+      if (cancelled) return;
 
-    const unsubSocial = subscribeFollowsAndBlocks(
-      currentUser.uid,
-      (f) => setFollowingUids(f),
-      (b) => setBlockedUids(b)
-    );
+      unsubs.push(
+        subscribeWalletBalance(currentUser.uid, (coins, diamonds, tradingCoins) => {
+          setCoinBalance(coins);
+          setDiamondBalance(diamonds);
+          setTradingCoinBalance(tradingCoins);
+        })
+      );
+      // Flush any arcade win/refund credits that failed earlier (e.g. before
+      // the rules fix). Safe to call repeatedly; only retries queued items.
+      void flushArcadeCredits(currentUser.uid);
 
-    const unsubFollowers = subscribeFollowerUids(currentUser.uid, setFollowerUids);
-    const unsubVisitors = subscribeVisitorUids(currentUser.uid, setVisitorUids);
+      unsubs.push(
+        subscribeFollowsAndBlocks(
+          currentUser.uid,
+          (f) => setFollowingUids(f),
+          (b) => setBlockedUids(b)
+        )
+      );
 
-    const unsubConvs = subscribeConversationsList(currentUser.uid, setConversations);
-
-    const unsubRequests = subscribeFriendRequests(currentUser.uid, setFriendRequests);
-    const unsubPrefs = subscribeConversationPrefs(currentUser.uid, setConversationPrefs);
-    const unsubNotifications = subscribeUserNotifications(
-      currentUser.uid,
-      setNotifications
-    );
-    const unsubSettings = subscribeUserSettings(currentUser.uid, setUserSettings);
+      unsubs.push(subscribeFollowerUids(currentUser.uid, setFollowerUids));
+      unsubs.push(subscribeVisitorUids(currentUser.uid, setVisitorUids));
+      unsubs.push(subscribeConversationsList(currentUser.uid, setConversations));
+      unsubs.push(subscribeFriendRequests(currentUser.uid, setFriendRequests));
+      unsubs.push(subscribeConversationPrefs(currentUser.uid, setConversationPrefs));
+      unsubs.push(subscribeUserNotifications(currentUser.uid, setNotifications));
+      unsubs.push(subscribeUserSettings(currentUser.uid, setUserSettings));
+    });
 
     return () => {
-      unsubWallet();
-      unsubSocial();
-      unsubFollowers();
-      unsubVisitors();
-      unsubConvs();
-      unsubRequests();
-      unsubPrefs();
-      unsubNotifications();
-      unsubSettings();
+      cancelled = true;
+      unsubs.forEach((unsub) => unsub());
     };
   }, [authReady, firebaseUser?.uid, currentUser?.uid, currentUser?.accountType, isAdminUser]);
 
@@ -495,15 +492,24 @@ export default function App() {
       setPresence({});
       return;
     }
-    const stopHeartbeat = startPresenceHeartbeat(currentUser.uid);
-    const unsubPresence = subscribePresence((records) => {
-      setPresence(
-        Object.fromEntries(records.map((r) => [r.uid, r.lastSeenMs]))
-      );
+    let cancelled = false;
+    let stopHeartbeat: (() => void) | null = null;
+    let unsubPresence: (() => void) | null = null;
+
+    void firestoreReady.then(() => {
+      if (cancelled) return;
+      stopHeartbeat = startPresenceHeartbeat(currentUser.uid);
+      unsubPresence = subscribePresence((records) => {
+        setPresence(
+          Object.fromEntries(records.map((r) => [r.uid, r.lastSeenMs]))
+        );
+      });
     });
+
     return () => {
-      stopHeartbeat();
-      unsubPresence();
+      cancelled = true;
+      stopHeartbeat?.();
+      unsubPresence?.();
     };
   }, [currentUser?.uid]);
 
@@ -2332,10 +2338,7 @@ export default function App() {
               onOpenFruitManor={() => setActiveSection('fruit-manor')}
               onOpenGoldenFlower={() => setActiveSection('golden-flower')}
               onOpenCoinFlip={() => setActiveSection('coin-flip')}
-              onOpenBingoBazaar={() => setActiveSection('bingo-bazaar')}
               onOpenPlinko={() => setActiveSection('plinko')}
-              onOpenCrash={() => setActiveSection('crash')}
-              onOpenMines={() => setActiveSection('mines')}
               onOpenHiLo={() => setActiveSection('hi-lo')}
               onOpenRoulette={() => setActiveSection('roulette')}
             />
@@ -2351,38 +2354,8 @@ export default function App() {
             />
           )}
 
-          {activeSection === 'bingo-bazaar' && (
-            <BingoView
-              currentUser={currentUser}
-              coinBalance={coinBalance}
-              isOffline={isOffline}
-              onBack={() => setActiveSection('games')}
-              onOpenAuth={() => setActiveSection('signin')}
-            />
-          )}
-
           {activeSection === 'plinko' && (
             <PlinkoView
-              currentUser={currentUser}
-              coinBalance={coinBalance}
-              isOffline={isOffline}
-              onBack={() => setActiveSection('games')}
-              onOpenAuth={() => setActiveSection('signin')}
-            />
-          )}
-
-          {activeSection === 'crash' && (
-            <CrashView
-              currentUser={currentUser}
-              coinBalance={coinBalance}
-              isOffline={isOffline}
-              onBack={() => setActiveSection('games')}
-              onOpenAuth={() => setActiveSection('signin')}
-            />
-          )}
-
-          {activeSection === 'mines' && (
-            <MinesView
               currentUser={currentUser}
               coinBalance={coinBalance}
               isOffline={isOffline}

@@ -84,10 +84,7 @@ const PROFILE_GROUP: AppSection[] = [
   'golden-flower',
   'gf-history',
   'coin-flip',
-  'bingo-bazaar',
   'plinko',
-  'crash',
-  'mines',
   'hi-lo',
   'roulette',
 ];

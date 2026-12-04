@@ -38,27 +38,30 @@ const needsPurge =
   typeof window !== 'undefined' &&
   (() => {
     try {
-      if (localStorage.getItem('fbCachePurge') === CACHE_PURGE_VERSION) return false;
-      localStorage.setItem('fbCachePurge', CACHE_PURGE_VERSION);
-      return true;
+      return localStorage.getItem('fbCachePurge') !== CACHE_PURGE_VERSION;
     } catch {
       return false;
     }
   })();
-if (needsPurge) {
-  // Runs synchronously at module init, before any listener can attach, so the
-  // SDK's FIFO async queue processes the clear before app subscriptions start.
-  void clearIndexedDbPersistence(db).catch(() => undefined);
-}
 
 /**
  * Resolves once the one-time persistence purge (if any) has finished.
- * Firestore-dependent startup code should await this so the clear always
+ * The version flag is only written AFTER a successful clear, so a failed
+ * attempt (lock race with a closing tab, etc.) is retried on the next load.
+ * Firestore-dependent startup code must await this so the clear always
  * completes before listeners attach — otherwise a still-open older tab (or a
  * race at startup) keeps the poisoned mutation queue alive.
  */
 export const firestoreReady: Promise<void> = needsPurge
-  ? clearIndexedDbPersistence(db).catch(() => undefined)
+  ? clearIndexedDbPersistence(db)
+      .then(() => {
+        try {
+          localStorage.setItem('fbCachePurge', CACHE_PURGE_VERSION);
+        } catch {
+          /* ignore */
+        }
+      })
+      .catch(() => undefined)
   : Promise.resolve();
 export const auth = getAuth(app);
 export const storage = getStorage(app);

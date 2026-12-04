@@ -2,17 +2,14 @@ import React from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Bomb,
   ChevronRight,
   CircleArrowDown,
   CircleDot,
   Coins,
   Crown,
   Flame,
-  Grid3x3,
   Joystick,
   Layers,
-  Rocket,
   Users,
 } from 'lucide-react';
 import { FRUIT_BY_ID, formatCoins } from '../../games/fruitManor/config';
@@ -25,10 +22,7 @@ interface GamesViewProps {
   onOpenFruitManor: () => void;
   onOpenGoldenFlower: () => void;
   onOpenCoinFlip: () => void;
-  onOpenBingoBazaar: () => void;
   onOpenPlinko: () => void;
-  onOpenCrash: () => void;
-  onOpenMines: () => void;
   onOpenHiLo: () => void;
   onOpenRoulette: () => void;
 }
@@ -47,10 +41,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
   onOpenFruitManor,
   onOpenGoldenFlower,
   onOpenCoinFlip,
-  onOpenBingoBazaar,
   onOpenPlinko,
-  onOpenCrash,
-  onOpenMines,
   onOpenHiLo,
   onOpenRoulette,
 }) => {
@@ -67,15 +58,6 @@ export const GamesView: React.FC<GamesViewProps> = ({
       onOpen: onOpenCoinFlip,
     },
     {
-      name: 'Bingo Bazaar',
-      stat: 'Full house ×40',
-      art: (
-        <Grid3x3 className="relative h-5 w-5 text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />
-      ),
-      chip: 'from-fuchsia-300 via-pink-500 to-rose-600',
-      onOpen: onOpenBingoBazaar,
-    },
-    {
       name: 'Plinko Drop',
       stat: 'Up to ×5',
       art: (
@@ -83,24 +65,6 @@ export const GamesView: React.FC<GamesViewProps> = ({
       ),
       chip: 'from-cyan-300 via-sky-500 to-indigo-600',
       onOpen: onOpenPlinko,
-    },
-    {
-      name: 'Crash Rocket',
-      stat: 'Up to ×200',
-      art: (
-        <Rocket className="relative h-5 w-5 text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />
-      ),
-      chip: 'from-orange-300 via-rose-500 to-fuchsia-600',
-      onOpen: onOpenCrash,
-    },
-    {
-      name: 'Mines',
-      stat: 'Instant cashout',
-      art: (
-        <Bomb className="relative h-5 w-5 text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />
-      ),
-      chip: 'from-lime-300 via-emerald-500 to-teal-600',
-      onOpen: onOpenMines,
     },
     {
       name: 'Hi-Lo Cards',
