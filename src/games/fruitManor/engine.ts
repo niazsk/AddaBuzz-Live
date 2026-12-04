@@ -722,32 +722,11 @@ export class FruitManorEngine {
     if (stake > availableBalance) return fail('Not enough Coins for this bet.');
 
     const betId = randId('FM-B-');
-    let debitRef: string;
-    let roundId: string;
-    try {
-      // One atomic transaction: the phase check, the stake debit and the bet
-      // slip commit together. The SERVER's current round is used — a stale
-      // client snapshot can never reject a bet.
-      const placed = await placeFruitManorBetAtomic({
-        betId,
-        uid: this.uid,
-        username: this.username,
-        fruitId,
-        fruitLabel: fruit.label,
-        stake,
-        multiplier: fruit.multiplier,
-        idempotencyKey,
-      });
-      debitRef = placed.debitRef;
-      roundId = placed.roundId;
-    } catch (error) {
-      return fail(error instanceof Error ? error.message : 'Bet failed — try again.');
-    }
-    if (this.destroyed) return { ok: false, reason: 'Game closed.' };
-
+    // Optimistic: show the bet instantly — the atomic transaction settles in
+    // the background and reconciles the server's round id + debit ref.
     const bet: FmBet = {
       betId,
-      roundId,
+      roundId: board.roundId,
       uid: this.uid,
       username: this.username,
       fruitId,
@@ -755,15 +734,46 @@ export class FruitManorEngine {
       multiplier: fruit.multiplier,
       status: 'ACCEPTED',
       payout: 0,
-      debitRef,
+      debitRef: '',
       acceptedAt: Date.now(),
     };
     const res: PlaceBetsResult = { ok: true, bet };
     this.idempotency.set(idempotencyKey, res);
-    // Show your own bet immediately — don't wait for the live subscription.
     this.bets = [...this.bets.filter((b) => b.betId !== betId), { ...bet, createdAt: bet.acceptedAt } as SharedBet];
     this.emit();
     this.fire({ type: 'betsAccepted', bets: [bet], total: stake });
+
+    if (this.destroyed) return res;
+    void (async () => {
+      try {
+        const placed = await placeFruitManorBetAtomic({
+          betId,
+          uid: this.uid,
+          username: this.username,
+          fruitId,
+          fruitLabel: fruit.label,
+          stake,
+          multiplier: fruit.multiplier,
+          idempotencyKey,
+        });
+        // Reconcile the server round id + debit ref.
+        this.bets = this.bets.map((b) =>
+          b.betId === betId
+            ? ({ ...b, roundId: placed.roundId, debitRef: placed.debitRef } as SharedBet)
+            : b
+        );
+        this.emit();
+      } catch (error) {
+        // Roll back the optimistic bet — nothing was charged (atomic).
+        this.idempotency.delete(idempotencyKey);
+        this.bets = this.bets.filter((b) => b.betId !== betId);
+        this.emit();
+        this.fire({
+          type: 'rejected',
+          reason: error instanceof Error ? error.message : 'Bet failed — try again.',
+        });
+      }
+    })();
     return res;
   }
 
