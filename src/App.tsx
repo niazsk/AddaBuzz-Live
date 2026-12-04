@@ -1062,6 +1062,66 @@ export default function App() {
     setActiveRoomId(null);
   };
 
+  /** Guest changes seats: release the old seat, then take the chosen one. */
+  const handleMoveSeat = async (
+    roomId: string,
+    fromSeatNumber: number,
+    toSeatNumber: number
+  ) => {
+    const me = requireSignedIn();
+    if (!me) return;
+    try {
+      await leaveRoomSeatDoc(roomId, fromSeatNumber);
+      const result = await requestRoomSeatDoc(roomId, me, toSeatNumber, {
+        isAdmin: isAdminUser,
+      });
+      if (result === 'joined') {
+        pushToast('Seat changed', `You are now on Seat ${toSeatNumber}.`);
+      } else {
+        pushToast(
+          'Move request sent',
+          `Seat ${toSeatNumber} needs host approval.`
+        );
+      }
+    } catch (err) {
+      // The target seat was taken (or locked) — try to reclaim the old seat.
+      try {
+        const back = await requestRoomSeatDoc(roomId, me, fromSeatNumber, {
+          isAdmin: isAdminUser,
+        });
+        pushToast(
+          'Could not move',
+          back === 'joined'
+            ? `Seat ${toSeatNumber} was taken. You stayed on Seat ${fromSeatNumber}.`
+            : 'Move failed. A request was sent for your old seat.',
+          'warning'
+        );
+      } catch {
+        pushToast(
+          'Move failed',
+          err instanceof Error ? err.message : 'Please try again.',
+          'error'
+        );
+      }
+    }
+  };
+
+  /** Guest leaves their own seat (stays in the room as a viewer). */
+  const handleLeaveOwnSeat = async (roomId: string, seatNumber: number) => {
+    const me = requireSignedIn();
+    if (!me) return;
+    try {
+      await leaveRoomSeatDoc(roomId, seatNumber);
+      pushToast('Left the stage', `Seat ${seatNumber} is free now.`);
+    } catch (err) {
+      pushToast(
+        'Could not leave',
+        err instanceof Error ? err.message : 'Please try again.',
+        'error'
+      );
+    }
+  };
+
   const handleSendRoomComment = async (roomId: string, text: string) => {
     const me = requireSignedIn();
     if (!me) return;
@@ -1969,6 +2029,8 @@ export default function App() {
           onToggleSeatLock={handleToggleSeatLock}
           onToggleMuteGuest={handleToggleMuteGuest}
           onRemoveGuest={handleRemoveGuest}
+          onMoveSeat={handleMoveSeat}
+          onLeaveSeat={handleLeaveOwnSeat}
           onKickViewer={handleKickViewer}
           onDeleteComment={handleDeleteRoomComment}
           onAddModerator={handleAddRoomModerator}

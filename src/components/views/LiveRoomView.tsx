@@ -401,6 +401,8 @@ interface LiveRoomViewProps {
   onToggleSeatLock: (roomId: string, seat: GuestSeat) => void;
   onToggleMuteGuest: (roomId: string, seat: GuestSeat) => void;
   onRemoveGuest: (roomId: string, seatNumber: number) => void;
+  onMoveSeat: (roomId: string, fromSeatNumber: number, toSeatNumber: number) => void;
+  onLeaveSeat: (roomId: string, seatNumber: number) => void;
   onKickViewer: (roomId: string, viewerUid: string) => void;
   onDeleteComment: (roomId: string, comment: RoomComment) => void;
   onAddModerator: (roomId: string, uid: string) => void;
@@ -454,6 +456,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   onToggleSeatLock,
   onToggleMuteGuest,
   onRemoveGuest,
+  onMoveSeat,
+  onLeaveSeat,
   onKickViewer,
   onDeleteComment,
   onAddModerator,
@@ -2466,9 +2470,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                             : isRequested
                               ? 'border border-sky-400/40 bg-gradient-to-b from-sky-500/[0.14] to-white/[0.02]'
                               : 'border border-white/[0.06] bg-gradient-to-b from-white/[0.04] to-white/[0.01] hover:-translate-y-0.5 hover:border-violet-300/40 hover:from-violet-500/[0.1] hover:to-white/[0.02] hover:shadow-[0_18px_38px_-24px_rgba(139,92,246,0.55)]'
-                      } ${canControlSeat ? 'cursor-pointer' : ''}`}
-                      role={canControlSeat ? 'button' : undefined}
-                      tabIndex={canControlSeat ? 0 : undefined}
+                      } ${canControlSeat || isMySeat ? 'cursor-pointer' : ''}`}
+                      role={canControlSeat || isMySeat ? 'button' : undefined}
+                      tabIndex={canControlSeat || isMySeat ? 0 : undefined}
                       aria-label={
                         canControlSeat
                           ? `Seat ${seat.seatNumber}. ${
@@ -2481,12 +2485,12 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           : undefined
                       }
                       onClick={
-                        canControlSeat && !isMySeat
+                        canControlSeat || isMySeat
                           ? () => setActionSheetSeat(seat)
                           : undefined
                       }
                       onKeyDown={
-                        canControlSeat && !isMySeat
+                        canControlSeat || isMySeat
                           ? (event) => {
                               if (event.target !== event.currentTarget) return;
                               if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -2527,22 +2531,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                               <MicOff className="h-2 w-2 text-rose-300" />
                             </span>
                           )}
-                          {canModerateSeats && (
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                onToggleMuteGuest(room.roomId, seat);
-                              }}
-                              aria-label={seat.isMuted ? 'Unmute guest' : 'Mute guest'}
-                              className="absolute top-1.5 right-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-slate-200 ring-1 ring-white/10 backdrop-blur-sm transition-colors hover:bg-black/75"
-                            >
-                              {seat.isMuted ? (
-                                <MicOff className="w-3 h-3" />
-                              ) : (
-                                <Mic className="w-3 h-3" />
-                              )}
-                            </button>
+                          {seat.isMuted && (
+                            <span className="absolute right-1 top-1 z-10 grid h-4 w-4 place-items-center rounded-full bg-black/60 ring-1 ring-rose-300/40">
+                              <MicOff className="h-2 w-2 text-rose-300" />
+                            </span>
                           )}
                         </>
                       ) : isRequested ? (
@@ -4014,7 +4006,44 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               </button>
             </div>
             <div className="space-y-1.5">
-              {actionSheetSeat.status === 'OCCUPIED' && actionSheetSeat.occupantUid && (
+              {actionSheetSeat.occupantUid === currentUser?.uid ? (
+                /* Own seat: change seat / leave the stage */
+                <>
+                  {seats.filter((s) => s.status === 'AVAILABLE' && !s.isLocked).length === 0 ? (
+                    <p className="rounded-xl bg-white/[0.04] px-3 py-2.5 text-center text-[13px] text-slate-400">
+                      No free seats right now.
+                    </p>
+                  ) : (
+                    seats
+                      .filter((s) => s.status === 'AVAILABLE' && !s.isLocked)
+                      .map((s) => (
+                        <button
+                          key={s.seatNumber}
+                          type="button"
+                          disabled={isOfflineSimulated}
+                          onClick={() => {
+                            onMoveSeat(room.roomId, actionSheetSeat.seatNumber, s.seatNumber);
+                            setActionSheetSeat(null);
+                          }}
+                          className="w-full rounded-xl bg-white/[0.05] px-3 py-2.5 text-center text-[13px] font-medium text-white transition-colors hover:bg-white/[0.09] disabled:opacity-40"
+                        >
+                          Move to Seat {s.seatNumber}
+                        </button>
+                      ))
+                  )}
+                  <button
+                    type="button"
+                    disabled={isOfflineSimulated}
+                    onClick={() => {
+                      onLeaveSeat(room.roomId, actionSheetSeat.seatNumber);
+                      setActionSheetSeat(null);
+                    }}
+                    className="w-full rounded-xl bg-rose-500/10 px-3 py-2.5 text-center text-[13px] font-medium text-rose-300 ring-1 ring-rose-400/25 transition-colors hover:bg-rose-500/20 disabled:opacity-40"
+                  >
+                    Leave the stage
+                  </button>
+                </>
+              ) : actionSheetSeat.status === 'OCCUPIED' && actionSheetSeat.occupantUid && (
                 <>
                   <button
                     type="button"
