@@ -37,7 +37,7 @@ import {
   syncNameFrameStateFromServer,
 } from './data/profileNameFrames';
 import type { LuckyGiftBox, LuckyRollV2 as LuckyRoll } from './data/luckyGifts';
-import { auth } from './lib/firebase';
+import { auth, firestoreReady } from './lib/firebase';
 import {
   addRoomModeratorDoc,
   adjustRoomViewerCountDoc,
@@ -400,31 +400,44 @@ export default function App() {
   }, [currentUser]);
 
   useEffect(() => {
-    const unsubUsers = subscribePublicUsers(
-      (list) => {
-        setUsers(list);
-        setUsersReady(true);
-        setUsersError(null);
-        if (firebaseUser) {
-          const mine = list.find((u) => u.uid === firebaseUser.uid);
-          if (mine) setCurrentUser(mine);
-        }
-      },
-      (err) => {
-        setUsersReady(true);
-        setUsersError('Creator directory could not be loaded. Pull to refresh or reconnect.');
-        pushToast('Users sync error', err.message, 'error');
-      }
-    );
+    let cancelled = false;
+    const unsubs: Array<() => void> = [];
 
-    const unsubRooms = subscribeLiveRooms(
-      (list) => setRooms(list),
-      (err) => pushToast('Live rooms sync error', err.message, 'error')
-    );
+    // Wait for the one-time persistence purge (if any) so the Firestore
+    // instance never starts while IndexedDB is being cleared.
+    void firestoreReady.then(() => {
+      if (cancelled) return;
+
+      unsubs.push(
+        subscribePublicUsers(
+          (list) => {
+            setUsers(list);
+            setUsersReady(true);
+            setUsersError(null);
+            if (firebaseUser) {
+              const mine = list.find((u) => u.uid === firebaseUser.uid);
+              if (mine) setCurrentUser(mine);
+            }
+          },
+          (err) => {
+            setUsersReady(true);
+            setUsersError('Creator directory could not be loaded. Pull to refresh or reconnect.');
+            pushToast('Users sync error', err.message, 'error');
+          }
+        )
+      );
+
+      unsubs.push(
+        subscribeLiveRooms(
+          (list) => setRooms(list),
+          (err) => pushToast('Live rooms sync error', err.message, 'error')
+        )
+      );
+    });
 
     return () => {
-      unsubUsers();
-      unsubRooms();
+      cancelled = true;
+      unsubs.forEach((unsub) => unsub());
     };
   }, [firebaseUser?.uid]);
 

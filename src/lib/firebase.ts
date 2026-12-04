@@ -50,6 +50,16 @@ if (needsPurge) {
   // SDK's FIFO async queue processes the clear before app subscriptions start.
   void clearIndexedDbPersistence(db).catch(() => undefined);
 }
+
+/**
+ * Resolves once the one-time persistence purge (if any) has finished.
+ * Firestore-dependent startup code should await this so the clear always
+ * completes before listeners attach — otherwise a still-open older tab (or a
+ * race at startup) keeps the poisoned mutation queue alive.
+ */
+export const firestoreReady: Promise<void> = needsPurge
+  ? clearIndexedDbPersistence(db).catch(() => undefined)
+  : Promise.resolve();
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 // Lucky gifts are rolled by the `openLuckyGift` callable so a modified client
