@@ -2635,7 +2635,6 @@ export async function resolveFruitManorBet(
  */
 export async function placeFruitManorBetAtomic(params: {
   betId: string;
-  roundId: string;
   uid: string;
   username: string;
   fruitId: string;
@@ -2643,10 +2642,9 @@ export async function placeFruitManorBetAtomic(params: {
   stake: number;
   multiplier: number;
   idempotencyKey: string;
-}): Promise<string> {
+}): Promise<{ debitRef: string; roundId: string }> {
   const {
     betId,
-    roundId,
     uid,
     username,
     fruitId,
@@ -2664,7 +2662,7 @@ export async function placeFruitManorBetAtomic(params: {
   let lastError: unknown;
   for (let attempt = 1; attempt <= GAME_TX_MAX_ATTEMPTS; attempt += 1) {
     try {
-      await runTransaction(db, async (tx) => {
+      const committedRoundId = await runTransaction(db, async (tx) => {
         const [walletSnap, boardSnap, existingBet, existingTx] = await Promise.all([
           tx.get(walletRef),
           tx.get(boardRef),
@@ -2672,23 +2670,25 @@ export async function placeFruitManorBetAtomic(params: {
           tx.get(txRef),
         ]);
         // Idempotent replay: this bet is already fully recorded.
-        if (existingBet.exists() || existingTx.exists()) return;
+        if (existingBet.exists() || existingTx.exists()) {
+          return String(existingBet.data()?.roundId ?? '');
+        }
 
         if (!walletSnap.exists()) throw new Error('Wallet not initialized.');
         const boardData = boardSnap.data();
         if (!boardData) throw new Error('Connecting to the shared board — try again in a moment.');
-        if (boardData.roundId !== roundId) throw new Error('Betting is closed for this round.');
         if (boardData.phase !== 'OPEN') throw new Error('Betting is closed for this round.');
-        if (Number(boardData.phaseEndsAt ?? 0) <= Date.now()) {
-          throw new Error('Betting is closed for this round.');
-        }
+
+        // The SERVER's current round is authoritative — the client snapshot
+        // may lag the leader by a round, which must never reject a bet.
+        const serverRoundId = String(boardData.roundId ?? '');
 
         const coins = Number(walletSnap.data().coinBalance ?? 0);
         if (coins < stake) {
           throw new Error(`Insufficient Coins (need ${stake.toLocaleString('en-US')}).`);
         }
 
-        const reason = `Fruit Manor bet ${roundId} — ${fruitLabel}`;
+        const reason = `Fruit Manor bet ${serverRoundId} — ${fruitLabel}`;
         tx.update(walletRef, { coinBalance: coins - stake, updatedAt: serverTimestamp() });
         tx.set(txRef, {
           transactionId: txId,
@@ -2702,7 +2702,7 @@ export async function placeFruitManorBetAtomic(params: {
         });
         tx.set(betRef, {
           betId,
-          roundId,
+          roundId: serverRoundId,
           uid,
           username,
           fruitId,
@@ -2713,9 +2713,10 @@ export async function placeFruitManorBetAtomic(params: {
           payout: 0,
           createdAt: serverTimestamp(),
         });
+        return serverRoundId;
       });
       void bumpRewardProgress(uid, 'gamesPlayed', 1);
-      return txId;
+      return { debitRef: txId, roundId: committedRoundId };
     } catch (error) {
       const msg = error instanceof Error ? error.message : '';
       // Permanent failures — never retry these.

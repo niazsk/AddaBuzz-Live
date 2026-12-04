@@ -708,7 +708,7 @@ export class FruitManorEngine {
     const board = this.board;
     if (!board) return fail('Connecting to the shared board — try again in a moment.');
     if (this.paused) return fail('Connection lost — wait to reconnect.');
-    if (board.phase !== 'OPEN' || Date.now() >= board.phaseEndsAt) {
+    if (board.phase !== 'OPEN') {
       return fail('Betting is closed for this round.');
     }
     const fruit = CFG.fruits.find((f) => f.fruitId === fruitId);
@@ -721,17 +721,15 @@ export class FruitManorEngine {
     }
     if (stake > availableBalance) return fail('Not enough Coins for this bet.');
 
-    const roundId = board.roundId;
     const betId = randId('FM-B-');
     let debitRef: string;
+    let roundId: string;
     try {
       // One atomic transaction: the phase check, the stake debit and the bet
-      // slip commit together — no two-step window for the round to close in,
-      // so bets are never silently refunded and confirmations come back in a
-      // single round-trip.
-      debitRef = await placeFruitManorBetAtomic({
+      // slip commit together. The SERVER's current round is used — a stale
+      // client snapshot can never reject a bet.
+      const placed = await placeFruitManorBetAtomic({
         betId,
-        roundId,
         uid: this.uid,
         username: this.username,
         fruitId,
@@ -740,6 +738,8 @@ export class FruitManorEngine {
         multiplier: fruit.multiplier,
         idempotencyKey,
       });
+      debitRef = placed.debitRef;
+      roundId = placed.roundId;
     } catch (error) {
       return fail(error instanceof Error ? error.message : 'Bet failed — try again.');
     }
@@ -769,7 +769,7 @@ export class FruitManorEngine {
 
   cancelBets(): { ok: boolean; refunded: number; reason?: string } {
     const board = this.board;
-    if (!board || board.phase !== 'OPEN' || Date.now() >= board.phaseEndsAt) {
+    if (!board || board.phase !== 'OPEN') {
       return { ok: false, refunded: 0, reason: 'Cancellation is only allowed while betting is open.' };
     }
     const accepted = this.myAcceptedBets();
