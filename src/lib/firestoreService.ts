@@ -2347,7 +2347,11 @@ export async function gameCoinCredit(
         if (existing.exists()) return;
         if (!walletSnap.exists()) throw new Error('Wallet not initialized.');
         const coins = Number(walletSnap.data().coinBalance ?? 0);
-        tx.update(walletRef, { coinBalance: coins + amount, updatedAt: serverTimestamp() });
+        tx.update(walletRef, {
+          coinBalance: coins + amount,
+          lastGameTxId: txId,
+          updatedAt: serverTimestamp(),
+        });
         tx.set(txRef, {
           transactionId: txId,
           uid,

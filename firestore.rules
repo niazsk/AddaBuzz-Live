@@ -688,9 +688,10 @@ service cloud.firestore {
 
     function isValidWallet(data, uid) {
       return data.keys().hasAll(['uid', 'coinBalance', 'diamondBalance', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'coinBalance', 'diamondBalance', 'tradingCoinBalance', 'lastGiftEventId', 'lastDepositEventId', 'lastRewardShareId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'coinBalance', 'diamondBalance', 'tradingCoinBalance', 'lastGiftEventId', 'lastDepositEventId', 'lastRewardShareId', 'lastGameTxId', 'createdAt', 'updatedAt']) &&
         data.uid == uid &&
         isValidId(data.uid) &&
+        (!('lastGameTxId' in data) || isValidId(data.lastGameTxId)) &&
         data.coinBalance is int && data.coinBalance >= 0 &&
         data.diamondBalance is int && data.diamondBalance >= 0 &&
         (!('tradingCoinBalance' in data) || (data.tradingCoinBalance is int && data.tradingCoinBalance >= 0)) &&
@@ -1810,6 +1811,23 @@ service cloud.firestore {
             (incoming().coinBalance < existing().coinBalance || incoming().diamondBalance < existing().diamondBalance)
           ) ||
           (
+            // Owner game payout/refund — bound to a brand-new ledger receipt
+            // created in the SAME transaction. Placed early so it stays inside
+            // the 1,000-expression evaluation budget (self-debit remains first).
+            isOwner(uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'lastGameTxId', 'updatedAt']) &&
+            'lastGameTxId' in incoming() &&
+            isValidId(incoming().lastGameTxId) &&
+            !exists(/databases/$(database)/documents/wallets/$(uid)/transactions/$(incoming().lastGameTxId)) &&
+            existsAfter(/databases/$(database)/documents/wallets/$(uid)/transactions/$(incoming().lastGameTxId)) &&
+            getAfter(/databases/$(database)/documents/wallets/$(uid)/transactions/$(incoming().lastGameTxId)).data.uid == uid &&
+            getAfter(/databases/$(database)/documents/wallets/$(uid)/transactions/$(incoming().lastGameTxId)).data.direction == 'CREDIT' &&
+            getAfter(/databases/$(database)/documents/wallets/$(uid)/transactions/$(incoming().lastGameTxId)).data.currency == 'COIN' &&
+            getAfter(/databases/$(database)/documents/wallets/$(uid)/transactions/$(incoming().lastGameTxId)).data.amount == incoming().coinBalance - existing().coinBalance &&
+            incoming().coinBalance > existing().coinBalance &&
+            incoming().coinBalance - existing().coinBalance <= 1900000
+          ) ||
+          (
             // Lucky open: the owner's Coins net the revealed win against the
             // box price paid, and the sender wallet is tagged with the receipt
             // id created in this same batch so both numbers are bound.
@@ -2039,6 +2057,21 @@ service cloud.firestore {
           isValidId(uid) &&
           isValidId(transactionId) &&
           isValidWalletTransaction(incoming(), transactionId, uid) && (
+            (
+              // Fruit Manor payouts: the credited amount must equal the exact
+              // wallet increase committed in the same transaction. Kept first
+              // to stay inside the evaluation budget.
+              isOwner(uid) &&
+              incoming().direction == 'CREDIT' &&
+              incoming().currency == 'COIN' &&
+              (
+                (isGameWinKey(incoming().idempotencyKey) && incoming().amount <= 1900000) ||
+                (isGameRefundKey(incoming().idempotencyKey) && incoming().amount <= 100000)
+              ) &&
+              incoming().amount ==
+                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
+                get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance
+            ) ||
             isAdmin() ||
             (
               // Agency transfer credit: recipient must match the sender hierarchy
@@ -2140,20 +2173,6 @@ service cloud.firestore {
               incoming().amount ==
                 getAfter(/databases/$(database)/documents/wallets/$(uid)).data.diamondBalance -
                 get(/databases/$(database)/documents/wallets/$(uid)).data.diamondBalance
-            ) ||
-            (
-              // Fruit Manor payouts: the credited amount must equal the exact
-              // wallet increase committed in the same transaction.
-              isOwner(uid) &&
-              incoming().direction == 'CREDIT' &&
-              incoming().currency == 'COIN' &&
-              (
-                (isGameWinKey(incoming().idempotencyKey) && incoming().amount <= 1900000) ||
-                (isGameRefundKey(incoming().idempotencyKey) && incoming().amount <= 100000)
-              ) &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
-                get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance
             ) ||
             (
               // Golden Flower seat payouts / refunds. Max win = 50,000 chip
