@@ -1,4 +1,3 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { auth } from '../lib/firebase';
 import { apiUrl } from '../lib/apiBase';
 import type {
@@ -8,19 +7,15 @@ import type {
 } from '../types/app';
 
 // ─────────────────────────────────────────────────────────────
-// Supabase client (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY)
+// DM transport: Express proxy → Supabase (service role)
+//
+// This Supabase project signs tokens with asymmetric ES256 keys, so a
+// self-minted HS256 JWT is rejected by GoTrue. The API verifies the
+// Firebase ID token and performs all DM reads/writes server-side; this
+// module only talks to /api/dm/* and listens to its SSE event stream.
 // ─────────────────────────────────────────────────────────────
-const supabaseUrl =
-  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? '';
-const supabaseAnonKey =
-  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '';
 
-export const supabase: SupabaseClient = createClient(supabaseUrl, supabaseAnonKey);
-
-// ─────────────────────────────────────────────────────────────
 // Row shapes (match supabase/migrations/20261204000000_init_dm.sql)
-// ─────────────────────────────────────────────────────────────
-
 interface ConversationRow {
   id: string;
   user_one_id: string;
@@ -47,52 +42,90 @@ interface MessageRow {
   created_at: string;
 }
 
+type StreamEvent =
+  | { type: 'message'; row: MessageRow }
+  | { type: 'conversation'; row: ConversationRow }
+  | { type: 'message_deleted'; id: string }
+  | { type: 'typing'; conversationId: string; uid: string };
+
 // ─────────────────────────────────────────────────────────────
-// Auth bridge: Firebase session → Supabase session
-// (/api/supabase/session verifies the Firebase ID token and
-//  mints a Supabase JWT whose sub = Firebase UID, so
-//  auth.uid() == Firebase UID inside every RLS policy.)
+// Transport helpers
 // ─────────────────────────────────────────────────────────────
 
-let supabaseAuthPromise: Promise<void> | null = null;
-
-export function ensureSupabaseAuth(): Promise<void> {
-  if (!supabaseAuthPromise) {
-    supabaseAuthPromise = (async () => {
-      // Already have a valid Supabase session for this Firebase UID?
-      const existing = await supabase.auth.getUser();
-      const fbUid = auth.currentUser?.uid;
-      if (existing.data.user && existing.data.user.id === fbUid) return;
-
-      if (!fbUid) throw new Error('Sign in required.');
-      const idToken = await auth.currentUser!.getIdToken(true);
-
-      const res = await fetch(apiUrl('/api/supabase/session'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
-      });
-      if (!res.ok) {
-        throw new Error(
-          res.status === 503
-            ? 'Chat backend is not configured (SUPABASE_JWT_SECRET missing).'
-            : 'Could not start secure chat session.'
-        );
-      }
-      const { access_token: accessToken, refresh_token: refreshToken } =
-        (await res.json()) as { access_token: string; refresh_token?: string };
-
-      const { error } = await supabase.auth.setSession({
-        access_token: accessToken,
-        refresh_token: refreshToken ?? accessToken,
-      });
-      if (error) throw error;
-    })().catch((err) => {
-      supabaseAuthPromise = null; // allow retry on the next call
-      throw err;
-    });
+async function dmFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const idToken = await auth.currentUser?.getIdToken();
+  if (!idToken) throw new Error('Sign in required.');
+  const res = await fetch(apiUrl(path), {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+      ...(init.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error || `DM request failed (${res.status}).`);
   }
-  return supabaseAuthPromise;
+  return (await res.json()) as T;
+}
+
+type StreamState = {
+  listeners: Set<(event: StreamEvent) => void>;
+  controller: AbortController;
+};
+const streams = new Map<string, StreamState>();
+
+function getStream(): StreamState {
+  let state = streams.get('dm');
+  if (state) return state;
+
+  const created: StreamState = {
+    listeners: new Set(),
+    controller: new AbortController(),
+  };
+  streams.set('dm', created);
+
+  void (async () => {
+    const idToken = await auth.currentUser?.getIdToken();
+    if (!idToken) return;
+    const res = await fetch(apiUrl('/api/dm/events'), {
+      headers: { Authorization: `Bearer ${idToken}` },
+      signal: created.controller.signal,
+    });
+    if (!res.ok || !res.body) return;
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const chunks = buffer.split('\n\n');
+      buffer = chunks.pop() ?? '';
+      for (const chunk of chunks) {
+        const line = chunk.split('\n').find((l) => l.startsWith('data:'));
+        if (!line) continue;
+        try {
+          const event = JSON.parse(line.slice(5).trim()) as StreamEvent;
+          for (const listener of created.listeners) listener(event);
+        } catch {
+          /* ignore malformed / heartbeat frames */
+        }
+      }
+    }
+  })().catch(() => undefined);
+
+  return created;
+}
+
+function releaseStream(state: StreamState): void {
+  if (state.listeners.size === 0) {
+    state.controller.abort();
+    streams.delete('dm');
+  }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -166,40 +199,24 @@ function rowToAppConversation(
 // Conversations
 // ─────────────────────────────────────────────────────────────
 
-/** Get or create the 1-on-1 conversation between two users (unique pair). */
 export async function getOrCreateConversation(
   currentUserId: string,
   otherUserId: string
 ): Promise<Conversation> {
-  await ensureSupabaseAuth();
-  const [userOne, userTwo] = normalizeUserPair(currentUserId, otherUserId);
-
-  const { data, error } = await supabase
-    .from('conversations')
-    .upsert(
-      { user_one_id: userOne, user_two_id: userTwo },
-      { onConflict: 'user_one_id,user_two_id' }
-    )
-    .select()
-    .single();
-
-  if (error) throw error;
-  return rowToAppConversation(data as ConversationRow, currentUserId);
+  const { conversation } = await dmFetch<{ conversation: ConversationRow }>(
+    '/api/dm/conversations',
+    { method: 'POST', body: JSON.stringify({ otherUid: otherUserId }) }
+  );
+  return rowToAppConversation(conversation, currentUserId);
 }
 
-/** All conversations for the current user, newest first (app shape). */
 export async function listConversations(
   currentUserId: string
 ): Promise<Conversation[]> {
-  await ensureSupabaseAuth();
-  const { data, error } = await supabase
-    .from('conversations')
-    .select('*')
-    .or(`user_one_id.eq.${currentUserId},user_two_id.eq.${currentUserId}`)
-    .order('last_message_at', { ascending: false, nullsFirst: false });
-
-  if (error) throw error;
-  return ((data as ConversationRow[]) ?? []).map((row) =>
+  const { conversations } = await dmFetch<{ conversations: ConversationRow[] }>(
+    '/api/dm/conversations'
+  );
+  return (conversations ?? []).map((row) =>
     rowToAppConversation(row, currentUserId)
   );
 }
@@ -208,27 +225,20 @@ export async function listConversations(
 // Messages
 // ─────────────────────────────────────────────────────────────
 
-/** Messages for a conversation, oldest first (app shape). */
 export async function fetchMessages(
   conversationId: string,
   options?: { limit?: number; before?: string }
 ): Promise<DirectMessage[]> {
-  await ensureSupabaseAuth();
-  let builder = supabase
-    .from('messages')
-    .select('*')
-    .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true });
-
-  if (options?.before) builder = builder.lt('created_at', options.before);
-  if (options?.limit) builder = builder.limit(options.limit);
-
-  const { data, error } = await builder;
-  if (error) throw error;
-  return ((data as MessageRow[]) ?? []).map(rowToAppMessage);
+  const params = new URLSearchParams();
+  if (options?.limit) params.set('limit', String(options.limit));
+  if (options?.before) params.set('before', options.before);
+  const query = params.toString() ? `?${params.toString()}` : '';
+  const { messages } = await dmFetch<{ messages: MessageRow[] }>(
+    `/api/dm/conversations/${encodeURIComponent(conversationId)}/messages${query}`
+  );
+  return (messages ?? []).map(rowToAppMessage);
 }
 
-/** Send a message. The DB trigger updates the conversation row. */
 export async function sendMessage(params: {
   conversationId: string;
   receiverId: string;
@@ -237,184 +247,96 @@ export async function sendMessage(params: {
   messageType?: 'text' | 'image' | 'voice' | 'file' | 'gift' | 'system';
   mediaUrl?: string;
 }): Promise<DirectMessage> {
-  await ensureSupabaseAuth();
-  const {
-    conversationId,
-    receiverId,
-    senderId,
-    content,
-    messageType = 'text',
-    mediaUrl,
-  } = params;
-
-  const { data, error } = await supabase
-    .from('messages')
-    .insert({
-      conversation_id: conversationId,
-      sender_id: senderId,
-      receiver_id: receiverId,
-      content,
-      message_type: messageType,
-      media_url: mediaUrl ?? null,
-    })
-    .select()
-    .single();
-
-  if (error) throw error;
-  return rowToAppMessage(data as MessageRow);
+  const { message } = await dmFetch<{ message: MessageRow }>(
+    `/api/dm/conversations/${encodeURIComponent(params.conversationId)}/messages`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        receiverId: params.receiverId,
+        content: params.content,
+        messageType: params.messageType ?? 'text',
+        mediaUrl: params.mediaUrl ?? null,
+      }),
+    }
+  );
+  return rowToAppMessage(message);
 }
 
-/** Unsend: the sender removes their own message (DELETE policy = sender). */
 export async function deleteMessage(messageId: string): Promise<void> {
-  await ensureSupabaseAuth();
-  const { error } = await supabase.from('messages').delete().eq('id', messageId);
-  if (error) throw error;
+  await dmFetch(`/api/dm/messages/${encodeURIComponent(messageId)}/delete`, {
+    method: 'POST',
+    body: '{}',
+  });
 }
 
-/** Mark every unread message addressed to me in this conversation as read. */
 export async function markConversationAsRead(
   conversationId: string,
-  currentUserId: string
+  _currentUserId: string
 ): Promise<void> {
-  await ensureSupabaseAuth();
-  const { error } = await supabase
-    .from('messages')
-    .update({ is_read: true, read_at: new Date().toISOString() })
-    .eq('conversation_id', conversationId)
-    .eq('receiver_id', currentUserId)
-    .eq('is_read', false);
-
-  if (error) throw error;
-
-  // Reset my unread counter (which column depends on my seat in the pair).
-  const { data: conv, error: convError } = await supabase
-    .from('conversations')
-    .select('user_one_id, user_two_id')
-    .eq('id', conversationId)
-    .single();
-
-  if (convError || !conv) return;
-  const isUserOne = conv.user_one_id === currentUserId;
-  await supabase
-    .from('conversations')
-    .update(isUserOne ? { unread_count_one: 0 } : { unread_count_two: 0 })
-    .eq('id', conversationId);
+  // The server derives the reader from the verified Firebase token.
+  await dmFetch(
+    `/api/dm/conversations/${encodeURIComponent(conversationId)}/read`,
+    { method: 'POST', body: '{}' }
+  );
 }
 
 // ─────────────────────────────────────────────────────────────
-// Realtime
+// Realtime (server SSE stream)
 // ─────────────────────────────────────────────────────────────
 
-/** Live message INSERTs for one conversation (app shape). */
 export function subscribeNewMessages(
   conversationId: string,
   onMessage: (message: DirectMessage) => void
 ): () => void {
-  let unsub: () => void = () => undefined;
-  let alive = true;
-
-  void ensureSupabaseAuth()
-    .then(() => {
-      if (!alive) return;
-      const channel = supabase
-        .channel(`dm_messages_${conversationId}`)
-        .on(
-          'postgres_changes',
-          {
-            event: 'INSERT',
-            schema: 'public',
-            table: 'messages',
-            filter: `conversation_id=eq.${conversationId}`,
-          },
-          (payload) => onMessage(rowToAppMessage(payload.new as MessageRow))
-        )
-        .subscribe();
-      unsub = () => void supabase.removeChannel(channel);
-    })
-    .catch(() => undefined);
-
+  const state = getStream();
+  const listener = (event: StreamEvent) => {
+    if (event.type === 'message' && event.row.conversation_id === conversationId) {
+      onMessage(rowToAppMessage(event.row));
+    }
+  };
+  state.listeners.add(listener);
   return () => {
-    alive = false;
-    unsub();
+    state.listeners.delete(listener);
+    releaseStream(state);
   };
 }
 
-/** Live conversation-row changes (new messages / unread resets). */
 export function subscribeConversationList(
   currentUserId: string,
   onConversationUpdate: (conversation: Conversation) => void
 ): () => void {
-  let unsub: () => void = () => undefined;
-  let alive = true;
-
-  void ensureSupabaseAuth()
-    .then(() => {
-      if (!alive) return;
-      const channel = supabase
-        .channel(`dm_conversations_${currentUserId}`)
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'conversations' },
-          (payload) => {
-            const row = (payload.new ?? payload.old) as ConversationRow | null;
-            if (
-              row &&
-              (row.user_one_id === currentUserId ||
-                row.user_two_id === currentUserId)
-            ) {
-              onConversationUpdate(rowToAppConversation(row, currentUserId));
-            }
-          }
-        )
-        .subscribe();
-      unsub = () => void supabase.removeChannel(channel);
-    })
-    .catch(() => undefined);
-
+  const state = getStream();
+  const listener = (event: StreamEvent) => {
+    if (
+      event.type === 'conversation' &&
+      (event.row.user_one_id === currentUserId ||
+        event.row.user_two_id === currentUserId)
+    ) {
+      onConversationUpdate(rowToAppConversation(event.row, currentUserId));
+    }
+  };
+  state.listeners.add(listener);
   return () => {
-    alive = false;
-    unsub();
+    state.listeners.delete(listener);
+    releaseStream(state);
   };
 }
 
 // ─────────────────────────────────────────────────────────────
-// Typing indicator — Supabase Realtime Broadcast (no table)
+// Typing indicator (server broadcast; no DB table)
 // ─────────────────────────────────────────────────────────────
 
 const TYPING_THROTTLE_MS = 2000;
 const typingSentAt = new Map<string, number>();
-const typingChannels = new Map<string, ReturnType<SupabaseClient['channel']>>();
 
-async function getTypingChannel(conversationId: string) {
-  await ensureSupabaseAuth();
-  let ch = typingChannels.get(conversationId);
-  if (!ch) {
-    ch = supabase.channel(`dm_typing_${conversationId}`);
-    typingChannels.set(conversationId, ch);
-  }
-  return ch;
-}
-
-export function sendTyping(conversationId: string, uid: string): void {
-  void (async () => {
-    try {
-      const channel = await getTypingChannel(conversationId);
-      if (channel.state !== 'joined') {
-        await new Promise<void>((resolve) => {
-          channel.subscribe((status) => {
-            if (status === 'SUBSCRIBED') resolve();
-          });
-          window.setTimeout(resolve, 2000);
-        });
-      }
-      const now = Date.now();
-      if (now - (typingSentAt.get(conversationId) ?? 0) < TYPING_THROTTLE_MS) return;
-      typingSentAt.set(conversationId, now);
-      await channel.send({ type: 'broadcast', event: 'typing', payload: { uid } });
-    } catch {
-      /* typing is best-effort */
-    }
-  })();
+export function sendTyping(conversationId: string, _uid: string): void {
+  const now = Date.now();
+  if (now - (typingSentAt.get(conversationId) ?? 0) < TYPING_THROTTLE_MS) return;
+  typingSentAt.set(conversationId, now);
+  void dmFetch('/api/dm/typing', {
+    method: 'POST',
+    body: JSON.stringify({ conversationId }),
+  }).catch(() => undefined);
 }
 
 /** Callback fires with the partner's uid while they type, null after 4s idle. */
@@ -423,32 +345,24 @@ export function subscribeTyping(
   selfUid: string,
   onTyping: (uid: string | null) => void
 ): () => void {
+  const state = getStream();
   let timeout: number | null = null;
-  let unsub: () => void = () => undefined;
-  let alive = true;
-
-  void (async () => {
-    const channel = await getTypingChannel(conversationId);
-    if (!alive) return;
-    channel.on('broadcast', { event: 'typing' }, ({ payload }) => {
-      const uid = (payload as { uid?: string })?.uid;
-      if (!uid || uid === selfUid) return;
-      onTyping(uid);
-      if (timeout) window.clearTimeout(timeout);
-      timeout = window.setTimeout(() => onTyping(null), 4000);
-    });
-    if (channel.state !== 'joined') {
-      channel.subscribe();
+  const listener = (event: StreamEvent) => {
+    if (
+      event.type !== 'typing' ||
+      event.conversationId !== conversationId ||
+      event.uid === selfUid
+    ) {
+      return;
     }
-    unsub = () => {
-      if (timeout) window.clearTimeout(timeout);
-      void supabase.removeChannel(channel);
-      typingChannels.delete(conversationId);
-    };
-  })().catch(() => undefined);
-
+    onTyping(event.uid);
+    if (timeout) window.clearTimeout(timeout);
+    timeout = window.setTimeout(() => onTyping(null), 4000);
+  };
+  state.listeners.add(listener);
   return () => {
-    alive = false;
-    unsub();
+    state.listeners.delete(listener);
+    if (timeout) window.clearTimeout(timeout);
+    releaseStream(state);
   };
 }

@@ -162,6 +162,18 @@ CREATE POLICY messages_delete_policy ON messages FOR DELETE USING (
 );
 
 -- ============================================================
+-- Privileges — tables created in the SQL Editor keep the default
+-- privileges only, so the server-side service_role client needs
+-- explicit grants (it bypasses RLS but still needs table privileges).
+-- ============================================================
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.conversations TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.messages TO service_role;
+GRANT USAGE ON SCHEMA public TO service_role;
+
+-- PostgREST caches privileges — refresh its schema cache after GRANTs.
+NOTIFY pgrst, 'reload schema';
+
+-- ============================================================
 -- Realtime publication (postgres_changes)
 -- ============================================================
 
