@@ -320,6 +320,62 @@ async function startServer() {
       res.json(result);
     });
 
+    // ── Supabase auth bridge for DMs ──────────────────────────
+    // Verifies the caller's Firebase ID token and mints a short-lived
+    // Supabase JWT (sub = Firebase UID) so supabase-js setSession() gets
+    // auth.uid() == Firebase UID inside the DM RLS policies.
+    app.post('/api/supabase/session', async (req, res) => {
+      const idToken = extractBearerToken(req.headers.authorization);
+      if (!idToken) {
+        res.status(401).json({ error: 'Missing Firebase Authorization Bearer token.' });
+        return;
+      }
+
+      let authUser: VerifiedFirebaseUser;
+      try {
+        authUser = await verifyFirebaseIdToken(idToken, {
+          projectId: process.env.FIREBASE_PROJECT_ID?.trim() || firebaseConfig.projectId,
+        });
+      } catch (err) {
+        res.status(401).json({
+          error: err instanceof Error ? err.message : 'Invalid Firebase ID token.',
+        });
+        return;
+      }
+
+      const jwtSecret = process.env.SUPABASE_JWT_SECRET?.trim();
+      if (!jwtSecret) {
+        res.status(503).json({
+          error: 'SUPABASE_JWT_SECRET is not configured on the server.',
+        });
+        return;
+      }
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+      const payload = base64UrlEncode(
+        JSON.stringify({
+          sub: authUser.uid,
+          email: authUser.email ?? undefined,
+          role: 'authenticated',
+          aud: 'authenticated',
+          iat: nowSec,
+          exp: nowSec + 3600,
+        })
+      );
+      const signature = crypto
+        .createHmac('sha256', jwtSecret)
+        .update(`${header}.${payload}`)
+        .digest();
+      const accessToken = `${header}.${payload}.${base64UrlEncode(signature)}`;
+
+      res.json({
+        access_token: accessToken,
+        refresh_token: accessToken,
+        user: { id: authUser.uid, email: authUser.email ?? null },
+      });
+    });
+
     if (!isProduction) {
       const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({

@@ -46,7 +46,6 @@ import {
   createLiveRoomDoc,
   deleteRoomMessageDoc,
   endLiveRoomDoc,
-  ensureConversationDoc,
   fetchUserProfile,
   isAdminBootstrapEmail,
   leaveRoomSeatDoc,
@@ -72,8 +71,6 @@ import {
   signOutFirebase,
   submitReportDoc,
   subscribeActiveAnnouncement,
-  subscribeConversationMessages,
-  subscribeConversationsList,
   subscribeFollowsAndBlocks,
   subscribeFollowerUids,
   subscribeVisitorUids,
@@ -101,24 +98,31 @@ import { initFCMForUser, onForegroundMessage } from './lib/fcm';
 import { classifySyncError, subscribeSyncStatus, type SyncStatus } from './lib/sync';
 import {
   acceptFriendRequestDoc,
-  deleteDirectMessageDoc,
   declineFriendRequestDoc,
-  markConversationReadDoc,
   markNotificationReadDoc,
   markNotificationsReadDoc,
-  sendChatMessageDoc,
   sendFriendRequestDoc,
   sendLiveInviteDoc,
   setConversationPrefDoc,
-  setTypingDoc,
   startPresenceHeartbeat,
   subscribeConversationPrefs,
   subscribeFriendRequests,
-  subscribePartnerTyping,
   subscribePresence,
   subscribeUserNotifications,
   uploadChatMedia,
 } from './lib/chatService';
+import {
+  deleteMessage,
+  fetchMessages,
+  getOrCreateConversation,
+  listConversations,
+  markConversationAsRead,
+  sendMessage,
+  sendTyping,
+  subscribeConversationList,
+  subscribeNewMessages,
+  subscribeTyping,
+} from './services/messagesService';
 import { SidebarNav } from './components/layout/SidebarNav';
 import { MobileBottomBar, MobileTopBar } from './components/layout/MobileNav';
 import { RightRail } from './components/layout/RightRail';
@@ -471,7 +475,6 @@ export default function App() {
 
       unsubs.push(subscribeFollowerUids(currentUser.uid, setFollowerUids));
       unsubs.push(subscribeVisitorUids(currentUser.uid, setVisitorUids));
-      unsubs.push(subscribeConversationsList(currentUser.uid, setConversations));
       unsubs.push(subscribeFriendRequests(currentUser.uid, setFriendRequests));
       unsubs.push(subscribeConversationPrefs(currentUser.uid, setConversationPrefs));
       unsubs.push(subscribeUserNotifications(currentUser.uid, setNotifications));
@@ -483,6 +486,46 @@ export default function App() {
       unsubs.forEach((unsub) => unsub());
     };
   }, [authReady, firebaseUser?.uid, currentUser?.uid, currentUser?.accountType, isAdminUser]);
+
+  // 3b. DM conversations — Supabase (list + realtime row changes).
+  // Prefs (pin/mute/archive) stay on Firestore; messages live on Supabase.
+  useEffect(() => {
+    const uid = currentUser?.uid;
+    if (!authReady || !uid) return;
+    let cancelled = false;
+    const unsubs: Array<() => void> = [];
+
+    void (async () => {
+      try {
+        const initial = await listConversations(uid);
+        if (cancelled) return;
+        setConversations(initial);
+      } catch {
+        // Supabase not configured or offline — retried on next mount.
+      }
+      if (cancelled) return;
+      unsubs.push(
+        subscribeConversationList(uid, (conv) => {
+          setConversations((prev) => {
+            const idx = prev.findIndex(
+              (c) => c.conversationId === conv.conversationId
+            );
+            if (idx === -1) {
+              return [conv, ...prev];
+            }
+            const next = [...prev];
+            next[idx] = conv;
+            return next;
+          });
+        })
+      );
+    })();
+
+    return () => {
+      cancelled = true;
+      unsubs.forEach((unsub) => unsub());
+    };
+  }, [authReady, currentUser?.uid]);
 
   // Presence heartbeat + directory (real online status only).
   useEffect(() => {
@@ -699,26 +742,47 @@ export default function App() {
     };
   }, [activeRoomId, currentUser?.uid, activeRoomSeatCount]);
 
-  // 5. Active Direct Message thread subscription
+  // 5. Active Direct Message thread subscription — Supabase
   useEffect(() => {
     if (!activeConversationId || !currentUser) {
       setActiveDirectMessages([]);
       setTypingUid(null);
       return;
     }
-    const unsub = subscribeConversationMessages(
-      activeConversationId,
-      currentUser.uid,
-      (msgs) => setActiveDirectMessages(msgs)
-    );
-    const unsubTyping = subscribePartnerTyping(
-      activeConversationId,
-      currentUser.uid,
-      setTypingUid
-    );
+    const uid = currentUser.uid;
+    let cancelled = false;
+    const unsubs: Array<() => void> = [];
+
+    void (async () => {
+      try {
+        const initial = await fetchMessages(activeConversationId, { limit: 50 });
+        if (!cancelled) setActiveDirectMessages(initial);
+      } catch {
+        /* surfaced on send */
+      }
+      if (cancelled) return;
+      unsubs.push(
+        subscribeNewMessages(activeConversationId, (msg) => {
+          setActiveDirectMessages((prev) => {
+            if (prev.some((m) => m.id === msg.id)) return prev;
+            return [...prev, msg].slice(-200);
+          });
+          // Auto-mark read while the thread is open.
+          void markConversationAsRead(activeConversationId, uid).catch(
+            () => undefined
+          );
+        })
+      );
+      unsubs.push(
+        subscribeTyping(activeConversationId, uid, (partnerTypingUid) => {
+          setTypingUid(partnerTypingUid);
+        })
+      );
+    })();
+
     return () => {
-      unsub();
-      unsubTyping();
+      cancelled = true;
+      unsubs.forEach((unsub) => unsub());
     };
   }, [activeConversationId, currentUser?.uid]);
 
@@ -1555,14 +1619,15 @@ export default function App() {
     const me = requireSignedIn();
     if (!me || targetUser.uid === me.uid) return;
     try {
-      const convId = await ensureConversationDoc(me.uid, targetUser.uid);
+      // Supabase DM: unique pair, TEXT Firebase UIDs.
+      const conv = await getOrCreateConversation(me.uid, targetUser.uid);
       // Re-opening a chat the user previously deleted for themselves must
       // bring it back into their inbox.
-      void setConversationPrefDoc(convId, me.uid, {
+      void setConversationPrefDoc(conv.conversationId, me.uid, {
         hidden: false,
         archived: false,
       }).catch(() => undefined);
-      setActiveConversationId(convId);
+      setActiveConversationId(conv.conversationId);
       setInspectedUser(null);
       setActiveRoomId(null);
       setActiveSection('messages');
@@ -1586,17 +1651,22 @@ export default function App() {
       pushToast('Message blocked', 'Unblock this user to send messages.', 'warning');
       return;
     }
-    const memberUids = [me.uid, partnerUid].sort();
-    const result = await sendChatMessageDoc(conversationId, memberUids, me, payload);
-    if (!result.extended) {
-      // The newer message fields need the pending security-rules deploy; the
-      // message itself was still delivered with the legacy shape.
-      pushToast(
-        'Message sent (basic)',
-        'Media, reply and read-receipt fields activate after the Firestore rules update.',
-        'info'
-      );
-    }
+    const messageType =
+      payload.kind === 'IMAGE'
+        ? 'image'
+        : payload.kind === 'VOICE'
+          ? 'voice'
+          : payload.kind === 'FILE'
+            ? 'file'
+            : 'text';
+    await sendMessage({
+      conversationId,
+      receiverId: partnerUid,
+      senderId: me.uid,
+      content: payload.text,
+      messageType,
+      mediaUrl: payload.mediaUrl,
+    });
   };
 
   const handleSendFriendRequest = async (targetUid: string) => {
@@ -1702,7 +1772,7 @@ export default function App() {
   const handleMarkConversationRead = (conversationId: string) => {
     const me = currentUser;
     if (!me) return;
-    void markConversationReadDoc(conversationId, me.uid).catch(() => undefined);
+    void markConversationAsRead(conversationId, me.uid).catch(() => undefined);
   };
 
   const handleDeleteDirectMessage = async (
@@ -1710,9 +1780,14 @@ export default function App() {
     messageId: string
   ) => {
     try {
-      await deleteDirectMessageDoc(conversationId, messageId);
-    } catch {
-      throw new Error('Message delete needs the Firestore rules update.');
+      await deleteMessage(messageId);
+      setActiveDirectMessages((prev) =>
+        prev.filter((m) => m.id !== messageId)
+      );
+    } catch (err) {
+      throw new Error(
+        err instanceof Error ? err.message : 'Message delete failed.'
+      );
     }
     pushToast('Message deleted', undefined, 'info');
   };
@@ -1726,7 +1801,7 @@ export default function App() {
   const handleDirectTyping = (conversationId: string, isTyping: boolean) => {
     const me = currentUser;
     if (!me) return;
-    void setTypingDoc(conversationId, me.uid, isTyping);
+    if (isTyping) sendTyping(conversationId, me.uid);
   };
 
   const handleSendDirectGift = async (
