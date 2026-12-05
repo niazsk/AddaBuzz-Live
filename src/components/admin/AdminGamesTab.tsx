@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Gamepad2, Gift, Save, Sparkles } from 'lucide-react';
 import {
-  GF_DEFAULT_CONFIG,
   GfRemoteConfig,
   saveGfConfig,
   subscribeGfConfig,
-} from '../../lib/firestoreService';
+} from '../../services/goldenFlowerService';
+import { GF_DEFAULT_CONFIG } from '../../games/goldenFlower/engine';
 import { AdminSharedProps, getThemeClasses } from './adminTypes';
 
 export const AdminGamesTab: React.FC<AdminSharedProps> = ({ theme, currentUser, onToast }) => {
@@ -21,7 +21,7 @@ export const AdminGamesTab: React.FC<AdminSharedProps> = ({ theme, currentUser, 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await saveGfConfig(currentUser!.uid, gfConfig, 'Updated Golden Flower config');
+      await saveGfConfig(gfConfig);
       onToast('Game configuration saved', 'Golden Flower settings updated', 'success');
     } catch (err) {
       onToast('Failed to save', err instanceof Error ? err.message : 'Unknown error', 'error');

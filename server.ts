@@ -5,6 +5,14 @@ import path from 'node:path';
 import express from 'express';
 import { google } from 'googleapis';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  compareHands,
+  createDeck,
+  cryptoShuffle,
+  evaluateHand,
+  type GfCard,
+  type HandEval,
+} from './src/games/goldenFlower/config';
 import { extractClientIp, resolveIceServers } from './src/lib/iceServers';
 import { FixedWindowRateLimiter, SECURITY_HEADERS } from './src/lib/rateLimit';
 import {
@@ -981,6 +989,381 @@ async function startServer() {
       req.on('close', () => {
         clearInterval(heartbeat);
         fmStreams.delete(res);
+      });
+    });
+
+    // ── Golden Flower: server-authoritative board/bets via service_role ──
+    // Wallets stay on Firebase (browser performs debit/credit with its own
+    // Firebase auth); board and bet slips live in Supabase and all of their
+    // writes go through SECURITY DEFINER RPCs. The deal/eval logic is
+    // imported from src/games/goldenFlower/config so server and client agree.
+    const GF_SERVER_ID = `gf-server-${crypto.randomUUID()}`;
+    const GF_FIRST_ROUND_ID = 'GF-2001';
+    const GF_FIRST_SEQ = 2001;
+    const GF_CONFIG_VERSION = 'gf-v2';
+    const GF_LEASE_MS = 12_000;
+    const GF_OPEN_MS = 20_000;
+    const GF_LOCK_MS = 3_500;
+    const GF_DRAW_MS = 7_000;
+    const GF_SETTLED_MS = 5_000;
+    const GF_VOID_MS = 20_000;
+    const gfStreams = new Set<express.Response>();
+    let gfBoardCache = '';
+    let gfBetsCache = new Map<string, string>();
+    let gfConfigCache = '';
+    let gfEnsured = false;
+    let gfResolvedRound = '';
+
+    const broadcastGf = (event: object) => {
+      const data = `data: ${JSON.stringify(event)}\n\n`;
+      for (const res of gfStreams) res.write(data);
+    };
+
+    const gfDealRound = (): {
+      seatCards: Record<string, GfCard[]>;
+      seatCats: Record<string, string>;
+      winnerSeat: number;
+    } => {
+      const deck = cryptoShuffle(createDeck());
+      const seatCards: Record<string, GfCard[]> = {};
+      const seatCats: Record<string, string> = {};
+      const evals: HandEval[] = [];
+      for (let s = 0; s < 3; s++) {
+        const cards = deck.slice(s * 3, s * 3 + 3);
+        seatCards[String(s)] = cards;
+        const ev = evaluateHand(cards);
+        evals.push(ev);
+        seatCats[String(s)] = ev.name;
+      }
+      let winnerSeat = 0;
+      for (let s = 1; s < 3; s++) {
+        if (compareHands(evals[s], evals[winnerSeat]) < 0) winnerSeat = s;
+      }
+      return { seatCards, seatCats, winnerSeat };
+    };
+
+    const gfTick = async () => {
+      const sb = getDmSupabase();
+      if (!sb) return;
+      try {
+        if (!gfEnsured) {
+          await sb.rpc('gf_ensure_board', {
+            p_round_id: GF_FIRST_ROUND_ID,
+            p_seq: GF_FIRST_SEQ,
+            p_config_version: GF_CONFIG_VERSION,
+            p_phase_ends_at: Date.now() + GF_OPEN_MS,
+          });
+          gfEnsured = true;
+        }
+        const { data: configRow } = await sb
+          .from('golden_flower_config')
+          .select('enabled, open_ms')
+          .eq('id', 'config')
+          .maybeSingle();
+        const config = {
+          enabled: configRow ? configRow.enabled !== false : true,
+          openMs: configRow ? Number(configRow.open_ms) || GF_OPEN_MS : GF_OPEN_MS,
+        };
+        const configKey = JSON.stringify(config);
+        if (configKey !== gfConfigCache) {
+          gfConfigCache = configKey;
+          broadcastGf({ type: 'config', config });
+        }
+
+        const { data: board, error } = await sb
+          .from('golden_flower_boards')
+          .select('*')
+          .eq('game_type', 'golden_flower')
+          .maybeSingle();
+        if (error || !board) return;
+
+        const now = Date.now();
+        const claimed = await sb.rpc('gf_claim_leadership', {
+          p_uid: GF_SERVER_ID,
+          p_lease_ms: GF_LEASE_MS,
+        });
+        if (claimed && now >= Number(board.phase_ends_at) + 250) {
+          const phase = String(board.phase);
+          let patch: Record<string, unknown> | null = null;
+          if (!config.enabled) {
+            // Admin pause: void unfinished rounds, stop after settling.
+            if (phase === 'OPEN' || phase === 'LOCKED') {
+              patch = { phase: 'VOIDED', phaseEndsAt: now + GF_VOID_MS, winnerSeat: null };
+            } else if (phase === 'SETTLED') {
+              patch = { phase: 'VOIDED', phaseEndsAt: now + GF_VOID_MS };
+            } else if (phase === 'DRAWN') {
+              patch = { phase: 'SETTLED', phaseEndsAt: now + GF_SETTLED_MS };
+            }
+          } else if (phase === 'OPEN') {
+            patch = { phase: 'LOCKED', phaseEndsAt: now + GF_LOCK_MS };
+          } else if (phase === 'LOCKED') {
+            const deal = gfDealRound();
+            patch = {
+              phase: 'DRAWN',
+              seatCards: deal.seatCards,
+              seatCats: deal.seatCats,
+              winnerSeat: deal.winnerSeat,
+              phaseEndsAt: now + GF_DRAW_MS,
+            };
+          } else if (phase === 'DRAWN') {
+            patch = { phase: 'SETTLED', phaseEndsAt: now + GF_SETTLED_MS };
+          } else if (phase === 'SETTLED' || phase === 'VOIDED') {
+            const recent = Array.isArray(board.recent_results) ? board.recent_results : [];
+            const nextRecent = recent.slice();
+            if (phase === 'SETTLED' && board.winner_seat !== null) {
+              nextRecent.unshift({
+                roundId: board.round_id,
+                seq: board.seq,
+                seat: board.winner_seat,
+              });
+            }
+            const seq = Number(board.seq) + 1;
+            // Note: seatCards/seatCats/winnerSeat are cleared right after via
+            // gf_clear_cards — JSON null keys inside this patch are rejected
+            // by the deployed gf_advance_board.
+            patch = {
+              roundId: `GF-${seq}`,
+              seq,
+              phase: 'OPEN',
+              phaseEndsAt: now + config.openMs,
+              recentResults: nextRecent.slice(0, 30),
+            };
+          }
+          if (patch) {
+            const advanced = await sb.rpc('gf_advance_board', {
+              p_uid: GF_SERVER_ID,
+              p_expected_round_id: board.round_id,
+              p_expected_phase: phase,
+              p_patch: patch,
+            });
+            if (
+              advanced === true &&
+              (phase === 'SETTLED' || phase === 'VOIDED')
+            ) {
+              await sb.rpc('gf_clear_cards', {
+                p_uid: GF_SERVER_ID,
+                p_expected_round_id: patch.roundId,
+              });
+            }
+          }
+        }
+
+        if (
+          board.phase === 'DRAWN' &&
+          board.winner_seat !== null &&
+          gfResolvedRound !== board.round_id
+        ) {
+          gfResolvedRound = String(board.round_id);
+          await sb.rpc('gf_resolve_bets', {
+            p_round_id: board.round_id,
+            p_winner_seat: board.winner_seat,
+            p_voided: false,
+          });
+        }
+
+        const boardKey = JSON.stringify(board);
+        if (boardKey !== gfBoardCache) {
+          gfBoardCache = boardKey;
+          broadcastGf({ type: 'board', row: board });
+        }
+        const { data: bets } = await sb
+          .from('golden_flower_bets')
+          .select('*')
+          .eq('round_id', board.round_id)
+          .order('created_at');
+        const betsKey = JSON.stringify(bets ?? []);
+        if (betsKey !== gfBetsCache.get(String(board.round_id))) {
+          gfBetsCache.set(String(board.round_id), betsKey);
+          broadcastGf({ type: 'bets', roundId: board.round_id, rows: bets ?? [] });
+        }
+      } catch {
+        /* retry on the next tick */
+      }
+    };
+    setInterval(() => void gfTick(), 400);
+    void gfTick();
+
+    app.get('/api/golden-flower/board', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const sb = getDmSupabase();
+      if (!sb) return dmUnavailable(res);
+      const { data, error } = await sb
+        .from('golden_flower_boards')
+        .select('*')
+        .eq('game_type', 'golden_flower')
+        .maybeSingle();
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+      res.json({ board: data ?? null });
+    });
+
+    app.get('/api/golden-flower/bets', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const sb = getDmSupabase();
+      if (!sb) return dmUnavailable(res);
+      const roundId = typeof req.query.roundId === 'string' ? req.query.roundId : '';
+      if (!roundId) {
+        res.status(400).json({ error: 'Missing roundId.' });
+        return;
+      }
+      const { data, error } = await sb
+        .from('golden_flower_bets')
+        .select('*')
+        .eq('round_id', roundId)
+        .order('created_at');
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+      res.json({ bets: data ?? [] });
+    });
+
+    app.get('/api/golden-flower/config', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const sb = getDmSupabase();
+      if (!sb) return dmUnavailable(res);
+      const { data, error } = await sb
+        .from('golden_flower_config')
+        .select('enabled, open_ms')
+        .eq('id', 'config')
+        .maybeSingle();
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+      res.json({
+        config: {
+          enabled: data ? data.enabled !== false : true,
+          openMs: data ? Number(data.open_ms) || GF_OPEN_MS : GF_OPEN_MS,
+        },
+      });
+    });
+
+    app.post('/api/golden-flower/config', async (req, res) => {
+      const idToken = extractBearerToken(req.headers.authorization);
+      if (!idToken) {
+        res.status(401).json({ error: 'Missing Firebase Authorization Bearer token.' });
+        return;
+      }
+      let adminEmail: string | null = null;
+      try {
+        const adminUser = await verifyFirebaseIdToken(idToken, {
+          projectId: process.env.FIREBASE_PROJECT_ID?.trim() || firebaseConfig.projectId,
+        });
+        adminEmail = adminUser.email ?? null;
+      } catch {
+        res.status(401).json({ error: 'Invalid Firebase ID token.' });
+        return;
+      }
+      if (!adminEmail || !['niazskapp@gmail.com', 'fayselsk@gmail.com'].includes(adminEmail)) {
+        res.status(403).json({ error: 'Admin only.' });
+        return;
+      }
+      const sb = getDmSupabase();
+      if (!sb) return dmUnavailable(res);
+      const body = req.body ?? {};
+      const enabled = body.enabled !== false;
+      const openMs = Math.min(Math.max(Number(body.openMs) || 20000, 3000), 120000);
+      const { error } = await sb
+        .from('golden_flower_config')
+        .update({ enabled, open_ms: openMs, updated_by: adminEmail, updated_at: new Date().toISOString() })
+        .eq('id', 'config');
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+      res.json({ ok: true, config: { enabled, openMs } });
+    });
+
+    app.post('/api/golden-flower/bets/intent', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const sb = getDmSupabase();
+      if (!sb) return dmUnavailable(res);
+      const body = req.body ?? {};
+      if (body.uid !== uid) {
+        res.status(403).json({ error: 'Identity mismatch.' });
+        return;
+      }
+      const { data, error } = await sb.rpc('gf_create_bet_intent', {
+        p_bet_id: String(body.betId ?? ''),
+        p_uid: uid,
+        p_username: String(body.username ?? ''),
+        p_seat: Number(body.seat),
+        p_stake: Number(body.stake),
+        p_idempotency_key: String(body.idempotencyKey ?? ''),
+      });
+      if (error) {
+        res.status(400).json({ error: error.message });
+        return;
+      }
+      res.json({ bet: data });
+    });
+
+    const gfOwnedBetAction = async (
+      req: express.Request,
+      res: express.Response,
+      rpc: string
+    ) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const sb = getDmSupabase();
+      if (!sb) return dmUnavailable(res);
+      const betId = String(req.body?.betId ?? '');
+      const { data: bet } = await sb
+        .from('golden_flower_bets')
+        .select('uid')
+        .eq('bet_id', betId)
+        .maybeSingle();
+      if (!bet || bet.uid !== uid) {
+        res.status(403).json({ error: 'Bet not found for this user.' });
+        return;
+      }
+      const args: Record<string, unknown> = { p_bet_id: betId };
+      if (rpc === 'gf_confirm_bet') args.p_debit_ref = String(req.body?.debitRef ?? '');
+      if (rpc === 'gf_mark_credit') args.p_credit_ref = String(req.body?.creditRef ?? '');
+      const { error } = await sb.rpc(rpc, args);
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+      res.json({ ok: true });
+    };
+
+    app.post('/api/golden-flower/bets/confirm', (req, res) =>
+      gfOwnedBetAction(req, res, 'gf_confirm_bet')
+    );
+    app.post('/api/golden-flower/bets/void', (req, res) =>
+      gfOwnedBetAction(req, res, 'gf_void_bet')
+    );
+    app.post('/api/golden-flower/bets/refund', (req, res) =>
+      gfOwnedBetAction(req, res, 'gf_refund_bet')
+    );
+    app.post('/api/golden-flower/bets/mark-credit', (req, res) =>
+      gfOwnedBetAction(req, res, 'gf_mark_credit')
+    );
+
+    app.get('/api/golden-flower/events', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      if (!getDmSupabase()) return dmUnavailable(res);
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders();
+      res.write(': connected\n\n');
+      gfStreams.add(res);
+      const heartbeat = setInterval(() => res.write(': ping\n\n'), 20_000);
+      req.on('close', () => {
+        clearInterval(heartbeat);
+        gfStreams.delete(res);
       });
     });
 

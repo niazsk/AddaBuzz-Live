@@ -29,7 +29,7 @@ import {
   GfRemoteConfig,
   GfSnapshot,
 } from '../../games/goldenFlower/engine';
-import { saveGfConfig } from '../../lib/firestoreService';
+import { saveGfConfig } from '../../services/goldenFlowerService';
 import { fmAudio, setMuted, unlockAudio } from '../../games/fruitManor/audio';
 import { GfCardView } from '../games/GfCardView';
 
@@ -174,11 +174,7 @@ export const GoldenFlowerView: React.FC<GoldenFlowerViewProps> = ({
   const saveAdmin = async () => {
     setAdminBusy(true);
     try {
-      await saveGfConfig(
-        currentUser.uid,
-        adminCfg,
-        `GF config: enabled=${adminCfg.enabled} openMs=${adminCfg.openMs}`
-      );
+      await saveGfConfig(adminCfg);
       showToast('Golden Flower config saved.', 'good');
       setShowAdmin(false);
     } catch {
