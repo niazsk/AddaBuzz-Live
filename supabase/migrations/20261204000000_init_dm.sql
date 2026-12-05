@@ -5,7 +5,7 @@
 -- Key facts:
 --   • User IDs are FIREBASE UIDs (text, NOT uuid) — e.g. tG22GKrATiSw7hgOo4sZbEv72x23
 --   • Auth bridge: the app mints a Supabase JWT (sub = Firebase UID) via
---     /api/supabase/session, so auth.uid() == Firebase UID inside RLS.
+--     /api/supabase/session, so (auth.jwt()->>'sub') == Firebase UID inside RLS.
 --   • A SECURITY DEFINER trigger keeps conversations.last_message_* and
 --     unread counts in sync on every message INSERT.
 --   • Realtime publication includes both tables so postgres_changes works.
@@ -105,7 +105,7 @@ CREATE TRIGGER trg_dm_message_insert
 
 -- ============================================================
 -- Row Level Security
--- auth.uid() == Firebase UID (bridged via /api/supabase/session)
+-- (auth.jwt()->>'sub') == Firebase UID (bridged via /api/supabase/session)
 -- ============================================================
 
 ALTER TABLE conversations ENABLE ROW LEVEL SECURITY;
@@ -114,19 +114,19 @@ ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
 -- conversations: participants see and manage their own rows
 DROP POLICY IF EXISTS conversations_select_policy ON conversations;
 CREATE POLICY conversations_select_policy ON conversations FOR SELECT USING (
-  user_one_id = auth.uid() OR user_two_id = auth.uid()
+  user_one_id = (auth.jwt()->>'sub') OR user_two_id = (auth.jwt()->>'sub')
 );
 
 DROP POLICY IF EXISTS conversations_insert_policy ON conversations;
 CREATE POLICY conversations_insert_policy ON conversations FOR INSERT WITH CHECK (
-  user_one_id = auth.uid() OR user_two_id = auth.uid()
+  user_one_id = (auth.jwt()->>'sub') OR user_two_id = (auth.jwt()->>'sub')
 );
 
 DROP POLICY IF EXISTS conversations_update_policy ON conversations;
 CREATE POLICY conversations_update_policy ON conversations FOR UPDATE USING (
-  user_one_id = auth.uid() OR user_two_id = auth.uid()
+  user_one_id = (auth.jwt()->>'sub') OR user_two_id = (auth.jwt()->>'sub')
 ) WITH CHECK (
-  user_one_id = auth.uid() OR user_two_id = auth.uid()
+  user_one_id = (auth.jwt()->>'sub') OR user_two_id = (auth.jwt()->>'sub')
 );
 
 DROP POLICY IF EXISTS conversations_delete_policy ON conversations;
@@ -137,12 +137,12 @@ CREATE POLICY conversations_delete_policy ON conversations FOR DELETE USING (
 -- messages: participants read; sender writes; receiver marks read; sender unsends
 DROP POLICY IF EXISTS messages_select_policy ON messages;
 CREATE POLICY messages_select_policy ON messages FOR SELECT USING (
-  sender_id = auth.uid() OR receiver_id = auth.uid()
+  sender_id = (auth.jwt()->>'sub') OR receiver_id = (auth.jwt()->>'sub')
 );
 
 DROP POLICY IF EXISTS messages_insert_policy ON messages;
 CREATE POLICY messages_insert_policy ON messages FOR INSERT WITH CHECK (
-  sender_id = auth.uid() AND receiver_id <> auth.uid()
+  sender_id = (auth.jwt()->>'sub') AND receiver_id <> (auth.jwt()->>'sub')
 );
 
 -- Mark-as-read: only the RECEIVER may flip is_read/read_at on their copy.
@@ -150,15 +150,15 @@ CREATE POLICY messages_insert_policy ON messages FOR INSERT WITH CHECK (
 --  to the resulting row, so is_read must be true.)
 DROP POLICY IF EXISTS messages_update_policy ON messages;
 CREATE POLICY messages_update_policy ON messages FOR UPDATE USING (
-  receiver_id = auth.uid()
+  receiver_id = (auth.jwt()->>'sub')
 ) WITH CHECK (
-  receiver_id = auth.uid() AND is_read = true
+  receiver_id = (auth.jwt()->>'sub') AND is_read = true
 );
 
 -- Unsend: the sender may delete their own message
 DROP POLICY IF EXISTS messages_delete_policy ON messages;
 CREATE POLICY messages_delete_policy ON messages FOR DELETE USING (
-  sender_id = auth.uid()
+  sender_id = (auth.jwt()->>'sub')
 );
 
 -- ============================================================
