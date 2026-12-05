@@ -108,7 +108,6 @@ type Tile = {
 
 const CREATOR_TILES: Tile[] = [
   { id: 'reward', label: 'Reward', icon: Gift, tone: 'amber', section: 'reward' },
-  { id: 'host-rewards', label: 'Host Reward', icon: Crown, tone: 'rose', section: 'host-rewards' },
   { id: 'rank', label: 'Rank', icon: Trophy, tone: 'gold', section: 'rank' },
   { id: 'honor', label: 'Level', icon: ShieldCheck, tone: 'violet', section: 'honor' },
   { id: 'games', label: 'Games', icon: Gamepad2, tone: 'emerald', section: 'games' },
@@ -742,9 +741,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <section className="space-y-2.5">
           {renderSectionHeading('Creator & Social')}
           <div className="grid grid-cols-4 gap-2">
-            {CREATOR_TILES.filter(
-              (t) => t.id !== 'host-rewards' || currentUser.gender === 'Female'
-            ).map(renderTile)}
+            {CREATOR_TILES.map(renderTile)}
             {(currentUser.accountType === 'SUPER_AGENT' || isBdAgent) && (
               <button
                 key="sp-reward"

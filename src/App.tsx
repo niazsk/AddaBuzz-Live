@@ -92,7 +92,6 @@ import {
   toggleBlockDoc,
   toggleFollowDoc,
   bumpRewardProgress,
-  bumpHostRewardProgress,
   updateOwnProfile,
   updateRoomSettingsDoc,
   updateSeatStateDoc,
@@ -158,7 +157,6 @@ import { CoinsConvertView } from './components/views/CoinsConvertView';
 import { MyAgentView } from './components/views/MyAgentView';
 import { SalaryView } from './components/views/SalaryView';
 import { RewardView } from './components/views/RewardView';
-import { HostRewardView } from './components/views/HostRewardView';
 import { SignInView } from './components/views/SignInView';
 import { GoLiveModal } from './components/modals/GoLiveModal';
 import { AuthModal } from './components/modals/AuthModal';
@@ -818,69 +816,6 @@ export default function App() {
     }, 30000);
     return () => window.clearInterval(timer);
   }, [hostingRoomId, isOffline]);
-
-  // Host rewards: accumulate own live-stream seconds, flush every 30s.
-  useEffect(() => {
-    const uid = currentUser?.uid;
-    if (!hostingRoomId || !uid || isOffline || currentUser?.gender !== 'Female') return;
-    let pending = 0;
-    const flush = () => {
-      if (pending <= 0) return;
-      const seconds = pending;
-      pending = 0;
-      void bumpHostRewardProgress(uid, 'liveSeconds', seconds);
-    };
-    const timer = window.setInterval(() => {
-      pending += 1;
-      if (pending >= 30) flush();
-    }, 1000);
-    return () => {
-      window.clearInterval(timer);
-      flush();
-    };
-  }, [hostingRoomId, currentUser?.uid, currentUser?.gender, isOffline]);
-
-  // Host rewards: count gifts received today (new diamond gift credits).
-  const seenGiftCreditsRef = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    const uid = currentUser?.uid;
-    if (!uid || currentUser?.gender !== 'Female') return;
-    const giftCredits = transactions.filter(
-      (t) =>
-        t.currency === 'DIAMOND' &&
-        t.direction === 'CREDIT' &&
-        t.reason.startsWith('Received ')
-    );
-    if (seenGiftCreditsRef.current === null) {
-      seenGiftCreditsRef.current = new Set(giftCredits.map((t) => t.transactionId));
-      return;
-    }
-    const seen = seenGiftCreditsRef.current;
-    let fresh = 0;
-    giftCredits.forEach((t) => {
-      if (!seen.has(t.transactionId)) {
-        seen.add(t.transactionId);
-        fresh += 1;
-      }
-    });
-    if (fresh > 0) void bumpHostRewardProgress(uid, 'giftsReceived', fresh);
-  }, [transactions, currentUser?.uid, currentUser?.gender]);
-
-  // Host rewards: count new followers as they arrive.
-  const prevFollowerCountRef = useRef<number | null>(null);
-  useEffect(() => {
-    const uid = currentUser?.uid;
-    if (!uid || currentUser?.gender !== 'Female') return;
-    const count = followerUids.length;
-    if (prevFollowerCountRef.current === null) {
-      prevFollowerCountRef.current = count;
-      return;
-    }
-    if (count > prevFollowerCountRef.current) {
-      void bumpHostRewardProgress(uid, 'newFollowers', count - prevFollowerCountRef.current);
-    }
-    prevFollowerCountRef.current = count;
-  }, [followerUids, currentUser?.uid, currentUser?.gender]);
 
   const unreadMessagesCount = useMemo(
     () => conversations.reduce((sum, c) => sum + c.unreadCount, 0),
@@ -2584,15 +2519,6 @@ export default function App() {
               currentUser={currentUser}
               coinBalance={coinBalance}
               transactions={transactions}
-              onBack={() => setActiveSection('profile')}
-              onToast={pushToast}
-            />
-          )}
-
-          {activeSection === 'host-rewards' && currentUser && (
-            <HostRewardView
-              currentUser={currentUser}
-              diamondBalance={diamondBalance}
               onBack={() => setActiveSection('profile')}
               onToast={pushToast}
             />

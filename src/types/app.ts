@@ -50,7 +50,6 @@ export type AppSection =
   | 'coins-convert'
   | 'salary'
   | 'reward'
-  | 'host-rewards'
   | 'agency-reward'
   | 'withdraw'
   | 'profile'

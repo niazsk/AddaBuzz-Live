@@ -81,8 +81,8 @@ const GENDER_REWARD_RULES: GenderRewardRules[] = [
     title: 'Female Deposit Reward',
     accent: 'pink',
     requirements: [
-      'Go live with video for at least 5 minutes (video live or multi-guest video board).',
-      'Complete 1 hour of live within 24 hours.',
+      'Host/Guest — multi-guest video or audio board for at least 5 minutes.',
+      'Complete 3 hours of live within 24 hours.',
       'Receive gifts from viewers.',
     ],
   },
@@ -91,8 +91,8 @@ const GENDER_REWARD_RULES: GenderRewardRules[] = [
     title: 'Male Deposit Reward',
     accent: 'sky',
     requirements: [
-      'Host a multi-guest video or audio board for at least 10 minutes.',
-      'Complete 3 hours within 24 hours.',
+      'Host/Guest — multi-guest video or audio board for at least 5 minutes.',
+      'Complete 3 hours of live within 24 hours.',
       'Receive gifts from viewers.',
     ],
   },
