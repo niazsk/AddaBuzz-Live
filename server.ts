@@ -701,6 +701,289 @@ async function startServer() {
       }
     });
 
+    // ── Fruit Manor: server-authoritative board/bets via service_role ──
+    // Wallets stay on Firebase (the browser performs debit/credit with its
+    // own Firebase auth); board and bet slips live in Supabase and all of
+    // their writes go through SECURITY DEFINER RPCs below.
+    const FM_SERVER_ID = `fm-server-${crypto.randomUUID()}`;
+    const FM_FIRST_ROUND = 'FM-1041';
+    const FM_FIRST_SEQ = 1041;
+    const FM_CONFIG_VERSION = 'fm-v1';
+    const FM_LEASE_MS = 12_000;
+    const FM_PHASE_MS: Record<string, number> = {
+      SCHEDULED: 3000,
+      OPEN: 20000,
+      LOCKED: 1500,
+      DRAWN: 4200,
+      SETTLING: 1200,
+      SETTLED: 5200,
+    };
+    const FM_FRUITS: { id: string; multiplier: number }[] = [
+      { id: 'strawberry', multiplier: 3 },
+      { id: 'apple', multiplier: 5 },
+      { id: 'banana', multiplier: 6 },
+      { id: 'orange', multiplier: 8 },
+      { id: 'grapes', multiplier: 10 },
+      { id: 'cherries', multiplier: 12 },
+      { id: 'watermelon', multiplier: 18 },
+      { id: 'plum', multiplier: 38 },
+    ];
+    const fmStreams = new Set<express.Response>();
+    let fmBoardCache = '';
+    let fmBetsCache = new Map<string, string>();
+    let fmEnsured = false;
+    let fmResolvedRound = '';
+
+    const broadcastFm = (event: object) => {
+      const data = `data: ${JSON.stringify(event)}\n\n`;
+      for (const res of fmStreams) res.write(data);
+    };
+
+    const drawFmFruit = (): string => {
+      const total = FM_FRUITS.reduce((sum, f) => sum + 1 / f.multiplier, 0);
+      let r = Math.random() * total;
+      for (const fruit of FM_FRUITS) {
+        r -= 1 / fruit.multiplier;
+        if (r <= 0) return fruit.id;
+      }
+      return FM_FRUITS[FM_FRUITS.length - 1].id;
+    };
+
+    const fmTick = async () => {
+      const sb = getDmSupabase();
+      if (!sb) return;
+      try {
+        if (!fmEnsured) {
+          await sb.rpc('fm_ensure_board', {
+            p_round_id: FM_FIRST_ROUND,
+            p_seq: FM_FIRST_SEQ,
+            p_config_version: FM_CONFIG_VERSION,
+            p_phase_ends_at: Date.now() + FM_PHASE_MS.SCHEDULED,
+          });
+          fmEnsured = true;
+        }
+        const { data: board, error } = await sb
+          .from('fruit_manor_boards')
+          .select('*')
+          .eq('game_type', 'fruit_manor')
+          .maybeSingle();
+        if (error || !board) return;
+
+        const now = Date.now();
+        const claimed = await sb.rpc('fm_claim_leadership', {
+          p_uid: FM_SERVER_ID,
+          p_lease_ms: FM_LEASE_MS,
+        });
+        if (claimed && now >= Number(board.phase_ends_at) + 250) {
+          const phase = String(board.phase);
+          let patch: Record<string, unknown> | null = null;
+          const recent = Array.isArray(board.recent_results) ? board.recent_results : [];
+          if (phase === 'SCHEDULED') {
+            patch = { phase: 'OPEN', phaseEndsAt: now + FM_PHASE_MS.OPEN, recentResults: recent };
+          } else if (phase === 'OPEN') {
+            patch = { phase: 'LOCKED', phaseEndsAt: now + FM_PHASE_MS.LOCKED, recentResults: recent };
+          } else if (phase === 'LOCKED') {
+            patch = {
+              phase: 'DRAWN',
+              resultFruitId: drawFmFruit(),
+              phaseEndsAt: now + FM_PHASE_MS.DRAWN,
+              recentResults: recent,
+            };
+          } else if (phase === 'DRAWN') {
+            patch = { phase: 'SETTLING', phaseEndsAt: now + FM_PHASE_MS.SETTLING, recentResults: recent };
+          } else if (phase === 'SETTLING') {
+            patch = { phase: 'SETTLED', phaseEndsAt: now + FM_PHASE_MS.SETTLED, recentResults: recent };
+          } else if (phase === 'SETTLED' || phase === 'VOIDED') {
+            const nextRecent = recent.slice();
+            if (phase === 'SETTLED' && board.result_fruit_id) {
+              nextRecent.unshift({
+                roundId: board.round_id,
+                seq: board.seq,
+                fruitId: board.result_fruit_id,
+              });
+            }
+            const seq = Number(board.seq) + 1;
+            patch = {
+              roundId: `FM-${seq}`,
+              seq,
+              phase: 'SCHEDULED',
+              phaseEndsAt: now + FM_PHASE_MS.SCHEDULED,
+              resultFruitId: null,
+              recentResults: nextRecent.slice(0, 30),
+            };
+          }
+          if (patch) {
+            await sb.rpc('fm_advance_board', {
+              p_uid: FM_SERVER_ID,
+              p_expected_round_id: board.round_id,
+              p_expected_phase: phase,
+              p_patch: patch,
+            });
+          }
+        }
+
+        if (
+          board.phase === 'DRAWN' &&
+          board.result_fruit_id &&
+          fmResolvedRound !== board.round_id
+        ) {
+          fmResolvedRound = String(board.round_id);
+          await sb.rpc('fm_resolve_bets', {
+            p_round_id: board.round_id,
+            p_result_fruit_id: board.result_fruit_id,
+            p_voided: false,
+          });
+        }
+
+        const boardKey = JSON.stringify(board);
+        if (boardKey !== fmBoardCache) {
+          fmBoardCache = boardKey;
+          broadcastFm({ type: 'board', row: board });
+        }
+        const { data: bets } = await sb
+          .from('fruit_manor_bets')
+          .select('*')
+          .eq('round_id', board.round_id)
+          .order('created_at');
+        const betsKey = JSON.stringify(bets ?? []);
+        if (betsKey !== fmBetsCache.get(String(board.round_id))) {
+          fmBetsCache.set(String(board.round_id), betsKey);
+          broadcastFm({ type: 'bets', roundId: board.round_id, rows: bets ?? [] });
+        }
+      } catch {
+        /* retry on the next tick */
+      }
+    };
+    setInterval(() => void fmTick(), 400);
+    void fmTick();
+
+    app.get('/api/fruit-manor/board', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const sb = getDmSupabase();
+      if (!sb) return dmUnavailable(res);
+      const { data, error } = await sb
+        .from('fruit_manor_boards')
+        .select('*')
+        .eq('game_type', 'fruit_manor')
+        .maybeSingle();
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+      res.json({ board: data ?? null });
+    });
+
+    app.get('/api/fruit-manor/bets', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const sb = getDmSupabase();
+      if (!sb) return dmUnavailable(res);
+      const roundId = typeof req.query.roundId === 'string' ? req.query.roundId : '';
+      if (!roundId) {
+        res.status(400).json({ error: 'Missing roundId.' });
+        return;
+      }
+      const { data, error } = await sb
+        .from('fruit_manor_bets')
+        .select('*')
+        .eq('round_id', roundId)
+        .order('created_at');
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+      res.json({ bets: data ?? [] });
+    });
+
+    app.post('/api/fruit-manor/bets/intent', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const sb = getDmSupabase();
+      if (!sb) return dmUnavailable(res);
+      const body = req.body ?? {};
+      if (body.uid !== uid) {
+        res.status(403).json({ error: 'Identity mismatch.' });
+        return;
+      }
+      const { data, error } = await sb.rpc('fm_create_bet_intent', {
+        p_bet_id: String(body.betId ?? ''),
+        p_uid: uid,
+        p_username: String(body.username ?? ''),
+        p_fruit_id: String(body.fruitId ?? ''),
+        p_stake: Number(body.stake),
+        p_multiplier: Number(body.multiplier),
+        p_idempotency_key: String(body.idempotencyKey ?? ''),
+      });
+      if (error) {
+        res.status(400).json({ error: error.message });
+        return;
+      }
+      res.json({ bet: data });
+    });
+
+    const fmOwnedBetAction = async (
+      req: express.Request,
+      res: express.Response,
+      rpc: string
+    ) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const sb = getDmSupabase();
+      if (!sb) return dmUnavailable(res);
+      const betId = String(req.body?.betId ?? '');
+      const { data: bet } = await sb
+        .from('fruit_manor_bets')
+        .select('uid')
+        .eq('bet_id', betId)
+        .maybeSingle();
+      if (!bet || bet.uid !== uid) {
+        res.status(403).json({ error: 'Bet not found for this user.' });
+        return;
+      }
+      const args: Record<string, unknown> = { p_bet_id: betId };
+      if (rpc === 'fm_confirm_bet') args.p_debit_ref = String(req.body?.debitRef ?? '');
+      if (rpc === 'fm_mark_credit') args.p_credit_ref = String(req.body?.creditRef ?? '');
+      const { error } = await sb.rpc(rpc, args);
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+      res.json({ ok: true });
+    };
+
+    app.post('/api/fruit-manor/bets/confirm', (req, res) =>
+      fmOwnedBetAction(req, res, 'fm_confirm_bet')
+    );
+    app.post('/api/fruit-manor/bets/void', (req, res) =>
+      fmOwnedBetAction(req, res, 'fm_void_bet')
+    );
+    app.post('/api/fruit-manor/bets/refund', (req, res) =>
+      fmOwnedBetAction(req, res, 'fm_refund_bet')
+    );
+    app.post('/api/fruit-manor/bets/mark-credit', (req, res) =>
+      fmOwnedBetAction(req, res, 'fm_mark_credit')
+    );
+
+    app.get('/api/fruit-manor/events', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      if (!getDmSupabase()) return dmUnavailable(res);
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders();
+      res.write(': connected\n\n');
+      fmStreams.add(res);
+      const heartbeat = setInterval(() => res.write(': ping\n\n'), 20_000);
+      req.on('close', () => {
+        clearInterval(heartbeat);
+        fmStreams.delete(res);
+      });
+    });
+
     if (!isProduction) {
       const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
