@@ -2603,7 +2603,6 @@ export default function App() {
             <SalaryView
               currentUser={currentUser}
               diamondBalance={diamondBalance}
-              users={users}
               transactions={transactions}
               onBack={() => setActiveSection('profile')}
               onToast={pushToast}

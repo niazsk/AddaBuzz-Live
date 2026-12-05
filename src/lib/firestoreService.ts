@@ -818,6 +818,35 @@ export async function heartbeatLiveRoom(roomId: string): Promise<void> {
   await updateDoc(doc(db, 'liveRooms', roomId), { updatedAt: serverTimestamp() });
 }
 
+function mapUserProfileDoc(d: DocumentData): UserProfile {
+  return {
+    uid: String(d.uid),
+    platformId: String(d.platformId),
+    username: String(d.username),
+    displayName: String(d.displayName),
+    bio: String(d.bio ?? ''),
+    country: String(d.country ?? 'USA'),
+    gender: (d.gender as GenderOption) ?? 'Prefer not to say',
+    accountType: d.accountType,
+    avatarColor: String(d.avatarColor ?? '#6366F1'),
+    coverGradient: String(
+      d.coverGradient ?? 'linear-gradient(135deg, #2E1065 0%, #1E3A8A 100%)'
+    ),
+    avatarUrl: d.avatarUrl ? String(d.avatarUrl) : undefined,
+    coverUrl: d.coverUrl ? String(d.coverUrl) : undefined,
+    followersCount: Number(d.followersCount ?? 0),
+    followingCount: Number(d.followingCount ?? 0),
+    visitorsCount: Number(d.visitorsCount ?? 0),
+    isOnline: Boolean(d.isOnline ?? false),
+    showPresence: Boolean(d.showPresence ?? true),
+    lastActiveLabel: String(d.lastActiveLabel ?? 'Active'),
+    isNewCreator: Boolean(d.isNewCreator ?? false),
+    isSuspended: Boolean(d.isSuspended ?? false),
+    frameId: d.frameId ? String(d.frameId) : undefined,
+    nameFrameId: d.nameFrameId ? String(d.nameFrameId) : undefined,
+  };
+}
+
 export function subscribePublicUsers(
   onData: (users: UserProfile[]) => void,
   onError?: (err: Error) => void
@@ -830,35 +859,45 @@ export function subscribePublicUsers(
   return listenWithRetry(
     q,
     (snapshot) => {
-      const list: UserProfile[] = snapshot.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          uid: String(d.uid),
-          platformId: String(d.platformId),
-          username: String(d.username),
-          displayName: String(d.displayName),
-          bio: String(d.bio ?? ''),
-          country: String(d.country ?? 'USA'),
-          gender: (d.gender as GenderOption) ?? 'Prefer not to say',
-          accountType: d.accountType,
-          avatarColor: String(d.avatarColor ?? '#6366F1'),
-          coverGradient: String(
-            d.coverGradient ?? 'linear-gradient(135deg, #2E1065 0%, #1E3A8A 100%)'
-          ),
-          avatarUrl: d.avatarUrl ? String(d.avatarUrl) : undefined,
-          coverUrl: d.coverUrl ? String(d.coverUrl) : undefined,
-          followersCount: Number(d.followersCount ?? 0),
-          followingCount: Number(d.followingCount ?? 0),
-          visitorsCount: Number(d.visitorsCount ?? 0),
-          isOnline: Boolean(d.isOnline ?? false),
-          showPresence: Boolean(d.showPresence ?? true),
-          lastActiveLabel: String(d.lastActiveLabel ?? 'Active'),
-          isNewCreator: Boolean(d.isNewCreator ?? false),
-          isSuspended: Boolean(d.isSuspended ?? false),
-          frameId: d.frameId ? String(d.frameId) : undefined,
-          nameFrameId: d.nameFrameId ? String(d.nameFrameId) : undefined,
-        };
-      });
+      onData(snapshot.docs.map((docSnap) => mapUserProfileDoc(docSnap.data())));
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'users');
+      } catch (e) {
+        if (onError && e instanceof Error) onError(e);
+      }
+    }
+  );
+}
+
+/**
+ * Full agency roster (BD Agents, Super Agents, Agents) for withdrawal
+ * target pickers — NOT capped at the public directory's 60-user slice.
+ * Both filters are equality-type, so no composite index is required.
+ */
+export function subscribeAgencyAccounts(
+  onData: (agents: UserProfile[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'users'),
+    where('accountType', 'in', ['AGENT', 'SUPER_AGENT']),
+    where('isSuspended', '==', false),
+    limit(500)
+  );
+  return listenWithRetry(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs
+        .map((docSnap) => mapUserProfileDoc(docSnap.data()))
+        .sort((a, b) => {
+          const rank = (u: UserProfile) =>
+            isBdAgentProfile(u) ? 0 : u.accountType === 'SUPER_AGENT' ? 1 : 2;
+          return (
+            rank(a) - rank(b) || a.displayName.localeCompare(b.displayName)
+          );
+        });
       onData(list);
     },
     (error) => {

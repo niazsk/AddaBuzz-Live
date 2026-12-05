@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Gem,
@@ -11,13 +11,17 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { UserProfile, WalletTransaction } from '../../types/app';
-import { isBdAgentProfile, withdrawDiamondsToAgent, withdrawDiamondsToSelf } from '../../lib/firestoreService';
+import {
+  isBdAgentProfile,
+  subscribeAgencyAccounts,
+  withdrawDiamondsToAgent,
+  withdrawDiamondsToSelf,
+} from '../../lib/firestoreService';
 import { Avatar } from '../ui/Avatar';
 
 interface SalaryViewProps {
   currentUser: UserProfile | null;
   diamondBalance: number;
-  users: UserProfile[];
   transactions?: WalletTransaction[];
   onBack: () => void;
   onToast?: (title: string, desc?: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
@@ -26,7 +30,6 @@ interface SalaryViewProps {
 export const SalaryView: React.FC<SalaryViewProps> = ({
   currentUser,
   diamondBalance,
-  users,
   transactions = [],
   onBack,
   onToast,
@@ -51,8 +54,23 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
     credited?: number;
   } | null>(null);
 
-  // Eligible withdrawal targets: BD Agents and Agents only (excluding self)
-  const eligibleAgents = users.filter((u) => {
+  // Eligible withdrawal targets: the FULL agency roster (BD Agents, Super
+  // Agents, Agents — excluding self), from a dedicated uncapped query so no
+  // target is ever missed by the public directory's 60-user slice.
+  const [agencyRoster, setAgencyRoster] = useState<UserProfile[]>([]);
+  useEffect(() => {
+    return subscribeAgencyAccounts(setAgencyRoster, (err) => {
+      onToast?.(
+        'Agent list unavailable',
+        err.message || 'Could not load withdrawal targets.',
+        'warning'
+      );
+    });
+    // onToast is stable enough for this listener's lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const eligibleAgents = agencyRoster.filter((u) => {
     if (!currentUser) return false;
     if (u.uid === currentUser.uid) return false;
     return (

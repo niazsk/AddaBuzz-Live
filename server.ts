@@ -1137,7 +1137,8 @@ async function startServer() {
               p_patch: patch,
             });
             if (
-              advanced === true &&
+              !advanced.error &&
+              advanced.data === true &&
               (phase === 'SETTLED' || phase === 'VOIDED')
             ) {
               await sb.rpc('gf_clear_cards', {
