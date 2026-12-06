@@ -2697,18 +2697,19 @@ export async function withdrawDiamondsToAgent(
 
   try {
     await runTransaction(db, async (tx) => {
-      const [senderSnap, agentSnap] = await Promise.all([
-        tx.get(senderRef),
-        tx.get(agentRef),
-      ]);
-      if (!senderSnap.exists() || !agentSnap.exists()) throw new Error('Wallet not initialized.');
+      // Only the caller's own wallet needs a client-side read. Reading the
+      // target agent wallet is denied for USER accounts (wallet get is limited
+      // to owner/admin/SP/agent), which aborted the whole withdraw with
+      // "Missing or insufficient permissions". Credit with a server-side
+      // increment instead; the rules still validate the exact delta using
+      // existing()/getAfter() on that document.
+      const senderSnap = await tx.get(senderRef);
+      if (!senderSnap.exists()) throw new Error('Wallet not initialized.');
 
       const curDiamonds = Number(senderSnap.data().diamondBalance ?? 0);
       if (curDiamonds < diamonds) {
         throw new Error(`Insufficient diamonds (need ${diamonds.toLocaleString()}).`);
       }
-
-      const agentTradingCoins = Number(agentSnap.data().tradingCoinBalance ?? 0);
 
       tx.update(senderRef, {
         diamondBalance: curDiamonds - diamonds,
@@ -2716,7 +2717,7 @@ export async function withdrawDiamondsToAgent(
       });
 
       tx.update(agentRef, {
-        tradingCoinBalance: agentTradingCoins + recipientTradingCoins,
+        tradingCoinBalance: increment(recipientTradingCoins),
         updatedAt: serverTimestamp(),
       });
 
