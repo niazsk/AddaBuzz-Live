@@ -1776,8 +1776,11 @@ service cloud.firestore {
           ) ||
           (
             // Diamonds Withdraw credit on the TARGET agent: <=97% of the sender’s
-            // same-batch diamond debit, exact trading delta.
+            // same-batch diamond debit, exact trading delta. The target must be
+            // a real agency wallet so a user cannot push trading Coins into an
+            // ordinary user's wallet.
             uid != request.auth.uid &&
+            isAgencyWallet(uid) &&
             incoming().tradingCoinBalance > existing().tradingCoinBalance &&
             incoming().coinBalance == existing().coinBalance &&
             incoming().diamondBalance == existing().diamondBalance &&
@@ -2007,13 +2010,25 @@ service cloud.firestore {
             )
           ) ||
           (
-            // Fruit Manor pays winnings / refunds back into the owner's own
-            // wallet. Bounded by the largest possible single game payout
-            // (maxStakePerBet 50,000 x top multiplier 38 = 1,900,000).
+            // Reward Center claim credit: the Coin increase must be one of the
+            // configured daily-reward amounts AND the owner's reward profile
+            // must record the claim in the SAME transaction (same day, or the
+            // claimed list grew). This is the ONLY owner-initiated Coin credit
+            // branch, so a client can never inflate its own balance.
+            // Game payouts/refunds use the receipt-bound branch above
+            // (lastGameTxId), and every other credit is role-gated.
             isOwner(uid) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'updatedAt']) &&
             incoming().coinBalance > existing().coinBalance &&
-            incoming().coinBalance - existing().coinBalance <= 1900000
+            getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.day == todayUtc() &&
+            (
+              getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.day !=
+                get(/databases/$(database)/documents/rewardProfiles/$(uid)).data.day ||
+              getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.claimed.size() >
+                get(/databases/$(database)/documents/rewardProfiles/$(uid)).data.claimed.size()
+            ) &&
+            incoming().coinBalance - existing().coinBalance in
+              [50, 80, 100, 120, 150, 180, 250, 350, 500]
           ) ||
           (
             // Owner Coins -> Diamonds conversion: diamonds bounded by 70% of

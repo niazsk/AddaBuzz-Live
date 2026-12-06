@@ -143,7 +143,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
 
     setBusy(true);
     try {
-      const result = await exchangeTradingCoinsToMainBalance(currentUser.uid, value);
+      const result = await exchangeTradingCoinsToMainBalance(currentUser, value);
       onToast?.(
         'Coins Exchanged Successfully!',
         `${result.creditedMain.toLocaleString()} coins added to Main Balance.`,

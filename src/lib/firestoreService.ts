@@ -34,11 +34,9 @@ import {
   updateProfile,
   User,
 } from 'firebase/auth';
-import { httpsCallable } from 'firebase/functions';
 import {
   auth,
   db,
-  functions,
   googleProvider,
   handleFirestoreError,
   OperationType,
@@ -101,7 +99,7 @@ import {
   rewardDayKey,
   RewardTaskId,
 } from '../rewards/config';
-import type { LuckyGiftBox, LuckyOpenResult, LuckyRollV2 as LuckyRoll } from '../data/luckyGifts';
+import type { LuckyGiftBox, LuckyRollV2 as LuckyRoll } from '../data/luckyGifts';
 import type { RoomCommentKind } from '../types/app';
 
 export const ADMIN_BOOTSTRAP_EMAIL = 'niazskapp@gmail.com';
@@ -1984,49 +1982,11 @@ export async function sendLuckyGiftTransaction(
   });
 }
 
-function friendlyLuckyError(error: unknown): string {
-  const err = error as { code?: string; message?: string };
-  const code = err?.code ?? '';
-  const message = err?.message?.replace(/^FirebaseError:\s*/i, '') ?? '';
-  if (code.includes('unauthenticated')) {
-    return 'Sign in to open a Lucky gift.';
-  }
-  if (code.includes('not-found') || code.includes('unavailable')) {
-    return 'Lucky opens are temporarily unavailable. Please try again later.';
-  }
-  return message || 'Unable to open the Lucky gift.';
-}
-
 /**
- * Server-authoritative Lucky open. The `openLuckyGift` callable reads the box
- * price from its own catalog, rolls the outcome and writes the wallets,
- * receipt and room message in one transaction. The client never sees or sends
- * the random roll, so a modified client cannot forge a jackpot.
+ * Sends a gift (or a Lucky open) and settles every wallet movement in one
+ * Firestore transaction. The gift receipt written here is the security anchor
+ * for the wallet credits the rules allow.
  */
-export async function openLuckyGiftTransaction(
-  roomId: string,
-  box: LuckyGiftBox,
-  recipientUid: string,
-  requestId: string
-): Promise<LuckyOpenResult> {
-  const callable = httpsCallable<
-    { roomId: string; boxId: string; recipientUid: string; requestId: string },
-    LuckyOpenResult
-  >(functions, 'openLuckyGift');
-
-  try {
-    const response = await callable({
-      roomId,
-      boxId: box.giftId,
-      recipientUid,
-      requestId,
-    });
-    return response.data;
-  } catch (error) {
-    throw new Error(friendlyLuckyError(error));
-  }
-}
-
 type LuckyReceiptExtras = { luckyValue: number; luckyMultiplier: number };
 
 async function sendGiftTransactionCore(
@@ -2066,6 +2026,18 @@ async function sendGiftTransactionCore(
   const giftMessage = lucky
     ? `Opened ${gift.name} · won ${lucky.luckyValue.toLocaleString()} Coins · @${recipient.username} +${recipientDiamonds.toLocaleString()} Diamonds`
     : `Sent ${gift.name} to @${recipient.username} (+${recipientDiamonds.toLocaleString()} Diamonds)`;
+
+  // Shared fields for the chat / DM announcement of the gift.
+  const giftMessageFields = {
+    isGiftEvent: true,
+    giftId: gift.giftId,
+    giftName: gift.name,
+    giftCurrency: gift.currency,
+    giftAmount: gift.price,
+    giftRecipientUid: recipient.uid,
+    giftRecipientName: clampStr(recipient.displayName || recipient.username, 64),
+    giftRecipientDiamonds: recipientDiamonds,
+  };
 
   try {
     await runTransaction(db, async (tx) => {
@@ -2252,31 +2224,10 @@ async function sendGiftTransactionCore(
         createdAt: serverTimestamp(),
       });
 
-      const giftMessageFields = {
-        isGiftEvent: true,
-        giftId: gift.giftId,
-        giftName: gift.name,
-        giftCurrency: gift.currency,
-        giftAmount: gift.price,
-        giftRecipientUid: recipient.uid,
-        giftRecipientName: clampStr(recipient.displayName || recipient.username, 64),
-        giftRecipientDiamonds: recipientDiamonds,
-      };
-
-      // 5. Gift message in the room chat or the direct-message thread.
-      if (context.type === 'ROOM') {
-        tx.set(msgRef, {
-          id: msgId,
-          roomId: context.id,
-          uid: sender.uid,
-          username: clampStr(sender.username, 32),
-          displayName: clampStr(sender.displayName, 64),
-          accountType: sender.accountType,
-          text: clampStr(giftMessage, 400),
-          ...giftMessageFields,
-          createdAt: serverTimestamp(),
-        });
-      } else {
+      // 5. The direct-message announcement stays inside the wallet transaction.
+      //    The ROOM chat announcement is written separately (best-effort) after
+      //    the wallet settles — see below.
+      if (context.type === 'CONVERSATION') {
         tx.set(msgRef, {
           id: msgId,
           senderUid: sender.uid,
@@ -2293,6 +2244,34 @@ async function sendGiftTransactionCore(
         }
       }
     });
+
+    // 6. Best-effort ROOM chat announcement. The chat write has its own
+    //    permission rules (the room must still be LIVE and viewable), so it is
+    //    deliberately kept OUT of the wallet transaction: a closed room, a
+    //    deleted room or a lost view permission must never roll back a gift
+    //    that already moved Coins/Diamonds. A failed chat write is logged, it
+    //    does not turn a settled gift into a failed one.
+    if (context.type === 'ROOM') {
+      try {
+        await setDoc(msgRef, {
+          id: msgId,
+          roomId: context.id,
+          uid: sender.uid,
+          username: clampStr(sender.username, 32),
+          displayName: clampStr(sender.displayName, 64),
+          accountType: sender.accountType,
+          text: clampStr(giftMessage, 400),
+          ...giftMessageFields,
+          createdAt: serverTimestamp(),
+        });
+      } catch (messageError) {
+        console.warn(
+          'Gift settled, but the room chat message could not be posted:',
+          messageError
+        );
+      }
+    }
+
     return { recipientDiamonds };
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('Insufficient')) {
@@ -2492,7 +2471,9 @@ export async function transferCoins(
 
   // Quota pauses block runTransaction but plain writes still commit. Admin-only
   // fallback: sequential debit -> credit -> ledgers (rules reject a debit that
-  // would go negative). Not atomic; a mid-sequence failure names the failed step.
+  // would go negative). Not atomic, so a mid-sequence failure is compensated:
+  // if the recipient credit cannot land, the sender debit is reversed before
+  // the error is surfaced, so no Coins are ever silently lost.
   const adminDirectTransfer = async () => {
     const step = async (label: string, fn: () => Promise<void>) => {
       try {
@@ -2502,40 +2483,63 @@ export async function transferCoins(
         throw new Error(`Transfer failed at ${label}: ${msg}`);
       }
     };
-    await step('sender debit', () =>
-      updateDoc(senderRef, {
-        [debitField]: increment(-value),
-        updatedAt: serverTimestamp(),
-      })
-    );
-    await step('recipient credit', () =>
-      updateDoc(recipientRef, {
-        [creditField]: increment(value),
-        updatedAt: serverTimestamp(),
-      })
-    );
-    await step('sender ledger', () =>
-      setDoc(doc(db, 'wallets', sender.uid, 'transactions', debitId), debitLedger)
-    );
-    await step('recipient ledger', () =>
-      setDoc(doc(db, 'wallets', recipient.uid, 'transactions', creditId), creditLedger)
-    );
+    let debited = false;
+    try {
+      await step('sender debit', () =>
+        updateDoc(senderRef, {
+          [debitField]: increment(-value),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      debited = true;
+      await step('recipient credit', () =>
+        updateDoc(recipientRef, {
+          [creditField]: increment(value),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await step('sender ledger', () =>
+        setDoc(doc(db, 'wallets', sender.uid, 'transactions', debitId), debitLedger)
+      );
+      await step('recipient ledger', () =>
+        setDoc(doc(db, 'wallets', recipient.uid, 'transactions', creditId), creditLedger)
+      );
+    } catch (error) {
+      if (debited) {
+        // Compensate the debit so the sender never loses the Coins.
+        try {
+          await updateDoc(senderRef, {
+            [debitField]: increment(value),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (rollbackError) {
+          const rollbackMsg =
+            rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+          throw new Error(
+            `${error instanceof Error ? error.message : String(error)} ` +
+              `— the sender debit could not be reversed (${rollbackMsg}). ` +
+              'Please contact support.'
+          );
+        }
+      }
+      throw error;
+    }
   };
 
   try {
     await runTransaction(db, async (tx) => {
-      const [senderSnap, recipientSnap] = await Promise.all([
-        tx.get(senderRef),
-        tx.get(recipientRef),
-      ]);
-      if (!senderSnap.exists() || !recipientSnap.exists()) {
+      // Only the sender's own wallet needs a client-side read. Reading the
+      // recipient wallet is denied for a BD Agent (wallet get is limited to
+      // owner/admin/SP/agent), which aborted the whole transfer. The
+      // recipient is credited with a server-side increment instead; the rules
+      // still validate the exact delta using existing()/getAfter().
+      const senderSnap = await tx.get(senderRef);
+      if (!senderSnap.exists()) {
         throw new Error('Wallet not initialized.');
       }
 
       const senderMainCoins = Number(senderSnap.data().coinBalance ?? 0);
       const senderTradingCoins = Number(senderSnap.data().tradingCoinBalance ?? 0);
-      const recipientMainCoins = Number(recipientSnap.data().coinBalance ?? 0);
-      const recipientTradingCoins = Number(recipientSnap.data().tradingCoinBalance ?? 0);
 
       if (debitFromMain) {
         if (senderMainCoins < value) {
@@ -2559,12 +2563,12 @@ export async function transferCoins(
 
       if (recipientGetsTrading) {
         tx.update(recipientRef, {
-          tradingCoinBalance: recipientTradingCoins + value,
+          tradingCoinBalance: increment(value),
           updatedAt: serverTimestamp(),
         });
       } else {
         tx.update(recipientRef, {
-          coinBalance: recipientMainCoins + value,
+          coinBalance: increment(value),
           updatedAt: serverTimestamp(),
         });
       }
@@ -2839,9 +2843,22 @@ export async function withdrawDiamondsToSelf(
  * (1:1 exchange, no fee)
  */
 export async function exchangeTradingCoinsToMainBalance(
-  uid: string,
+  sender: UserProfile,
   tradingAmount: number
 ): Promise<{ debitedTrading: number; creditedMain: number }> {
+  const uid = sender.uid;
+  // The rules only allow this exchange for agency roles. Check it here too so
+  // a plain USER gets a clear message instead of a permission error.
+  const isAgency =
+    sender.accountType === 'AGENT' ||
+    sender.accountType === 'SP' ||
+    isBdAgentProfile(sender);
+  if (!isAgency) {
+    throw new Error(
+      'Only the BD Agent, Super Agents and Agents can exchange Trading Coins into their Main Balance.'
+    );
+  }
+
   const value = Math.floor(tradingAmount);
   if (value <= 0) throw new Error('Enter a valid coin amount.');
 
@@ -2899,114 +2916,6 @@ export async function exchangeTradingCoinsToMainBalance(
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('Insufficient')) throw error;
     handleFirestoreError(error, OperationType.WRITE, `wallets/${uid}`);
-  }
-}
-
-/**
- * Move All Main Coins to Trading Coins Balance for BD Agent
- */
-export async function moveMainCoinsToTradingBalance(
-  uid: string
-): Promise<{ movedAmount: number }> {
-  const walletRef = doc(db, 'wallets', uid);
-  const stamp = Date.now();
-  const rand = Math.random().toString(36).slice(2, 6);
-  const txDebitId = `tx_m2t_d_${stamp}_${rand}`;
-  const txCreditId = `tx_m2t_c_${stamp}_${rand}`;
-
-  try {
-    let movedAmount = 0;
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(walletRef);
-      if (!snap.exists()) throw new Error('Wallet not initialized.');
-
-      const curMain = Number(snap.data().coinBalance ?? 0);
-      const curTrading = Number(snap.data().tradingCoinBalance ?? 0);
-
-      if (curMain <= 0) {
-        throw new Error('No coins in Main Balance to move.');
-      }
-      movedAmount = curMain;
-
-      tx.update(walletRef, {
-        coinBalance: 0,
-        tradingCoinBalance: curTrading + curMain,
-        updatedAt: serverTimestamp(),
-      });
-
-      tx.set(doc(db, 'wallets', uid, 'transactions', txDebitId), {
-        transactionId: txDebitId,
-        uid,
-        currency: 'COIN',
-        direction: 'DEBIT',
-        amount: curMain,
-        reason: 'Transferred all Main Coins to Trading Balance',
-        idempotencyKey: txDebitId,
-        createdAt: serverTimestamp(),
-      });
-
-      tx.set(doc(db, 'wallets', uid, 'transactions', txCreditId), {
-        transactionId: txCreditId,
-        uid,
-        currency: 'COIN',
-        direction: 'CREDIT',
-        amount: curMain,
-        reason: 'Received from Main Balance to Trading Balance',
-        idempotencyKey: txCreditId,
-        createdAt: serverTimestamp(),
-      });
-    });
-
-    return { movedAmount };
-  } catch (error) {
-    if (error instanceof Error && error.message.startsWith('No coins')) throw error;
-    handleFirestoreError(error, OperationType.WRITE, `wallets/${uid}`);
-    return { movedAmount: 0 };
-  }
-}
-
-/**
- * Ensure BD Agent has specified coins trading balance (e.g. 44,200,400)
- */
-export async function setBdAgentTradingBalance(
-  uid: string,
-  targetBalance: number = 44200400
-): Promise<void> {
-  const walletRef = doc(db, 'wallets', uid);
-  const stamp = Date.now();
-  const txId = `tx_bda_${stamp}`;
-  try {
-    const snap = await getDoc(walletRef);
-    if (!snap.exists()) {
-      await setDoc(walletRef, {
-        uid,
-        coinBalance: 0,
-        diamondBalance: 0,
-        tradingCoinBalance: targetBalance,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      return;
-    }
-    const curTrading = Number(snap.data()?.tradingCoinBalance ?? 0);
-    if (curTrading < targetBalance) {
-      await updateDoc(walletRef, {
-        tradingCoinBalance: targetBalance,
-        updatedAt: serverTimestamp(),
-      });
-      await setDoc(doc(db, 'wallets', uid, 'transactions', txId), {
-        transactionId: txId,
-        uid,
-        currency: 'COIN',
-        direction: 'CREDIT',
-        amount: targetBalance - curTrading,
-        reason: 'BD Agent Coins Trading Balance Allocation',
-        idempotencyKey: txId,
-        createdAt: serverTimestamp(),
-      });
-    }
-  } catch (err) {
-    console.error('Error setting BD Agent trading balance:', err);
   }
 }
 

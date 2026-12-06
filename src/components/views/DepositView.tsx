@@ -158,7 +158,11 @@ export const DepositView: React.FC<DepositViewProps> = ({
     if (!currentUser) return;
     records.forEach((record) => {
       if (record.rewardCredited || record.principalWithdrawn) return;
-      if (nowTick < record.maturesAt || nowTick > record.rewardWindowEndsAt) return;
+      // Skip records that can never be claimed: not matured yet, the reward
+      // window has closed, or there is no reward to pay out.
+      if (nowTick < record.maturesAt) return;
+      if (nowTick > record.rewardWindowEndsAt) return;
+      if (record.rewardAmount <= 0) return;
       const key = `auto_${record.recordId}`;
       if (autoTriedRef.current.has(key)) return;
       autoTriedRef.current.add(key);
@@ -172,8 +176,19 @@ export const DepositView: React.FC<DepositViewProps> = ({
             );
           }
         })
-        .catch(() => {
-          autoTriedRef.current.delete(key);
+        .catch((error) => {
+          // A permanently rejected claim (expired reward window, missing
+          // record, not matured) must not be retried on every tick — that
+          // produced a repeated "Claim Failed" toast. Transient failures stay
+          // eligible for the next tick.
+          const message = error instanceof Error ? error.message : String(error);
+          const permanent =
+            message.startsWith('Deposit reward window') ||
+            message.startsWith('Deposit record') ||
+            message.startsWith('Deposit has not');
+          if (!permanent) {
+            autoTriedRef.current.delete(key);
+          }
         });
     });
   }, [records, nowTick, currentUser, onToast]);
