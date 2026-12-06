@@ -1,3 +1,4 @@
+import { formatCompactNumber } from '../../lib/formatCompact';
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -118,7 +119,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
         <span className="flex shrink-0 items-center gap-1 rounded-full border border-amber-300/25 bg-amber-400/[0.08] px-2 py-1">
           <Coins className="h-3.5 w-3.5 text-amber-300" />
           <span className="font-mono text-xs font-black tabular-nums text-amber-300">
-            {coinBalance.toLocaleString()}
+            {formatCompactNumber(coinBalance)}
           </span>
         </span>
       </div>

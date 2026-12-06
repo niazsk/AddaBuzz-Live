@@ -1,3 +1,4 @@
+import { formatCompactNumber } from '../../lib/formatCompact';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -347,7 +348,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
           <div className="space-y-1">
             <p className="text-[11px] text-slate-400">Available Wallet Balance</p>
             <p className="font-mono text-2xl font-black text-white tabular-nums">
-              {coinBalance.toLocaleString()}{' '}
+              {formatCompactNumber(coinBalance)}{' '}
               <span className="text-xs font-normal text-amber-400 font-sans">Coins</span>
             </p>
           </div>

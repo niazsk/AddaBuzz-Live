@@ -1,3 +1,4 @@
+import { formatCompactNumber } from '../../lib/formatCompact';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Coins, Gem, ReceiptText, ShoppingBag, Sparkles, Image, Check, Crown } from 'lucide-react';
 import { WalletTransaction } from '../../types/app';
@@ -303,11 +304,11 @@ export const StoreView: React.FC<StoreViewProps> = ({
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs font-mono font-bold text-amber-300">
             <Coins className="w-3.5 h-3.5 text-amber-400" />
-            <span>{coinBalance.toLocaleString()}</span>
+            <span>{formatCompactNumber(coinBalance)}</span>
           </div>
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/20 text-xs font-mono font-bold text-sky-300">
             <Gem className="w-3.5 h-3.5 text-sky-400" />
-            <span>{diamondBalance.toLocaleString()}</span>
+            <span>{formatCompactNumber(diamondBalance)}</span>
           </div>
         </div>
       </div>

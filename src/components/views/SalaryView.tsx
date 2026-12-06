@@ -1,3 +1,4 @@
+import { formatCompactNumber } from '../../lib/formatCompact';
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -193,7 +194,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
 
         <div className="space-y-1">
           <p className="font-mono text-3xl font-black text-sky-400 tabular-nums">
-            {diamondBalance.toLocaleString()} <span className="text-sm font-normal text-slate-300 font-sans">Diamonds</span>
+            {formatCompactNumber(diamondBalance)} <span className="text-sm font-normal text-slate-300 font-sans">Diamonds</span>
           </p>
         </div>
       </div>

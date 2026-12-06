@@ -1,3 +1,4 @@
+import { formatCompactNumber } from '../../lib/formatCompact';
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -199,7 +200,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
             </span>
           </div>
           <p className="font-mono text-3xl font-black text-white tabular-nums">
-            {tradingCoinBalance.toLocaleString()}{' '}
+            {formatCompactNumber(tradingCoinBalance)}{' '}
             <span className="text-xs font-sans font-normal text-violet-300">Coins</span>
           </p>
         </div>
@@ -217,7 +218,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
               </span>
             </div>
             <p className="font-mono text-3xl font-black text-amber-400 tabular-nums">
-              {coinBalance.toLocaleString()}{' '}
+              {formatCompactNumber(coinBalance)}{' '}
               <span className="text-xs font-sans font-normal text-amber-300">Coins</span>
             </p>
           </div>

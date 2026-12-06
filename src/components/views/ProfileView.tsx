@@ -1,3 +1,4 @@
+import { formatCompactNumber } from '../../lib/formatCompact';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -558,7 +559,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     Coins Trading Balance
                   </span>
                   <span className="mt-0.5 block font-mono text-lg font-black tabular-nums text-amber-300">
-                    {tradingCoinBalance.toLocaleString()}
+                    {formatCompactNumber(tradingCoinBalance)}
                   </span>
                 </span>
               </span>
@@ -631,7 +632,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       Coins
                     </span>
                     <span className="mt-0.5 block truncate font-mono text-sm font-bold tabular-nums text-amber-200">
-                      {coinBalance.toLocaleString()}
+                      {formatCompactNumber(coinBalance)}
                     </span>
                   </span>
                   <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600 transition-transform group-hover:translate-x-0.5" />
@@ -649,7 +650,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       Diamonds
                     </span>
                     <span className="mt-0.5 block truncate font-mono text-sm font-bold tabular-nums text-sky-200">
-                      {diamondBalance.toLocaleString()}
+                      {formatCompactNumber(diamondBalance)}
                     </span>
                   </span>
                   <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600 transition-transform group-hover:translate-x-0.5" />

@@ -1,3 +1,4 @@
+import { formatCompactNumber } from '../../lib/formatCompact';
 import React from 'react';
 import { Coins, Gem, MessageSquare, ChevronRight } from 'lucide-react';
 import { UserProfile } from '../../types/app';
@@ -78,7 +79,7 @@ export const RightRail: React.FC<RightRailProps> = ({
               <span>Coins Balance</span>
             </div>
             <p className="font-mono text-lg font-semibold text-white tabular-nums">
-              {coinBalance.toLocaleString()}
+              {formatCompactNumber(coinBalance)}
             </p>
           </button>
 
@@ -92,7 +93,7 @@ export const RightRail: React.FC<RightRailProps> = ({
               <span>Diamonds Balance</span>
             </div>
             <p className="font-mono text-lg font-semibold text-white tabular-nums">
-              {diamondBalance.toLocaleString()}
+              {formatCompactNumber(diamondBalance)}
             </p>
           </button>
         </div>
