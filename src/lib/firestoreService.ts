@@ -74,6 +74,7 @@ import {
   AnnouncementRecord,
   Conversation,
   CreateLiveRoomPayload,
+  CurrencyType,
   DirectMessage,
   GenderOption,
   GiftCatalogItem,
@@ -1946,6 +1947,22 @@ export interface GiftRecipient {
   displayName: string;
 }
 
+/**
+ * Chat announcement for a settled gift. The ROOM path posts this into the
+ * room chat; the CONVERSATION (DM) path hands it to the caller, because DM
+ * threads live in Supabase and have no Firestore conversation document.
+ */
+export interface GiftAnnouncement {
+  text: string;
+  giftId: string;
+  giftName: string;
+  giftCurrency: CurrencyType;
+  giftAmount: number;
+  giftRecipientUid: string;
+  giftRecipientName: string;
+  giftRecipientDiamonds: number;
+}
+
 export type GiftContext = {
   type: 'ROOM' | 'CONVERSATION';
   id: string;
@@ -1956,7 +1973,7 @@ export async function sendVirtualGiftTransaction(
   sender: UserProfile,
   recipient: GiftRecipient,
   gift: GiftCatalogItem
-): Promise<{ recipientDiamonds: number }> {
+): Promise<{ recipientDiamonds: number; announcement: GiftAnnouncement }> {
   return sendGiftTransactionCore(context, sender, recipient, gift);
 }
 
@@ -1966,7 +1983,7 @@ export async function sendLuckyGiftTransaction(
   recipient: GiftRecipient,
   box: LuckyGiftBox,
   roll: LuckyRoll
-): Promise<{ recipientDiamonds: number }> {
+): Promise<{ recipientDiamonds: number; announcement: GiftAnnouncement }> {
   const gift: GiftCatalogItem = {
     giftId: box.giftId,
     name: `${box.name} ×${roll.multiplier}`,
@@ -1995,7 +2012,7 @@ async function sendGiftTransactionCore(
   recipient: GiftRecipient,
   gift: GiftCatalogItem,
   lucky?: LuckyReceiptExtras
-): Promise<{ recipientDiamonds: number }> {
+): Promise<{ recipientDiamonds: number; announcement: GiftAnnouncement }> {
   if (recipient.uid === sender.uid) {
     throw new Error('You cannot send a gift to yourself.');
   }
@@ -2008,14 +2025,15 @@ async function sendGiftTransactionCore(
   const senderTxRef = doc(db, 'wallets', sender.uid, 'transactions', senderTxId);
   const recipientTxRef = doc(db, 'wallets', recipient.uid, 'transactions', recipientTxId);
   const eventRef = doc(db, 'giftEvents', eventId);
+  // Only the ROOM chat announcement is written from Firestore. DM threads are
+  // owned by Supabase now (conversation ids are Supabase UUIDs), so there is no
+  // Firestore `conversations/{id}` document to write into — attempting it made
+  // the whole gift transaction fail with PERMISSION_DENIED. The DM caller
+  // posts the announcement through the DM API after the wallet settles.
   const msgId = `msg_gift_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const msgRef =
     context.type === 'ROOM'
       ? doc(db, 'liveRooms', context.id, 'messages', msgId)
-      : doc(db, 'conversations', context.id, 'messages', msgId);
-  const conversationRef =
-    context.type === 'CONVERSATION'
-      ? doc(db, 'conversations', context.id)
       : null;
 
   // Recipient always receives 2% of the gift price as Diamonds (deterministic).
@@ -2036,6 +2054,20 @@ async function sendGiftTransactionCore(
     giftAmount: gift.price,
     giftRecipientUid: recipient.uid,
     giftRecipientName: clampStr(recipient.displayName || recipient.username, 64),
+    giftRecipientDiamonds: recipientDiamonds,
+  };
+
+  // The DM announcement is handed back to the caller: DM threads live in
+  // Supabase, so the chat notice is posted through the DM API once the wallet
+  // transaction has settled.
+  const announcement: GiftAnnouncement = {
+    text: giftMessage,
+    giftId: gift.giftId,
+    giftName: gift.name,
+    giftCurrency: gift.currency,
+    giftAmount: gift.price,
+    giftRecipientUid: recipient.uid,
+    giftRecipientName: giftMessageFields.giftRecipientName,
     giftRecipientDiamonds: recipientDiamonds,
   };
 
@@ -2224,25 +2256,13 @@ async function sendGiftTransactionCore(
         createdAt: serverTimestamp(),
       });
 
-      // 5. The direct-message announcement stays inside the wallet transaction.
-      //    The ROOM chat announcement is written separately (best-effort) after
-      //    the wallet settles — see below.
-      if (context.type === 'CONVERSATION') {
-        tx.set(msgRef, {
-          id: msgId,
-          senderUid: sender.uid,
-          memberUids: [sender.uid, recipient.uid].sort(),
-          text: clampStr(giftMessage, 1000),
-          ...giftMessageFields,
-          createdAt: serverTimestamp(),
-        });
-        if (conversationRef) {
-          tx.update(conversationRef, {
-            lastMessageText: clampStr(giftMessage, 500),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
+      // 5. The direct-message announcement is NOT written from Firestore.
+      //    DM threads are owned by Supabase now (their conversation ids are
+      //    Supabase UUIDs, not Firestore `conv_*` ids), so there is no parent
+      //    `conversations/{id}` document for the rules to check membership
+      //    against — the write was denied and rolled back the whole gift.
+      //    The DM notice is posted through the DM API after the wallet has
+      //    settled (see the returned `announcement`).
     });
 
     // 6. Best-effort ROOM chat announcement. The chat write has its own
@@ -2251,7 +2271,7 @@ async function sendGiftTransactionCore(
     //    deleted room or a lost view permission must never roll back a gift
     //    that already moved Coins/Diamonds. A failed chat write is logged, it
     //    does not turn a settled gift into a failed one.
-    if (context.type === 'ROOM') {
+    if (context.type === 'ROOM' && msgRef) {
       try {
         await setDoc(msgRef, {
           id: msgId,
@@ -2272,7 +2292,7 @@ async function sendGiftTransactionCore(
       }
     }
 
-    return { recipientDiamonds };
+    return { recipientDiamonds, announcement };
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('Insufficient')) {
       throw error;

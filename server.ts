@@ -413,6 +413,22 @@ async function startServer() {
         error: 'DM backend is not configured (SUPABASE_SERVICE_ROLE_KEY missing).',
       });
 
+    /**
+     * PostgREST reports unknown columns as PGRST204 / "Could not find the
+     * column ... in the schema cache". Used to fall back to a plain message
+     * when the optional gift columns have not been migrated yet.
+     */
+    const isMissingGiftColumnError = (error: { code?: string; message?: string } | null) => {
+      if (!error) return false;
+      const code = typeof error.code === 'string' ? error.code : '';
+      const message = typeof error.message === 'string' ? error.message : '';
+      return (
+        code === 'PGRST204' ||
+        /could not find the column/i.test(message) ||
+        /gift_id/i.test(message)
+      );
+    };
+
     const requireDmUid = async (
       req: express.Request,
       res: express.Response
@@ -566,18 +582,78 @@ async function startServer() {
           ? req.body.messageType
           : 'text';
         const mediaUrl = typeof req.body?.mediaUrl === 'string' ? req.body.mediaUrl : null;
-        const { data, error } = await sb
-          .from('messages')
-          .insert({
-            conversation_id: conv!.id,
-            sender_id: uid,
-            receiver_id: receiverId,
-            content,
-            message_type: messageType,
-            media_url: mediaUrl,
-          })
-          .select()
-          .single();
+
+        // Gift announcement metadata (message_type = 'gift'). The gift columns
+        // are optional in the schema, so the announcement degrades to a plain
+        // gift-type message when the migration has not been applied yet.
+        const giftInput =
+          req.body?.gift && typeof req.body.gift === 'object' ? req.body.gift : null;
+        let giftColumns: Record<string, string | number> | null = null;
+        if (messageType === 'gift' && giftInput) {
+          const giftId = typeof giftInput.giftId === 'string' ? giftInput.giftId.trim() : '';
+          const giftName =
+            typeof giftInput.giftName === 'string' ? giftInput.giftName.trim() : '';
+          const giftCurrency =
+            giftInput.giftCurrency === 'DIAMOND' || giftInput.giftCurrency === 'COIN'
+              ? giftInput.giftCurrency
+              : '';
+          const giftAmount = Number(giftInput.giftAmount);
+          const giftRecipientUid =
+            typeof giftInput.giftRecipientUid === 'string'
+              ? giftInput.giftRecipientUid.trim()
+              : '';
+          const giftRecipientName =
+            typeof giftInput.giftRecipientName === 'string'
+              ? giftInput.giftRecipientName.trim()
+              : '';
+          const giftRecipientDiamonds = Number(giftInput.giftRecipientDiamonds);
+          const giftIsValid =
+            giftId.length > 0 &&
+            giftId.length <= 48 &&
+            giftName.length > 0 &&
+            giftName.length <= 48 &&
+            giftCurrency !== '' &&
+            Number.isInteger(giftAmount) &&
+            giftAmount > 0 &&
+            giftRecipientUid === receiverId &&
+            giftRecipientName.length <= 64 &&
+            Number.isInteger(giftRecipientDiamonds) &&
+            giftRecipientDiamonds >= 0;
+          if (giftIsValid) {
+            giftColumns = {
+              gift_id: giftId,
+              gift_name: giftName,
+              gift_currency: giftCurrency,
+              gift_amount: giftAmount,
+              gift_recipient_uid: giftRecipientUid,
+              gift_recipient_name: giftRecipientName,
+              gift_recipient_diamonds: giftRecipientDiamonds,
+            };
+          }
+        }
+
+        const baseRow = {
+          conversation_id: conv!.id,
+          sender_id: uid,
+          receiver_id: receiverId,
+          content,
+          message_type: messageType,
+          media_url: mediaUrl,
+        };
+        const insertRow = (extra?: Record<string, string | number>) =>
+          sb
+            .from('messages')
+            .insert(extra ? { ...baseRow, ...extra } : baseRow)
+            .select()
+            .single();
+
+        let inserted = giftColumns ? await insertRow(giftColumns) : await insertRow();
+        if (giftColumns && inserted.error && isMissingGiftColumnError(inserted.error)) {
+          // The gift columns are not in the schema yet — post the
+          // announcement as a plain gift-type message instead of failing.
+          inserted = await insertRow();
+        }
+        const { data, error } = inserted;
         if (error) {
           res.status(500).json({ error: error.message });
           return;

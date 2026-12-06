@@ -37,6 +37,15 @@ interface MessageRow {
   content: string;
   message_type: string;
   media_url: string | null;
+  // Gift announcements (message_type = 'gift'). These columns are optional and
+  // only exist after the `dm_gift_messages` migration has been applied.
+  gift_id?: string | null;
+  gift_name?: string | null;
+  gift_currency?: string | null;
+  gift_amount?: number | null;
+  gift_recipient_uid?: string | null;
+  gift_recipient_name?: string | null;
+  gift_recipient_diamonds?: number | null;
   is_read: boolean;
   read_at: string | null;
   created_at: string;
@@ -143,12 +152,18 @@ function otherUid(row: ConversationRow, uid: string): string {
 
 function kindFromType(t: string): MessageKind {
   const up = t.toUpperCase();
-  return up === 'IMAGE' || up === 'VOICE' || up === 'FILE'
-    ? (up as MessageKind)
-    : 'TEXT';
+  if (up === 'IMAGE' || up === 'VOICE' || up === 'FILE' || up === 'GIFT') {
+    return up as MessageKind;
+  }
+  return 'TEXT';
 }
 
 function rowToAppMessage(row: MessageRow): DirectMessage {
+  const giftEvent = row.message_type === 'gift' || Boolean(row.gift_id);
+  const giftCurrency =
+    row.gift_currency === 'DIAMOND' || row.gift_currency === 'COIN'
+      ? row.gift_currency
+      : undefined;
   return {
     id: row.id,
     senderUid: row.sender_id,
@@ -160,6 +175,22 @@ function rowToAppMessage(row: MessageRow): DirectMessage {
     createdAtMs: new Date(row.created_at).getTime(),
     kind: kindFromType(row.message_type),
     mediaUrl: row.media_url ?? undefined,
+    ...(giftEvent
+      ? {
+          isGiftEvent: true,
+          giftId: row.gift_id ?? undefined,
+          giftName: row.gift_name ?? undefined,
+          giftCurrency,
+          giftAmount:
+            typeof row.gift_amount === 'number' ? row.gift_amount : undefined,
+          giftRecipientUid: row.gift_recipient_uid ?? undefined,
+          giftRecipientName: row.gift_recipient_name ?? undefined,
+          giftRecipientDiamonds:
+            typeof row.gift_recipient_diamonds === 'number'
+              ? row.gift_recipient_diamonds
+              : undefined,
+        }
+      : {}),
   };
 }
 
@@ -239,6 +270,17 @@ export async function fetchMessages(
   return (messages ?? []).map(rowToAppMessage);
 }
 
+/** Gift metadata carried by a `gift` DM message. */
+export interface DmGiftPayload {
+  giftId: string;
+  giftName: string;
+  giftCurrency: 'COIN' | 'DIAMOND';
+  giftAmount: number;
+  giftRecipientUid: string;
+  giftRecipientName: string;
+  giftRecipientDiamonds: number;
+}
+
 export async function sendMessage(params: {
   conversationId: string;
   receiverId: string;
@@ -246,6 +288,7 @@ export async function sendMessage(params: {
   content: string;
   messageType?: 'text' | 'image' | 'voice' | 'file' | 'gift' | 'system';
   mediaUrl?: string;
+  gift?: DmGiftPayload;
 }): Promise<DirectMessage> {
   const { message } = await dmFetch<{ message: MessageRow }>(
     `/api/dm/conversations/${encodeURIComponent(params.conversationId)}/messages`,
@@ -256,6 +299,7 @@ export async function sendMessage(params: {
         content: params.content,
         messageType: params.messageType ?? 'text',
         mediaUrl: params.mediaUrl ?? null,
+        ...(params.gift ? { gift: params.gift } : {}),
       }),
     }
   );

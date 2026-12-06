@@ -229,7 +229,7 @@ export interface AccountPromotionRecord {
   timestampLabel: string;
 }
 
-export type MessageKind = 'TEXT' | 'IMAGE' | 'VOICE' | 'FILE';
+export type MessageKind = 'TEXT' | 'IMAGE' | 'VOICE' | 'FILE' | 'GIFT';
 
 export interface MessageReplyPreview {
   id: string;

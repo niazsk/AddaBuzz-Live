@@ -1832,10 +1832,39 @@ export default function App() {
         gift
       );
       void bumpRewardProgress(me.uid, 'giftsSent', 1);
+
+      // The wallet has settled. The chat notice is posted through the DM API
+      // (DM threads live in Supabase now), so a failed notice is reported but
+      // never rolls the gift back.
+      let noticeFailed = false;
+      try {
+        await sendMessage({
+          conversationId,
+          receiverId: partner.uid,
+          senderId: me.uid,
+          content: result.announcement.text,
+          messageType: 'gift',
+          gift: {
+            giftId: result.announcement.giftId,
+            giftName: result.announcement.giftName,
+            giftCurrency: result.announcement.giftCurrency,
+            giftAmount: result.announcement.giftAmount,
+            giftRecipientUid: result.announcement.giftRecipientUid,
+            giftRecipientName: result.announcement.giftRecipientName,
+            giftRecipientDiamonds: result.announcement.giftRecipientDiamonds,
+          },
+        });
+      } catch (noticeError) {
+        noticeFailed = true;
+        console.warn('Gift settled, but the DM gift notice could not be posted:', noticeError);
+      }
+
       pushToast(
-        `Sent ${gift.name}`,
-        `Gift delivered to @${partner.username} (+${result.recipientDiamonds.toLocaleString()} Diamonds).`,
-        'success'
+        noticeFailed ? `Sent ${gift.name} (notice pending)` : `Sent ${gift.name}`,
+        noticeFailed
+          ? `Gift delivered to @${partner.username}, but the chat notice could not be posted.`
+          : `Gift delivered to @${partner.username} (+${result.recipientDiamonds.toLocaleString()} Diamonds).`,
+        noticeFailed ? 'warning' : 'success'
       );
     } catch (err) {
       pushToast(
