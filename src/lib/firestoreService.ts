@@ -126,10 +126,10 @@ export const ADMIN_PLATFORM_ID = '111111';
 export const SP_PLATFORM_ID = '112200';
 export const USER_PLATFORM_ID_START = 112201;
 
-// The main BD Agent is ONLY platform ID 111112. Every other SP is a
-// regular Super Agent and is displayed as such.
+// The main BD Agent is a separate role ('BD Agent') with platform ID 111112.
+// Regular Super Agents use 'SP'. They are never conflated.
 export function isBdAgentProfile(user: UserProfile | null | undefined): boolean {
-  return user?.accountType === 'SP' && user.platformId === '111112';
+  return user?.accountType === 'BD Agent' && user.platformId === '111112';
 }
 
 export function accountRoleLabel(user: UserProfile | null | undefined): string {
@@ -166,7 +166,11 @@ export function canTransferCoinsTo(
 ): boolean {
   switch (senderRole) {
     case 'ADMIN':
-      return recipient.accountType === 'SP' || recipient.accountType === 'AGENT';
+      return (
+        recipient.accountType === 'BD Agent' ||
+        recipient.accountType === 'SP' ||
+        recipient.accountType === 'AGENT'
+      );
     case 'BD_AGENT':
       return (
         !isBdAgentProfile(recipient) &&
@@ -578,7 +582,7 @@ export async function completeUserOnboarding(
     bio: 'Connect • Stream • Chat • Enjoy',
     country,
     gender: input.gender,
-    accountType: isBootstrappedSuperAgent ? 'SP' : 'USER',
+    accountType: isBootstrappedSuperAgent ? 'BD Agent' : 'USER',
     avatarColor: '#6366F1',
     coverGradient: 'linear-gradient(135deg, #3B0764 0%, #1E3A8A 60%, #09090E 100%)',
     followersCount: 0,
@@ -882,7 +886,7 @@ export function subscribeAgencyAccounts(
 ): Unsubscribe {
   const q = query(
     collection(db, 'users'),
-    where('accountType', 'in', ['AGENT', 'SP']),
+    where('accountType', 'in', ['AGENT', 'SP', 'BD Agent']),
     where('isSuspended', '==', false),
     limit(500)
   );
@@ -3728,7 +3732,7 @@ export async function adminDemoteToUser(
 export async function adminSetRole(
   actor: UserProfile,
   target: UserProfile,
-  newRole: 'USER' | 'AGENT' | 'SP'
+  newRole: 'USER' | 'AGENT' | 'SP' | 'BD Agent'
 ): Promise<void> {
   const batch = writeBatch(db);
   batch.update(doc(db, 'users', target.uid), {

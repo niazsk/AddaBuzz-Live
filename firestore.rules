@@ -47,11 +47,11 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'SP';
     }
 
-    // BD Agent: ONLY the provisioned SP account with ID 111112.
-    // Every other SP is a regular Super Agent.
+    // BD Agent: a distinct role ('BD Agent') with platform ID 111112.
+    // Regular Super Agents use 'SP'; the two roles are never conflated.
     function isBdAgent() {
       return isVerifiedUser() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'SP' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'BD Agent' &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.platformId == '111112';
     }
 
@@ -61,7 +61,7 @@ service cloud.firestore {
     }
 
     function isAgencyWallet(uid) {
-      return get(/databases/$(database)/documents/users/$(uid)).data.accountType in ['AGENT', 'SP'];
+      return get(/databases/$(database)/documents/users/$(uid)).data.accountType in ['AGENT', 'SP', 'BD Agent'];
     }
 
     function isAgentWallet(uid) {
@@ -139,7 +139,7 @@ service cloud.firestore {
         (!('bio' in data) || (data.bio is string && data.bio.size() <= 300)) &&
         (!('country' in data) || (data.country is string && data.country.size() <= 64)) &&
         (!('gender' in data) || data.gender in ['Male', 'Female', 'Prefer not to say']) &&
-        data.accountType in ['USER', 'AGENT', 'SP'] &&
+        data.accountType in ['USER', 'AGENT', 'SP', 'BD Agent'] &&
         (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 24)) &&
         (!('coverGradient' in data) || (data.coverGradient is string && data.coverGradient.size() <= 160)) &&
         (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 60000)) &&
@@ -384,7 +384,7 @@ service cloud.firestore {
         (data.uid == request.auth.uid || isAdmin()) &&
         data.username is string && data.username.size() >= 1 && data.username.size() <= 32 &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64 &&
-        data.accountType in ['USER', 'AGENT', 'SP'] &&
+        data.accountType in ['USER', 'AGENT', 'SP', 'BD Agent'] &&
         data.text is string && data.text.size() >= 1 && data.text.size() <= 400 &&
         (!('level' in data) || (data.level is int && data.level >= 1 && data.level <= 9999)) &&
         (!('kind' in data) || data.kind in ['chat', 'join', 'system']) &&
@@ -571,7 +571,7 @@ service cloud.firestore {
         data.shareId == shareId &&
         shareId == 'rs_' + data.recipientUid + '_' + data.sourceUid + '_' + data.day &&
         data.recipientUid == request.auth.uid &&
-        data.recipientRole in ['SP', 'AGENT'] &&
+        data.recipientRole in ['SP', 'AGENT', 'BD Agent'] &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == data.recipientRole &&
         isValidId(data.sourceUid) && data.sourceUid != data.recipientUid &&
         data.sourceRole in ['AGENT', 'HOST'] &&
@@ -787,7 +787,7 @@ service cloud.firestore {
         ((isOwner(uid) && incoming().accountType == 'USER') ||
           isAdmin() ||
           (isOwner(uid) &&
-            incoming().accountType == 'SP' &&
+            incoming().accountType == 'BD Agent' &&
             request.auth.token.email in ['ranababu78@gmail.com']));
       allow update: if isVerifiedUser() &&
         isValidId(uid) &&
@@ -818,7 +818,7 @@ service cloud.firestore {
                     incoming().get('superAgentUid', '') != uid &&
                     exists(/databases/$(database)/documents/users/$(incoming().get('superAgentUid', ''))) &&
                     (
-                      get(/databases/$(database)/documents/users/$(incoming().get('superAgentUid', ''))).data.accountType in ['AGENT', 'SP'] ||
+                      get(/databases/$(database)/documents/users/$(incoming().get('superAgentUid', ''))).data.accountType in ['AGENT', 'SP', 'BD Agent'] ||
                       get(/databases/$(database)/documents/users/$(incoming().get('superAgentUid', ''))).data.isHost == true
                     )
                   )

@@ -379,7 +379,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                       {isAdminBootstrapEmail(userEmail)
                         ? 'Admin'
                         : isSuperAgentBootstrapEmail(userEmail)
-                        ? 'BD_AGENT'
+                        ? 'BD Agent'
                         : 'USER'}
                     </span>{' '}
                     profile.
