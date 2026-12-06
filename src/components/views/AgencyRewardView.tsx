@@ -71,7 +71,7 @@ export const AgencyRewardView: React.FC<AgencyRewardViewProps> = ({
   };
 
   const roleLabel =
-    status?.role === 'SUPER_AGENT' ? 'SP' : status?.role === 'AGENT' ? 'Agent' : 'Not eligible';
+    status?.role === 'SP' ? 'SP' : status?.role === 'AGENT' ? 'Agent' : 'Not eligible';
 
   return (
     <div className="space-y-6 pb-12 max-w-2xl mx-auto">

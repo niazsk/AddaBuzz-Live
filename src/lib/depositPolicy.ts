@@ -13,12 +13,12 @@ export const DEPOSIT_MAX_AMOUNT = 1000000;
 
 export const AGENCY_SHARE_PERCENT = 10;
 export const AGENCY_SHARE_VALIDITY_DAYS = 15;
-export const AGENCY_SHARE_SUPER_AGENT_DEPOSIT = 800000;
+export const AGENCY_SHARE_SP_DEPOSIT = 800000;
 export const AGENCY_SHARE_AGENT_DEPOSIT = 600000;
 
 export const DEPOSIT_DAY_MS = 24 * 60 * 60 * 1000;
 
-export type AgencyShareRole = 'SUPER_AGENT' | 'AGENT';
+export type AgencyShareRole = 'SP' | 'AGENT';
 
 export interface DepositStatusInput {
   principalWithdrawn: boolean;
@@ -88,8 +88,8 @@ export function isRewardClaimable(record: DepositStatusInput, now: number): bool
 }
 
 export function agencyShareThreshold(role: AgencyShareRole): number {
-  return role === 'SUPER_AGENT'
-    ? AGENCY_SHARE_SUPER_AGENT_DEPOSIT
+  return role === 'SP'
+    ? AGENCY_SHARE_SP_DEPOSIT
     : AGENCY_SHARE_AGENT_DEPOSIT;
 }
 

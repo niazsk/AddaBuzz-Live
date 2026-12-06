@@ -42,7 +42,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     const hosts = new Set(rooms.map((r) => r.hostUid)).size;
     const agents = users.filter((u) => u.accountType === 'AGENT').length;
     const superAgents = users.filter(
-      (u) => u.accountType === 'SUPER_AGENT' && !isBdAgentProfile(u)
+      (u) => u.accountType === 'SP' && !isBdAgentProfile(u)
     ).length;
     const bdAgents = users.filter((u) => isBdAgentProfile(u)).length;
     const onlineUsers = users.filter((u) => !u.isSuspended).length;
@@ -97,14 +97,14 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     const counts = {
       USER: users.filter((u) => u.accountType === 'USER').length,
       AGENT: stats.agents,
-      SUPER_AGENT: stats.superAgents,
+      SP: stats.superAgents,
       BD_AGENT: stats.bdAgents,
     };
     const total = Math.max(1, users.length);
     return [
       { label: 'Normal Users', count: counts.USER, pct: Math.round((counts.USER / total) * 100), color: 'bg-teal-500' },
       { label: 'Agents', count: counts.AGENT, pct: Math.round((counts.AGENT / total) * 100), color: 'bg-emerald-500' },
-      { label: 'Super Agents', count: counts.SUPER_AGENT, pct: Math.round((counts.SUPER_AGENT / total) * 100), color: 'bg-emerald-500' },
+      { label: 'Super Agents', count: counts.SP, pct: Math.round((counts.SP / total) * 100), color: 'bg-emerald-500' },
       { label: 'BD Agents', count: counts.BD_AGENT, pct: Math.round((counts.BD_AGENT / total) * 100), color: 'bg-amber-500' },
     ];
   }, [users, stats]);

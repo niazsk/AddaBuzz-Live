@@ -171,7 +171,7 @@ export const RightRail: React.FC<RightRailProps> = ({
                 </p>
               </div>
               <span className="text-[11px] font-mono text-slate-400 shrink-0">
-                {user.accountType === 'SUPER_AGENT'
+                {user.accountType === 'SP'
                   ? isBdAgentProfile(user)
                     ? 'BD AGENT'
                     : 'SP'

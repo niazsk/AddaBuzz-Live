@@ -19,7 +19,7 @@ export const AgentDirectoryView: React.FC<AgentDirectoryViewProps> = ({
 }) => {
   const [query, setQuery] = useState('');
 
-  const isSuper = kind === 'SUPER_AGENT';
+  const isSuper = kind === 'SP';
   const title = isSuper ? 'Super Agent List' : 'Agent List';
   const normalized = query.trim().toLowerCase();
 

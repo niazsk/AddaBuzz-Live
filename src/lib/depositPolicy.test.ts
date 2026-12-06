@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   AGENCY_SHARE_AGENT_DEPOSIT,
   AGENCY_SHARE_PERCENT,
-  AGENCY_SHARE_SUPER_AGENT_DEPOSIT,
+  AGENCY_SHARE_SP_DEPOSIT,
   AGENCY_SHARE_VALIDITY_DAYS,
   agencyShareThreshold,
   agencyShareWindowEndMs,
@@ -84,9 +84,9 @@ test('depositStatus and isRewardClaimable cover full lifecycle', () => {
 });
 
 test('agency share thresholds, 15-day window, and 10% share math', () => {
-  assert.equal(AGENCY_SHARE_SUPER_AGENT_DEPOSIT, 800_000);
+  assert.equal(AGENCY_SHARE_SP_DEPOSIT, 800_000);
   assert.equal(AGENCY_SHARE_AGENT_DEPOSIT, 600_000);
-  assert.equal(agencyShareThreshold('SUPER_AGENT'), 800_000);
+  assert.equal(agencyShareThreshold('SP'), 800_000);
   assert.equal(agencyShareThreshold('AGENT'), 600_000);
 
   const start = 1_700_000_000_000;

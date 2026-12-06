@@ -37,7 +37,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
   const isAgencyUser = Boolean(
     currentUser &&
       (currentUser.accountType === 'AGENT' ||
-        currentUser.accountType === 'SUPER_AGENT' ||
+        currentUser.accountType === 'SP' ||
         isBdAgentProfile(currentUser))
   );
 
@@ -75,7 +75,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
     if (u.uid === currentUser.uid) return false;
     return (
       u.accountType === 'AGENT' ||
-      u.accountType === 'SUPER_AGENT' ||
+      u.accountType === 'SP' ||
       isBdAgentProfile(u)
     );
   });
@@ -292,7 +292,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
               ) : (
                 filteredAgents.map((agent) => {
                   const isSelected = selectedAgent?.uid === agent.uid;
-                  const isSuper = agent.accountType === 'SUPER_AGENT';
+                  const isSuper = agent.accountType === 'SP';
                   return (
                     <button
                       key={agent.uid}

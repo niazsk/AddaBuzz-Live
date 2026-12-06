@@ -1,4 +1,4 @@
-export type AccountType = 'USER' | 'AGENT' | 'SUPER_AGENT';
+export type AccountType = 'USER' | 'AGENT' | 'SP';
 
 export type GenderOption = 'Male' | 'Female' | 'Prefer not to say';
 

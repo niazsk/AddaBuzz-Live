@@ -63,7 +63,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
   const isAgencyUser =
     currentUser?.accountType === 'AGENT' ||
-    currentUser?.accountType === 'SUPER_AGENT';
+    currentUser?.accountType === 'SP';
 
   const handleConvertSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

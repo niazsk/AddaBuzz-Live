@@ -559,7 +559,7 @@ export default function App() {
   // make repeated runs (or a second tab) no-ops.
   useEffect(() => {
     if (!currentUser || isOffline) return;
-    if (currentUser.accountType !== 'SUPER_AGENT' && currentUser.accountType !== 'AGENT') {
+    if (currentUser.accountType !== 'SP' && currentUser.accountType !== 'AGENT') {
       return;
     }
     let cancelled = false;
@@ -601,7 +601,7 @@ export default function App() {
   // Admin-only directories stay detached until the Admin Panel is opened.
   useEffect(() => {
     if (!currentUser || activeSection !== 'admin-panel') return;
-    const isSuperAgentUser = currentUser.accountType === 'SUPER_AGENT';
+    const isSuperAgentUser = currentUser.accountType === 'SP';
     const unsubPromos =
       isSuperAgentUser || isAdminUser
         ? subscribePromotions((recs) => setPromotions(recs))
@@ -1587,11 +1587,11 @@ export default function App() {
 
   const handlePromoteUser = async (
     target: UserProfile,
-    afterType: 'AGENT' | 'SUPER_AGENT'
+    afterType: 'AGENT' | 'SP'
   ) => {
     const me = requireSignedIn();
     if (!me) return;
-    if (afterType === 'SUPER_AGENT' && !isBdAgentProfile(me)) {
+    if (afterType === 'SP' && !isBdAgentProfile(me)) {
       pushToast(
         'Promotion rejected',
         'Only the main BD Agent can promote a USER to Super Agent.',
@@ -1602,7 +1602,7 @@ export default function App() {
     try {
       await promoteUserDoc(me, target, afterType);
       pushToast(
-        `Promoted @${target.username} to ${afterType === 'SUPER_AGENT' ? 'SP' : 'Agent'}`,
+        `Promoted @${target.username} to ${afterType === 'SP' ? 'SP' : 'Agent'}`,
         'Immutable promotion audit record saved.',
         'success'
       );
@@ -2468,7 +2468,7 @@ export default function App() {
 
           {activeSection === 'super-agent-list' && (
             <AgentDirectoryView
-              kind="SUPER_AGENT"
+              kind="SP"
               users={users}
               onOpenUserProfile={(u) => setInspectedUser(u)}
               onBack={() => setActiveSection('profile')}

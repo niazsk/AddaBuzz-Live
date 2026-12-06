@@ -44,14 +44,14 @@ service cloud.firestore {
 
     function isSuperAgent() {
       return isVerifiedUser() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'SUPER_AGENT';
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'SP';
     }
 
-    // BD Agent: ONLY the provisioned SUPER_AGENT account with ID 111112.
-    // Every other SUPER_AGENT is a regular Super Agent.
+    // BD Agent: ONLY the provisioned SP account with ID 111112.
+    // Every other SP is a regular Super Agent.
     function isBdAgent() {
       return isVerifiedUser() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'SUPER_AGENT' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'SP' &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.platformId == '111112';
     }
 
@@ -61,7 +61,7 @@ service cloud.firestore {
     }
 
     function isAgencyWallet(uid) {
-      return get(/databases/$(database)/documents/users/$(uid)).data.accountType in ['AGENT', 'SUPER_AGENT'];
+      return get(/databases/$(database)/documents/users/$(uid)).data.accountType in ['AGENT', 'SP'];
     }
 
     function isAgentWallet(uid) {
@@ -139,7 +139,7 @@ service cloud.firestore {
         (!('bio' in data) || (data.bio is string && data.bio.size() <= 300)) &&
         (!('country' in data) || (data.country is string && data.country.size() <= 64)) &&
         (!('gender' in data) || data.gender in ['Male', 'Female', 'Prefer not to say']) &&
-        data.accountType in ['USER', 'AGENT', 'SUPER_AGENT'] &&
+        data.accountType in ['USER', 'AGENT', 'SP'] &&
         (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 24)) &&
         (!('coverGradient' in data) || (data.coverGradient is string && data.coverGradient.size() <= 160)) &&
         (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 60000)) &&
@@ -384,7 +384,7 @@ service cloud.firestore {
         (data.uid == request.auth.uid || isAdmin()) &&
         data.username is string && data.username.size() >= 1 && data.username.size() <= 32 &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64 &&
-        data.accountType in ['USER', 'AGENT', 'SUPER_AGENT'] &&
+        data.accountType in ['USER', 'AGENT', 'SP'] &&
         data.text is string && data.text.size() >= 1 && data.text.size() <= 400 &&
         (!('level' in data) || (data.level is int && data.level >= 1 && data.level <= 9999)) &&
         (!('kind' in data) || data.kind in ['chat', 'join', 'system']) &&
@@ -571,11 +571,11 @@ service cloud.firestore {
         data.shareId == shareId &&
         shareId == 'rs_' + data.recipientUid + '_' + data.sourceUid + '_' + data.day &&
         data.recipientUid == request.auth.uid &&
-        data.recipientRole in ['SUPER_AGENT', 'AGENT'] &&
+        data.recipientRole in ['SP', 'AGENT'] &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == data.recipientRole &&
         isValidId(data.sourceUid) && data.sourceUid != data.recipientUid &&
         data.sourceRole in ['AGENT', 'HOST'] &&
-        (data.recipientRole == 'SUPER_AGENT' || data.sourceRole == 'HOST') &&
+        (data.recipientRole == 'SP' || data.sourceRole == 'HOST') &&
         (
           (data.sourceRole == 'HOST' &&
             get(/databases/$(database)/documents/users/$(data.sourceUid)).data.isHost == true) ||
@@ -600,7 +600,7 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)) &&
         get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.principalWithdrawn == false &&
         (
-          (data.recipientRole == 'SUPER_AGENT' &&
+          (data.recipientRole == 'SP' &&
             get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.amount >= 800000) ||
           (data.recipientRole == 'AGENT' &&
             get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.amount >= 600000)
@@ -738,7 +738,7 @@ service cloud.firestore {
         isValidId(data.targetUid) &&
         data.targetUsername is string && data.targetUsername.size() >= 1 && data.targetUsername.size() <= 32 &&
         data.beforeType == 'USER' &&
-        data.afterType in ['AGENT', 'SUPER_AGENT'] &&
+        data.afterType in ['AGENT', 'SP'] &&
         (data.afterType == 'AGENT' || isBdAgent()) &&
         data.createdAt == request.time;
     }
@@ -787,7 +787,7 @@ service cloud.firestore {
         ((isOwner(uid) && incoming().accountType == 'USER') ||
           isAdmin() ||
           (isOwner(uid) &&
-            incoming().accountType == 'SUPER_AGENT' &&
+            incoming().accountType == 'SP' &&
             request.auth.token.email in ['ranababu78@gmail.com']));
       allow update: if isVerifiedUser() &&
         isValidId(uid) &&
@@ -818,7 +818,7 @@ service cloud.firestore {
                     incoming().get('superAgentUid', '') != uid &&
                     exists(/databases/$(database)/documents/users/$(incoming().get('superAgentUid', ''))) &&
                     (
-                      get(/databases/$(database)/documents/users/$(incoming().get('superAgentUid', ''))).data.accountType in ['AGENT', 'SUPER_AGENT'] ||
+                      get(/databases/$(database)/documents/users/$(incoming().get('superAgentUid', ''))).data.accountType in ['AGENT', 'SP'] ||
                       get(/databases/$(database)/documents/users/$(incoming().get('superAgentUid', ''))).data.isHost == true
                     )
                   )
@@ -861,7 +861,7 @@ service cloud.firestore {
           (
             isBdAgent() &&
             existing().accountType == 'USER' &&
-            incoming().accountType == 'SUPER_AGENT' &&
+            incoming().accountType == 'SP' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['accountType', 'updatedAt'])
           ) ||
           (
@@ -1662,6 +1662,66 @@ service cloud.firestore {
         incoming().updatedAt == request.time && (
           isAdmin() ||
           (
+            // Convert Main Coins to Diamonds at 70%: diamonds increase bounded
+            // by 70% of the same-batch coin debit; all other fields pinned.
+            isOwner(uid) &&
+            incoming().coinBalance < existing().coinBalance &&
+            incoming().diamondBalance > existing().diamondBalance &&
+            incoming().tradingCoinBalance == existing().tradingCoinBalance &&
+            incoming().lastGameTxId == existing().lastGameTxId &&
+            incoming().lastGiftEventId == existing().lastGiftEventId &&
+            incoming().lastDepositEventId == existing().lastDepositEventId &&
+            (!('lastRewardShareId' in incoming()) || incoming().lastRewardShareId == existing().lastRewardShareId) &&
+            (incoming().diamondBalance - existing().diamondBalance) * 10 <=
+              (existing().coinBalance - incoming().coinBalance) * 7
+          ) ||
+          (
+            // Diamonds Withdraw to My Trading Balance: 90% credit, min 100,000,
+            // all other fields pinned.
+            isOwner(uid) &&
+            incoming().diamondBalance < existing().diamondBalance &&
+            incoming().tradingCoinBalance > existing().tradingCoinBalance &&
+            incoming().coinBalance == existing().coinBalance &&
+            incoming().lastGameTxId == existing().lastGameTxId &&
+            incoming().lastGiftEventId == existing().lastGiftEventId &&
+            incoming().lastDepositEventId == existing().lastDepositEventId &&
+            (!('lastRewardShareId' in incoming()) || incoming().lastRewardShareId == existing().lastRewardShareId) &&
+            existing().diamondBalance - incoming().diamondBalance >= 100000 &&
+            (incoming().tradingCoinBalance - existing().tradingCoinBalance) * 100 <=
+              (existing().diamondBalance - incoming().diamondBalance) * 90
+          ) ||
+          (
+            // Diamonds Withdraw to an Agent: owner diamond debit (min 100,000),
+            // other balances/keys pinned.
+            isOwner(uid) &&
+            incoming().diamondBalance < existing().diamondBalance &&
+            incoming().coinBalance == existing().coinBalance &&
+            incoming().tradingCoinBalance == existing().tradingCoinBalance &&
+            existing().diamondBalance - incoming().diamondBalance >= 100000
+          ) ||
+          (
+            // Diamonds Withdraw credit on the TARGET agent: <=97% of the sender’s
+            // same-batch diamond debit, exact trading delta.
+            uid != request.auth.uid &&
+            incoming().tradingCoinBalance > existing().tradingCoinBalance &&
+            incoming().coinBalance == existing().coinBalance &&
+            incoming().diamondBalance == existing().diamondBalance &&
+            getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance <
+              get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance &&
+            (incoming().tradingCoinBalance - existing().tradingCoinBalance) * 100 <=
+              (get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance -
+               getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance) * 97
+          ) ||
+          (
+            // SP / Agent credits a User’s Main Balance (exact bounded delta).
+            uid != request.auth.uid &&
+            incoming().coinBalance > existing().coinBalance &&
+            incoming().diamondBalance == existing().diamondBalance &&
+            incoming().tradingCoinBalance == existing().tradingCoinBalance &&
+            (isSuperAgent() || isAgent() || isAdmin()) &&
+            incoming().coinBalance - existing().coinBalance <= 1900000
+          ) ||
+          (
             // Owner self-debits (game stakes, gift spending, withdrawals): the
             // owner's own balances may only go down. Kept near the top so the
             // common path stays inside the 1,000-expression evaluation budget.
@@ -1881,6 +1941,36 @@ service cloud.firestore {
             incoming().coinBalance - existing().coinBalance <= 1900000
           ) ||
           (
+            // Owner Coins -> Diamonds conversion: diamonds bounded by 70% of
+            // the same-batch coin debit. Placed early to stay inside the
+            // evaluation budget.
+            isOwner(uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'diamondBalance', 'updatedAt']) &&
+            incoming().coinBalance < existing().coinBalance &&
+            incoming().diamondBalance > existing().diamondBalance &&
+            (incoming().diamondBalance - existing().diamondBalance) * 10 <=
+              (existing().coinBalance - incoming().coinBalance) * 7
+          ) ||
+          (
+            // Owner self Diamonds Withdraw: trading credit bounded by 90% of
+            // the same-batch diamond debit (min 100,000). Placed early.
+            isOwner(uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['diamondBalance', 'tradingCoinBalance', 'updatedAt']) &&
+            incoming().diamondBalance < existing().diamondBalance &&
+            existing().diamondBalance - incoming().diamondBalance >= 100000 &&
+            incoming().tradingCoinBalance > existing().tradingCoinBalance &&
+            (incoming().tradingCoinBalance - existing().tradingCoinBalance) * 100 <=
+              (existing().diamondBalance - incoming().diamondBalance) * 90
+          ) ||
+          (
+            // Diamonds Withdraw to an Agent: the owner's diamond balance
+            // decreases (minimum 100,000). Placed early.
+            isOwner(uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['diamondBalance', 'updatedAt']) &&
+            incoming().diamondBalance < existing().diamondBalance &&
+            existing().diamondBalance - incoming().diamondBalance >= 100000
+          ) ||
+          (
             // Coins -> Diamonds conversion: the owner trades Main Coins for
             // Diamonds at the 70% yield (30% fee). Diamonds minted may never
             // exceed 70% of the coins spent.
@@ -1932,6 +2022,49 @@ service cloud.firestore {
               incoming().amount ==
                 getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
                 get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance
+            ) ||
+            (
+              // Owner self Diamonds Withdraw credit: exact trading increase.
+              isOwner(uid) &&
+              incoming().direction == 'CREDIT' &&
+              incoming().currency == 'COIN' &&
+              incoming().idempotencyKey.matches('^tx_wself_c_.*$') &&
+              incoming().amount ==
+                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.tradingCoinBalance -
+                get(/databases/$(database)/documents/wallets/$(uid)).data.tradingCoinBalance
+            ) ||
+            (
+              // Diamonds Withdraw to Agent: recipient trading credit bounded
+              // by 97% of the sender's same-batch diamond debit.
+              uid != request.auth.uid &&
+              incoming().direction == 'CREDIT' &&
+              incoming().currency == 'COIN' &&
+              isAgencyWallet(uid) &&
+              incoming().idempotencyKey.matches('^tx_w_c_.*$') &&
+              getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance <
+                get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance &&
+              incoming().amount * 100 <=
+                (get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance -
+                 getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance) * 97 &&
+              incoming().amount ==
+                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.tradingCoinBalance -
+                get(/databases/$(database)/documents/wallets/$(uid)).data.tradingCoinBalance
+            ) ||
+            (
+              // Coins -> Diamonds conversion credit: exact diamond increase,
+              // bounded by 70% of the same-batch coin debit.
+              isOwner(uid) &&
+              incoming().direction == 'CREDIT' &&
+              incoming().currency == 'DIAMOND' &&
+              incoming().idempotencyKey.matches('^tx_conv_c_.*$') &&
+              incoming().amount ==
+                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.diamondBalance -
+                get(/databases/$(database)/documents/wallets/$(uid)).data.diamondBalance &&
+              getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance <
+                get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance &&
+              incoming().amount * 10 <=
+                (get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
+                 getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance) * 7
             ) ||
             isAdmin() ||
             (

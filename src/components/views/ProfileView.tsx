@@ -128,7 +128,7 @@ const AGENT_TILES: Tile[] = [
   { id: 'agent-ranking', label: 'Agent Ranking', icon: TrendingUp, tone: 'emerald', section: 'agent-ranking' },
 ];
 
-const SUPER_AGENT_TILES: Tile[] = [
+const SP_TILES: Tile[] = [
   { id: 'my-agent', label: 'My Agent', icon: Users, tone: 'indigo', section: 'my-agent' },
   { id: 'my-host', label: 'My Host', icon: Mic, tone: 'rose', section: 'my-host' },
   { id: 'invite-agent', label: 'Invite Agent', icon: UserPlus, tone: 'violet', section: 'invite-agent' },
@@ -260,7 +260,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const blockedUsers = allUsers.filter((u) => blockedUids.includes(u.uid));
   const isAgentUser =
     currentUser.accountType === 'AGENT' ||
-    currentUser.accountType === 'SUPER_AGENT';
+    currentUser.accountType === 'SP';
   const isBdAgent = isBdAgentProfile(currentUser);
   const roleLabel = accountRoleLabel(currentUser);
 
@@ -742,7 +742,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {renderSectionHeading('Creator & Social')}
           <div className="grid grid-cols-4 gap-2">
             {CREATOR_TILES.map(renderTile)}
-            {(currentUser.accountType === 'SUPER_AGENT' || isBdAgent) && (
+            {(currentUser.accountType === 'SP' || isBdAgent) && (
               <button
                 key="sp-reward"
                 type="button"
@@ -834,8 +834,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="grid grid-cols-4 gap-2">
             {(isBdAgent
               ? BD_AGENT_TILES
-              : currentUser.accountType === 'SUPER_AGENT'
-              ? SUPER_AGENT_TILES
+              : currentUser.accountType === 'SP'
+              ? SP_TILES
               : AGENT_TILES
             ).map(renderTile)}
           </div>

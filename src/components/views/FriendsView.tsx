@@ -65,7 +65,7 @@ const dangerBtn =
   'inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3 py-2 text-[11px] font-semibold text-rose-200 transition-colors hover:bg-rose-500/20 disabled:opacity-45';
 
 const CreatorBadge: React.FC<{ user: UserProfile }> = ({ user }) => {
-  if (user.accountType === 'SUPER_AGENT') {
+  if (user.accountType === 'SP') {
     return (
       <span className="rounded-full border border-amber-300/30 bg-amber-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-200">
         Super Agent

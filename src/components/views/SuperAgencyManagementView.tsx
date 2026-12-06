@@ -65,8 +65,8 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
 
   // 15-day deposit qualified reward sharing
   const shareRole: AgencyShareRole | null =
-    currentUser?.accountType === 'SUPER_AGENT'
-      ? 'SUPER_AGENT'
+    currentUser?.accountType === 'SP'
+      ? 'SP'
       : currentUser?.accountType === 'AGENT'
         ? 'AGENT'
         : null;
@@ -311,7 +311,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
           ) : (
             <p className="text-[11px] text-slate-400">
               Deposit {shareStatus.threshold.toLocaleString()} coins for 15 days to earn 10% of
-              your {shareRole === 'SUPER_AGENT' ? "Agents' and Hosts'" : "Hosts'"} daily rewards.
+              your {shareRole === 'SP' ? "Agents' and Hosts'" : "Hosts'"} daily rewards.
               Sharing stops when the 15-day validity window expires.
             </p>
           )}

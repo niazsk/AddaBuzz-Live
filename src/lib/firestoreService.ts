@@ -48,7 +48,7 @@ import { sendNotificationDoc } from './chatService';
 import {
   AGENCY_SHARE_AGENT_DEPOSIT,
   AGENCY_SHARE_PERCENT,
-  AGENCY_SHARE_SUPER_AGENT_DEPOSIT,
+  AGENCY_SHARE_SP_DEPOSIT,
   AGENCY_SHARE_VALIDITY_DAYS,
   AgencyShareRole,
   agencyShareThreshold as getAgencyShareThreshold,
@@ -110,7 +110,7 @@ export const ADMIN_BOOTSTRAP_EMAILS = [
   'fayselsk@gmail.com',
 ];
 
-export const SUPER_AGENT_BOOTSTRAP_EMAILS = ['ranababu78@gmail.com'];
+export const SP_BOOTSTRAP_EMAILS = ['ranababu78@gmail.com'];
 
 export function isAdminBootstrapEmail(email?: string | null): boolean {
   if (!email) return false;
@@ -119,28 +119,28 @@ export function isAdminBootstrapEmail(email?: string | null): boolean {
 
 export function isSuperAgentBootstrapEmail(email?: string | null): boolean {
   if (!email) return false;
-  return SUPER_AGENT_BOOTSTRAP_EMAILS.includes(email.trim().toLowerCase());
+  return SP_BOOTSTRAP_EMAILS.includes(email.trim().toLowerCase());
 }
 
 export const ADMIN_PLATFORM_ID = '111111';
-export const SUPER_AGENT_PLATFORM_ID = '112200';
+export const SP_PLATFORM_ID = '112200';
 export const USER_PLATFORM_ID_START = 112201;
 
-// The main BD Agent is ONLY platform ID 111112. Every other SUPER_AGENT is a
+// The main BD Agent is ONLY platform ID 111112. Every other SP is a
 // regular Super Agent and is displayed as such.
 export function isBdAgentProfile(user: UserProfile | null | undefined): boolean {
-  return user?.accountType === 'SUPER_AGENT' && user.platformId === '111112';
+  return user?.accountType === 'SP' && user.platformId === '111112';
 }
 
 export function accountRoleLabel(user: UserProfile | null | undefined): string {
   if (!user) return 'User';
   if (isBdAgentProfile(user)) return 'BD Agent';
-  if (user.accountType === 'SUPER_AGENT') return 'SP';
+  if (user.accountType === 'SP') return 'SP';
   if (user.accountType === 'AGENT') return 'Agent';
   return 'User';
 }
 
-export type CoinTransferRole = 'ADMIN' | 'BD_AGENT' | 'SUPER_AGENT' | 'AGENT' | 'USER';
+export type CoinTransferRole = 'ADMIN' | 'BD_AGENT' | 'SP' | 'AGENT' | 'USER';
 
 export function resolveCoinTransferRole(
   user: UserProfile | null | undefined,
@@ -148,17 +148,17 @@ export function resolveCoinTransferRole(
 ): CoinTransferRole {
   if (isAdminUser) return 'ADMIN';
   if (isBdAgentProfile(user)) return 'BD_AGENT';
-  if (user?.accountType === 'SUPER_AGENT') return 'SUPER_AGENT';
+  if (user?.accountType === 'SP') return 'SP';
   if (user?.accountType === 'AGENT') return 'AGENT';
   return 'USER';
 }
 
 /**
  * Allowed coin transfer hierarchy:
- *   Admin      -> BD Agent / Super Agent / Agent  (recipient Trading Balance)
- *   BD Agent   -> Super Agent / Agent             (recipient Trading Balance)
- *   Super Agent-> Agent / User                    (Agent Trading Balance, User Main Balance)
- *   Agent      -> User                            (User Main Balance)
+ *   BD Agent -> SP / Agent                        (recipient Trading Balance)
+ *   SP       -> Agent / User                      (recipient Main Balance)
+ *   Agent    -> User                              (recipient Main Balance)
+ *   Admin    -> BD Agent / SP / Agent             (recipient Trading Balance)
  */
 export function canTransferCoinsTo(
   senderRole: CoinTransferRole,
@@ -166,13 +166,13 @@ export function canTransferCoinsTo(
 ): boolean {
   switch (senderRole) {
     case 'ADMIN':
-      return recipient.accountType === 'SUPER_AGENT' || recipient.accountType === 'AGENT';
+      return recipient.accountType === 'SP' || recipient.accountType === 'AGENT';
     case 'BD_AGENT':
       return (
         !isBdAgentProfile(recipient) &&
-        (recipient.accountType === 'SUPER_AGENT' || recipient.accountType === 'AGENT')
+        (recipient.accountType === 'SP' || recipient.accountType === 'AGENT')
       );
-    case 'SUPER_AGENT':
+    case 'SP':
       return recipient.accountType === 'AGENT' || recipient.accountType === 'USER';
     case 'AGENT':
       return recipient.accountType === 'USER';
@@ -578,7 +578,7 @@ export async function completeUserOnboarding(
     bio: 'Connect • Stream • Chat • Enjoy',
     country,
     gender: input.gender,
-    accountType: isBootstrappedSuperAgent ? 'SUPER_AGENT' : 'USER',
+    accountType: isBootstrappedSuperAgent ? 'SP' : 'USER',
     avatarColor: '#6366F1',
     coverGradient: 'linear-gradient(135deg, #3B0764 0%, #1E3A8A 60%, #09090E 100%)',
     followersCount: 0,
@@ -690,7 +690,7 @@ export async function updateOwnProfile(
         const eligible =
           agentProfile &&
           (agentProfile.accountType === 'AGENT' ||
-            agentProfile.accountType === 'SUPER_AGENT' ||
+            agentProfile.accountType === 'SP' ||
             agentProfile.isHost === true);
         if (!agentProfile || !eligible) {
           throw new Error('This user is not an Agent, SP, or Host.');
@@ -882,7 +882,7 @@ export function subscribeAgencyAccounts(
 ): Unsubscribe {
   const q = query(
     collection(db, 'users'),
-    where('accountType', 'in', ['AGENT', 'SUPER_AGENT']),
+    where('accountType', 'in', ['AGENT', 'SP']),
     where('isSuspended', '==', false),
     limit(500)
   );
@@ -893,7 +893,7 @@ export function subscribeAgencyAccounts(
         .map((docSnap) => mapUserProfileDoc(docSnap.data()))
         .sort((a, b) => {
           const rank = (u: UserProfile) =>
-            isBdAgentProfile(u) ? 0 : u.accountType === 'SUPER_AGENT' ? 1 : 2;
+            isBdAgentProfile(u) ? 0 : u.accountType === 'SP' ? 1 : 2;
           return (
             rank(a) - rank(b) || a.displayName.localeCompare(b.displayName)
           );
@@ -2437,7 +2437,7 @@ export async function transferCoins(
     throw new Error(
       senderRole === 'AGENT'
         ? 'Agents can only transfer coins to Users.'
-        : senderRole === 'SUPER_AGENT'
+        : senderRole === 'SP'
         ? 'SPs can only transfer coins to Agents or Users.'
         : senderRole === 'BD_AGENT'
         ? 'The main BD Agent can only transfer coins to SPs or Agents.'
@@ -2447,10 +2447,10 @@ export async function transferCoins(
 
   // Agency roles spend from their Coins Trading Balance; Admin spends from Main Balance.
   const debitFromMain = senderRole === 'ADMIN';
-  // Agency recipients receive into Trading Balance, except when a Super Agent
-  // (SP) transfers — those credits land in the recipient's Main Balance.
+  // Agency recipients receive into Trading Balance, except when an SP
+  // transfers — those credits land in the recipient's Main Balance.
   const recipientGetsTrading =
-    recipient.accountType !== 'USER' && senderRole !== 'SUPER_AGENT';
+    recipient.accountType !== 'USER' && senderRole !== 'SP';
 
   const senderRef = doc(db, 'wallets', sender.uid);
   const recipientRef = doc(db, 'wallets', recipient.uid);
@@ -2673,7 +2673,7 @@ export async function withdrawDiamondsToAgent(
 
   const isAgentOrSuper =
     targetAgent.accountType === 'AGENT' ||
-    targetAgent.accountType === 'SUPER_AGENT' ||
+    targetAgent.accountType === 'SP' ||
     isBdAgentProfile(targetAgent);
 
   if (!isAgentOrSuper) {
@@ -2764,7 +2764,7 @@ export async function withdrawDiamondsToSelf(
 
   const isAgency =
     sender.accountType === 'AGENT' ||
-    sender.accountType === 'SUPER_AGENT' ||
+    sender.accountType === 'SP' ||
     isBdAgentProfile(sender);
   if (!isAgency) {
     throw new Error('Only the BD Agent, SPs and Agents can withdraw diamonds to their own ID.');
@@ -3294,7 +3294,7 @@ export function subscribePromotions(
 export async function promoteUserDoc(
   actor: UserProfile,
   target: UserProfile,
-  afterType: 'AGENT' | 'SUPER_AGENT'
+  afterType: 'AGENT' | 'SP'
 ): Promise<void> {
   const promoId = `promo_${Date.now()}_${target.uid.slice(0, 8)}`;
   const batch = writeBatch(db);
@@ -3728,7 +3728,7 @@ export async function adminDemoteToUser(
 export async function adminSetRole(
   actor: UserProfile,
   target: UserProfile,
-  newRole: 'USER' | 'AGENT' | 'SUPER_AGENT'
+  newRole: 'USER' | 'AGENT' | 'SP'
 ): Promise<void> {
   const batch = writeBatch(db);
   batch.update(doc(db, 'users', target.uid), {
@@ -4497,7 +4497,7 @@ export async function withdrawDepositPrincipal(
 export {
   AGENCY_SHARE_PERCENT,
   AGENCY_SHARE_VALIDITY_DAYS,
-  AGENCY_SHARE_SUPER_AGENT_DEPOSIT,
+  AGENCY_SHARE_SP_DEPOSIT,
   AGENCY_SHARE_AGENT_DEPOSIT,
 };
 export type { AgencyShareRole };
@@ -4564,7 +4564,7 @@ interface AgencyShareMember {
 
 function agencyShareRole(user: UserProfile | null | undefined): AgencyShareRole | null {
   if (!user) return null;
-  if (user.accountType === 'SUPER_AGENT') return 'SUPER_AGENT';
+  if (user.accountType === 'SP') return 'SP';
   if (user.accountType === 'AGENT') return 'AGENT';
   return null;
 }
@@ -4654,7 +4654,7 @@ async function resolveAgencyShareMembers(
   await loadByField('superAgentUid', owner.uid);
   await loadByField('hostAgencyUid', owner.uid);
 
-  if (role === 'SUPER_AGENT') {
+  if (role === 'SP') {
     // Hosts under the Super Agent's own Agents share with the Super Agent too.
     const agentUids = Array.from(members.values())
       .filter((member) => member.role === 'AGENT')
@@ -4670,7 +4670,7 @@ async function resolveAgencyShareMembers(
   }
 
   return Array.from(members.values()).filter(
-    (member) => member.role === 'HOST' || role === 'SUPER_AGENT'
+    (member) => member.role === 'HOST' || role === 'SP'
   );
 }
 

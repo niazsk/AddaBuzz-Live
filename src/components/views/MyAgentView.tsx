@@ -56,7 +56,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
       }
       if (
         profile.accountType !== 'AGENT' &&
-        profile.accountType !== 'SUPER_AGENT' &&
+        profile.accountType !== 'SP' &&
         profile.isHost !== true
       ) {
         setResolvedAgent(null);
@@ -185,7 +185,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
                 ID: {currentAgent.platformId} • @{currentAgent.username}
               </p>
               <span className="text-[9px] px-2 py-0.5 rounded font-bold uppercase bg-emerald-500/20 text-emerald-300">
-                {currentAgent.isHost ? 'Host' : currentAgent.accountType === 'SUPER_AGENT' ? 'Super Agent' : 'Agent'}
+                {currentAgent.isHost ? 'Host' : currentAgent.accountType === 'SP' ? 'Super Agent' : 'Agent'}
               </span>
             </div>
           </div>
@@ -243,7 +243,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
               </div>
             </div>
             <span className="text-[9px] px-2 py-0.5 rounded font-bold uppercase bg-fuchsia-500/20 text-fuchsia-300">
-              {resolvedAgent.isHost ? 'Host' : resolvedAgent.accountType === 'SUPER_AGENT' ? 'Super Agent' : 'Agent'}
+              {resolvedAgent.isHost ? 'Host' : resolvedAgent.accountType === 'SP' ? 'Super Agent' : 'Agent'}
             </span>
           </div>
         )}

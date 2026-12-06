@@ -11,7 +11,7 @@ import { isBdAgentProfile, accountRoleLabel } from '../../lib/firestoreService';
 interface AgentPromoteViewProps {
   currentUser: UserProfile | null;
   users: UserProfile[];
-  onPromoteUser: (target: UserProfile, afterType: 'AGENT' | 'SUPER_AGENT') => void;
+  onPromoteUser: (target: UserProfile, afterType: 'AGENT' | 'SP') => void;
   onBack: () => void;
   isOffline: boolean;
 }
@@ -24,11 +24,11 @@ export const AgentPromoteView: React.FC<AgentPromoteViewProps> = ({
   isOffline,
 }) => {
   const isBdAgent = isBdAgentProfile(currentUser);
-  const isSuperAgent = currentUser?.accountType === 'SUPER_AGENT';
+  const isSuperAgent = currentUser?.accountType === 'SP';
   const [promoteId, setPromoteId] = useState('');
   const [promoteMsg, setPromoteMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const handlePromoteById = (afterType: 'AGENT' | 'SUPER_AGENT') => {
+  const handlePromoteById = (afterType: 'AGENT' | 'SP') => {
     const id = promoteId.trim();
     if (!id) {
       setPromoteMsg({ ok: false, text: 'Enter a user ID first.' });
@@ -46,7 +46,7 @@ export const AgentPromoteView: React.FC<AgentPromoteViewProps> = ({
       });
       return;
     }
-    if (afterType === 'SUPER_AGENT' && !isBdAgent) {
+    if (afterType === 'SP' && !isBdAgent) {
       setPromoteMsg({
         ok: false,
         text: 'Only the main BD Agent can promote a USER to Super Agent.',
@@ -54,7 +54,7 @@ export const AgentPromoteView: React.FC<AgentPromoteViewProps> = ({
       return;
     }
     onPromoteUser(target, afterType);
-    const roleLabel = afterType === 'SUPER_AGENT' ? 'Super Agent' : 'Agent';
+    const roleLabel = afterType === 'SP' ? 'Super Agent' : 'Agent';
     setPromoteMsg({ ok: true, text: `ID ${id} (${target.displayName}) is now a ${roleLabel}.` });
     setPromoteId('');
   };
@@ -129,7 +129,7 @@ export const AgentPromoteView: React.FC<AgentPromoteViewProps> = ({
               <button
                 type="button"
                 disabled={isOffline}
-                onClick={() => handlePromoteById('SUPER_AGENT')}
+                onClick={() => handlePromoteById('SP')}
                 className="w-full px-4 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-45 disabled:cursor-not-allowed text-sm font-semibold text-[#1A1206] inline-flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
               >
                 <ArrowUpRight className="w-4 h-4" />

@@ -342,7 +342,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                   >
                     Enter Live Feed
                   </button>
-                  {(currentUser.accountType === 'SUPER_AGENT' ||
+                  {(currentUser.accountType === 'SP' ||
                     isAdminBootstrapEmail(userEmail)) && (
                     <button
                       type="button"
