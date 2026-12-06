@@ -1662,6 +1662,21 @@ service cloud.firestore {
         incoming().updatedAt == request.time && (
           isAdmin() ||
           (
+            // Coins Exchange: Trading -> Main at 1:1, no fee. Placed early so
+            // it stays inside the rules evaluation budget. Other fields pinned.
+            isOwner(uid) &&
+            (isBdAgent() || isSuperAgent() || isAgent()) &&
+            incoming().tradingCoinBalance < existing().tradingCoinBalance &&
+            incoming().coinBalance > existing().coinBalance &&
+            incoming().diamondBalance == existing().diamondBalance &&
+            incoming().lastGameTxId == existing().lastGameTxId &&
+            incoming().lastGiftEventId == existing().lastGiftEventId &&
+            incoming().lastDepositEventId == existing().lastDepositEventId &&
+            (!('lastRewardShareId' in incoming()) || incoming().lastRewardShareId == existing().lastRewardShareId) &&
+            (incoming().coinBalance - existing().coinBalance) <=
+              (existing().tradingCoinBalance - incoming().tradingCoinBalance)
+          ) ||
+          (
             // Convert Main Coins to Diamonds at 70%: diamonds increase bounded
             // by 70% of the same-batch coin debit; all other fields pinned.
             isOwner(uid) &&

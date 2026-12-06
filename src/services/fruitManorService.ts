@@ -132,11 +132,18 @@ async function fmFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...(init.headers ?? {}),
     },
   });
+  const text = await res.text();
+  const isJson = (res.headers.get('content-type') || '').includes('application/json');
+  if (!isJson || text.trimStart().startsWith('<')) {
+    throw new Error(
+      `Fruit Manor API backend is not configured for ${location.origin}. Set VITE_API_BASE_URL to the deployed Express API origin.`
+    );
+  }
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    const body = JSON.parse(text) as { error?: string };
     throw new Error(body.error || `Fruit Manor request failed (${res.status}).`);
   }
-  return (await res.json()) as T;
+  return JSON.parse(text) as T;
 }
 
 type StreamState = {
