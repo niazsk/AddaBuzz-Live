@@ -702,6 +702,34 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    // Optional wallet tags may be absent (e.g. a first-time gift recipient).
+    // Direct access to a missing field raises a rules ERROR which denies the
+    // whole write, so always compare presence first.
+    function unchangedGameTag(a, b) {
+      return (('lastGameTxId' in a) == ('lastGameTxId' in b)) &&
+        (!('lastGameTxId' in a) || a.lastGameTxId == b.lastGameTxId);
+    }
+
+    function unchangedGiftTag(a, b) {
+      return (('lastGiftEventId' in a) == ('lastGiftEventId' in b)) &&
+        (!('lastGiftEventId' in a) || a.lastGiftEventId == b.lastGiftEventId);
+    }
+
+    function unchangedDepositTag(a, b) {
+      return (('lastDepositEventId' in a) == ('lastDepositEventId' in b)) &&
+        (!('lastDepositEventId' in a) || a.lastDepositEventId == b.lastDepositEventId);
+    }
+
+    function changedGiftTag(a, b) {
+      return (('lastGiftEventId' in a) != ('lastGiftEventId' in b)) ||
+        (('lastGiftEventId' in a) && a.lastGiftEventId != b.lastGiftEventId);
+    }
+
+    function unchangedRewardTag(a, b) {
+      return (('lastRewardShareId' in a) == ('lastRewardShareId' in b)) &&
+        (!('lastRewardShareId' in a) || a.lastRewardShareId == b.lastRewardShareId);
+    }
+
     // Fruit Manor game ledger keys written by the client:
     //   fm-w-<betId>  winning payout (max stake x highest multiplier = 1,900,000)
     //   fm-r-<key>    refund of a cancelled / voided / late stake (max 100,000)
@@ -1662,6 +1690,38 @@ service cloud.firestore {
         incoming().updatedAt == request.time && (
           isAdmin() ||
           (
+            // Gift / Lucky sender debit: coin down, tag bound to a brand-new
+            // giftEvents receipt owned by the sender. Placed early.
+            isOwner(uid) &&
+            incoming().coinBalance < existing().coinBalance &&
+            incoming().diamondBalance == existing().diamondBalance &&
+            incoming().tradingCoinBalance == existing().tradingCoinBalance &&
+            unchangedDepositTag(incoming(), existing()) &&
+            unchangedRewardTag(incoming(), existing()) &&
+            unchangedGameTag(incoming(), existing()) &&
+            changedGiftTag(incoming(), existing()) &&
+            isValidId(incoming().lastGiftEventId) &&
+            !exists(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)) &&
+            existsAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)) &&
+            getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data.senderUid == request.auth.uid
+          ) ||
+          (
+            // Gift / Lucky recipient credit: diamonds up, tag bound to the
+            // same brand-new giftEvents receipt naming this recipient.
+            uid != request.auth.uid &&
+            incoming().diamondBalance > existing().diamondBalance &&
+            incoming().coinBalance == existing().coinBalance &&
+            incoming().tradingCoinBalance == existing().tradingCoinBalance &&
+            unchangedDepositTag(incoming(), existing()) &&
+            unchangedRewardTag(incoming(), existing()) &&
+            unchangedGameTag(incoming(), existing()) &&
+            changedGiftTag(incoming(), existing()) &&
+            isValidId(incoming().lastGiftEventId) &&
+            !exists(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)) &&
+            existsAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)) &&
+            getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data.recipientUid == uid
+          ) ||
+          (
             // Coins Exchange: Trading -> Main at 1:1, no fee. Placed early so
             // it stays inside the rules evaluation budget. Other fields pinned.
             isOwner(uid) &&
@@ -1669,10 +1729,10 @@ service cloud.firestore {
             incoming().tradingCoinBalance < existing().tradingCoinBalance &&
             incoming().coinBalance > existing().coinBalance &&
             incoming().diamondBalance == existing().diamondBalance &&
-            incoming().lastGameTxId == existing().lastGameTxId &&
-            incoming().lastGiftEventId == existing().lastGiftEventId &&
-            incoming().lastDepositEventId == existing().lastDepositEventId &&
-            (!('lastRewardShareId' in incoming()) || incoming().lastRewardShareId == existing().lastRewardShareId) &&
+            unchangedGameTag(incoming(), existing()) &&
+            unchangedGiftTag(incoming(), existing()) &&
+            unchangedDepositTag(incoming(), existing()) &&
+            unchangedRewardTag(incoming(), existing()) &&
             (incoming().coinBalance - existing().coinBalance) <=
               (existing().tradingCoinBalance - incoming().tradingCoinBalance)
           ) ||
@@ -1683,10 +1743,10 @@ service cloud.firestore {
             incoming().coinBalance < existing().coinBalance &&
             incoming().diamondBalance > existing().diamondBalance &&
             incoming().tradingCoinBalance == existing().tradingCoinBalance &&
-            incoming().lastGameTxId == existing().lastGameTxId &&
-            incoming().lastGiftEventId == existing().lastGiftEventId &&
-            incoming().lastDepositEventId == existing().lastDepositEventId &&
-            (!('lastRewardShareId' in incoming()) || incoming().lastRewardShareId == existing().lastRewardShareId) &&
+            unchangedGameTag(incoming(), existing()) &&
+            unchangedGiftTag(incoming(), existing()) &&
+            unchangedDepositTag(incoming(), existing()) &&
+            unchangedRewardTag(incoming(), existing()) &&
             (incoming().diamondBalance - existing().diamondBalance) * 10 <=
               (existing().coinBalance - incoming().coinBalance) * 7
           ) ||
@@ -1697,10 +1757,10 @@ service cloud.firestore {
             incoming().diamondBalance < existing().diamondBalance &&
             incoming().tradingCoinBalance > existing().tradingCoinBalance &&
             incoming().coinBalance == existing().coinBalance &&
-            incoming().lastGameTxId == existing().lastGameTxId &&
-            incoming().lastGiftEventId == existing().lastGiftEventId &&
-            incoming().lastDepositEventId == existing().lastDepositEventId &&
-            (!('lastRewardShareId' in incoming()) || incoming().lastRewardShareId == existing().lastRewardShareId) &&
+            unchangedGameTag(incoming(), existing()) &&
+            unchangedGiftTag(incoming(), existing()) &&
+            unchangedDepositTag(incoming(), existing()) &&
+            unchangedRewardTag(incoming(), existing()) &&
             existing().diamondBalance - incoming().diamondBalance >= 100000 &&
             (incoming().tradingCoinBalance - existing().tradingCoinBalance) * 100 <=
               (existing().diamondBalance - incoming().diamondBalance) * 90
