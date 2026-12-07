@@ -22,7 +22,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   // Direct APK download button for Android / Web users
   const apkDownloadButton = (
     <a
-      href={APK_DOWNLOAD_URL}
+      href={APK_DOWNLOAD_PATH}
       download="AddaBuzzLive.apk"
       onClick={(e) => {
         if (nativeUpdater?.installUpdate) {
