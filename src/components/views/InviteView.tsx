@@ -10,7 +10,8 @@ interface InviteViewProps {
 export const InviteView: React.FC<InviteViewProps> = ({ currentUser, onBack }) => {
   const [copied, setCopied] = useState(false);
   const inviteCode = currentUser?.platformId ?? '';
-  const inviteUrl = `${window.location.origin}${window.location.pathname}?ref=${inviteCode}`;
+  // Invite links land on the dedicated APK download page (ref kept for attribution).
+  const inviteUrl = `${window.location.origin}${window.location.pathname}?ref=${inviteCode}&download=apk`;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(inviteUrl);
