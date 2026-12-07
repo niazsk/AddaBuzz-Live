@@ -117,34 +117,34 @@ const CREATOR_TILES: Tile[] = [
 
 const COMMERCE_TILES: Tile[] = [
   { id: 'wallet', label: 'Wallet', icon: Wallet, tone: 'amber', section: 'wallet' },
-  { id: 'store', label: 'Store', icon: ShoppingBag, tone: 'sky', section: 'store' },
   { id: 'deposit', label: 'Deposit', icon: CreditCard, tone: 'cyan', section: 'deposit' },
+  { id: 'store', label: 'Store', icon: ShoppingBag, tone: 'sky', section: 'store' },
 ];
 
 const AGENT_TILES: Tile[] = [
-  { id: 'agent-list', label: 'Agent List', icon: Users, tone: 'indigo', section: 'agent-list' },
-  { id: 'my-host', label: 'My Host', icon: Mic, tone: 'rose', section: 'my-host' },
-  { id: 'invite-agent', label: 'Invite Agent', icon: UserPlus, tone: 'violet', section: 'invite-agent' },
   { id: 'coins-trading', label: 'Coins Trading', icon: Coins, tone: 'amber', section: 'coins-trading' },
+  { id: 'my-host', label: 'My Host', icon: Mic, tone: 'rose', section: 'my-host' },
+  { id: 'agent-list', label: 'Agent List', icon: Users, tone: 'indigo', section: 'agent-list' },
+  { id: 'invite-agent', label: 'Invite Agent', icon: UserPlus, tone: 'violet', section: 'invite-agent' },
   { id: 'agent-ranking', label: 'Agent Ranking', icon: TrendingUp, tone: 'emerald', section: 'agent-ranking' },
 ];
 
 const SP_TILES: Tile[] = [
+  { id: 'coins-trading', label: 'Coins Trading', icon: Coins, tone: 'amber', section: 'coins-trading' },
   { id: 'my-agent', label: 'My Agent', icon: Users, tone: 'indigo', section: 'my-agent' },
   { id: 'my-host', label: 'My Host', icon: Mic, tone: 'rose', section: 'my-host' },
   { id: 'invite-agent', label: 'Invite Agent', icon: UserPlus, tone: 'violet', section: 'invite-agent' },
-  { id: 'coins-trading', label: 'Coins Trading', icon: Coins, tone: 'amber', section: 'coins-trading' },
   { id: 'agent-ranking', label: 'Agent Ranking', icon: TrendingUp, tone: 'emerald', section: 'agent-ranking' },
 ];
 
 const BD_AGENT_TILES: Tile[] = [
+  { id: 'coins-trading', label: 'Coins Trading', icon: Coins, tone: 'amber', section: 'coins-trading' },
   { id: 'super-agent-list', label: 'SP List', icon: BadgeCheck, tone: 'sky', section: 'super-agent-list' },
   { id: 'agent-list', label: 'Agent List', icon: Users, tone: 'indigo', section: 'agent-list' },
   { id: 'my-agent', label: 'My Agent', icon: Users, tone: 'violet', section: 'my-agent' },
   { id: 'my-host', label: 'My Host', icon: Mic, tone: 'rose', section: 'my-host' },
-  { id: 'invite-agent', label: 'Invite Agent', icon: UserPlus, tone: 'cyan', section: 'invite-agent' },
   { id: 'agent-promote', label: 'Agent Promote', icon: TrendingUp, tone: 'emerald', section: 'agent-promote' },
-  { id: 'coins-trading', label: 'Coins Trading', icon: Coins, tone: 'amber', section: 'coins-trading' },
+  { id: 'invite-agent', label: 'Invite Agent', icon: UserPlus, tone: 'cyan', section: 'invite-agent' },
   { id: 'agent-ranking', label: 'Agent Ranking', icon: TrendingUp, tone: 'emerald', section: 'agent-ranking' },
 ];
 
