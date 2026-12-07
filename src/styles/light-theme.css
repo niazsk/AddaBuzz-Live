@@ -898,3 +898,43 @@ html.light .fm-root {
   border-radius: 24px;
   overflow: hidden;
 }
+
+/* ---------------------------------------------------------------------------
+   Common dark surfaces used by conversation rows, stat boxes, balance cards,
+   leaderboard rows, transaction tables and header controls. Kept out of
+   .theme-dark-stage so immersive media/game surfaces stay dark.
+   ------------------------------------------------------------------------- */
+html.light :is(
+  [class~="bg-[#111420]"],
+  [class~="bg-[#121522]"],
+  [class~="bg-[#0B0D14]"],
+  [class~="bg-[#0A0E14]"],
+  [class~="bg-[#090B12]"],
+  [class~="bg-[#08090E]"]
+):not(.theme-dark-stage, .theme-dark-stage *) {
+  background-color: var(--lt-surface) !important;
+}
+
+html.light input[class*="bg-[#0"], html.light textarea[class*="bg-[#0"],
+html.light select[class*="bg-[#0"] {
+  background-color: var(--lt-surface-soft) !important;
+  color: var(--lt-ink) !important;
+}
+
+/* Subtle white overlays become soft gray layers on light surfaces. */
+html.light :is(
+  [class~="bg-white/[0.03]"],
+  [class~="bg-white/[0.04]"],
+  [class~="bg-white/[0.05]"],
+  [class~="bg-white/[0.06]"],
+  [class~="bg-white/[0.07]"],
+  [class~="bg-white/[0.08]"]
+):not(.theme-dark-stage, .theme-dark-stage *) {
+  background-color: rgba(15, 23, 42, 0.045) !important;
+}
+
+html.light [class~="border-white/[0.06]"]:not(.theme-dark-stage, .theme-dark-stage *),
+html.light [class~="border-white/[0.08]"]:not(.theme-dark-stage, .theme-dark-stage *),
+html.light [class~="border-white/10"]:not(.theme-dark-stage, .theme-dark-stage *) {
+  border-color: var(--lt-border) !important;
+}
