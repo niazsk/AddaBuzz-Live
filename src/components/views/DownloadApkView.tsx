@@ -5,7 +5,7 @@ import { Download, ShieldCheck, Smartphone, Sparkles } from 'lucide-react';
 // published from public/addabuzz-live.apk on the main branch.
 export const APK_DOWNLOAD_URL =
   'https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk';
-export const APK_SIZE_LABEL = '21.13 MB';
+export const APK_SIZE_LABEL = '21.87 MB';
 
 /**
  * Minimal invite landing page: only the Android APK download.
