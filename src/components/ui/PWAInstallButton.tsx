@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
+import { APK_DOWNLOAD_URL } from '../../lib/apkDownload';
 
 interface PWAInstallButtonProps {
   compact?: boolean;
@@ -21,7 +22,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   // Direct APK download button for Android / Web users
   const apkDownloadButton = (
     <a
-      href="https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk"
+      href={APK_DOWNLOAD_URL}
       download="AddaBuzzLive.apk"
       onClick={(e) => {
         if (nativeUpdater?.installUpdate) {

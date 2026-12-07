@@ -1,11 +1,6 @@
 import React from 'react';
 import { Download, ShieldCheck, Smartphone, Sparkles } from 'lucide-react';
-
-// Same public APK the in-app "Download Android APK" button uses. The file is
-// published from public/addabuzz-live.apk on the main branch.
-export const APK_DOWNLOAD_URL =
-  'https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk';
-export const APK_SIZE_LABEL = '21.87 MB';
+import { APK_DOWNLOAD_URL, APK_SIZE_LABEL } from '../../lib/apkDownload';
 
 /**
  * Minimal invite landing page: only the Android APK download.
