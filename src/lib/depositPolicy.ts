@@ -174,6 +174,50 @@ export function agencyShareThreshold(role: AgencyShareRole): number {
     : AGENCY_SHARE_AGENT_DEPOSIT;
 }
 
+// ---------------------------------------------------------------------------
+// Commission Reward (SP / Agent, 30-day term)
+//
+// One active Commission Reward per agency at a time. It starts only when the
+// accumulated deposit reaches the role's first tier and pays daily shares
+// (SP: 5% of its Agents' commission + 10% of its Hosts' broad reward claims;
+// Agent: 10% of its Hosts' claims) for 30 days. At the end of the term the
+// accumulated deposit earns 5% extra Diamonds automatically.
+// ---------------------------------------------------------------------------
+
+export function commissionRewardEligible(
+  role: AgencyShareRole,
+  accumulatedDeposit: number
+): boolean {
+  return agencyTierLevel(role, accumulatedDeposit) > 0;
+}
+
+export function commissionRewardTermEndMs(startMs: number): number {
+  return startMs + AGENCY_DEPOSIT_TERM_DAYS * DEPOSIT_DAY_MS;
+}
+
+export function commissionRewardActive(
+  startMs: number,
+  nowMs: number
+): boolean {
+  return startMs > 0 && nowMs < commissionRewardTermEndMs(startMs);
+}
+
+/** True when the agency may open a new Commission Reward. */
+export function canTakeCommissionReward(input: {
+  role: AgencyShareRole;
+  accumulatedDeposit: number;
+  activeCommissionStartMs: number;
+  nowMs: number;
+}): boolean {
+  if (!commissionRewardEligible(input.role, input.accumulatedDeposit)) return false;
+  return !commissionRewardActive(input.activeCommissionStartMs, input.nowMs);
+}
+
+/** 5% of the accumulated deposit, paid to the Diamond balance at term end. */
+export function commissionRewardMaturityDiamonds(accumulatedDeposit: number): number {
+  return computeDepositReward(accumulatedDeposit);
+}
+
 export function agencyShareWindowEndMs(createdAtMs: number): number {
   return createdAtMs + AGENCY_SHARE_VALIDITY_DAYS * DEPOSIT_DAY_MS;
 }

@@ -8,6 +8,11 @@ import {
   AGENCY_SHARE_AGENT_DEPOSIT,
   AGENCY_SHARE_SP_DEPOSIT,
   AGENCY_SHARE_VALIDITY_DAYS,
+  canTakeCommissionReward,
+  commissionRewardActive,
+  commissionRewardEligible,
+  commissionRewardMaturityDiamonds,
+  commissionRewardTermEndMs,
   computeDepositReward,
   depositRewardTier,
   depositStatus,
@@ -140,4 +145,35 @@ test('Agent earns 10% from hosts only, when tier-qualified', () => {
   assert.equal(agencySharePercent('AGENT', 'HOST', 600000), 10);
   assert.equal(agencySharePercent('AGENT', 'AGENT', 600000), 0);
   assert.equal(agencySharePercent('AGENT', 'HOST', 599999), 0);
+});
+
+test('Commission Reward: one active reward per agency, 30-day term', () => {
+  const day = 24 * 60 * 60 * 1000;
+  const start = 1_700_000_000_000;
+  assert.equal(commissionRewardEligible('SP', 800000), true);
+  assert.equal(commissionRewardEligible('SP', 799999), false);
+  assert.equal(commissionRewardEligible('AGENT', 600000), true);
+  assert.equal(commissionRewardTermEndMs(start), start + 30 * day);
+  assert.equal(commissionRewardActive(start, start + 29 * day), true);
+  assert.equal(commissionRewardActive(start, start + 30 * day), false);
+  // a second reward is blocked while the first term is running
+  assert.equal(
+    canTakeCommissionReward({ role: 'SP', accumulatedDeposit: 800000, activeCommissionStartMs: start, nowMs: start + day }),
+    false
+  );
+  assert.equal(
+    canTakeCommissionReward({ role: 'SP', accumulatedDeposit: 800000, activeCommissionStartMs: start, nowMs: start + 30 * day }),
+    true
+  );
+  // not eligible below the first tier
+  assert.equal(
+    canTakeCommissionReward({ role: 'AGENT', accumulatedDeposit: 599999, activeCommissionStartMs: 0, nowMs: start }),
+    false
+  );
+});
+
+test('Commission Reward maturity pays 5% of the accumulated deposit', () => {
+  assert.equal(commissionRewardMaturityDiamonds(800000), 40000);
+  assert.equal(commissionRewardMaturityDiamonds(12800000), 640000);
+  assert.equal(commissionRewardMaturityDiamonds(0), 0);
 });
