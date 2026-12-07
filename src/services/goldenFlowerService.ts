@@ -117,6 +117,25 @@ function mapBet(row: BetRow): GfBet {
   };
 }
 
+// Server-clock offset. Every API/SSE response carries an HTTP `Date` header
+// (the server's UTC clock), so we keep (server time - local time). Countdowns
+// use gfServerNowMs() and stay correct even when the device clock is wrong.
+let clockOffsetMs = 0;
+
+export function gfServerNowMs(): number {
+  return Date.now() + clockOffsetMs;
+}
+
+function noteServerDate(res: Response): void {
+  const header = res.headers.get('date');
+  if (!header) return;
+  const serverMs = Date.parse(header);
+  if (!Number.isFinite(serverMs)) return;
+  const offset = serverMs - Date.now();
+  // Ignore sub-second jitter from HTTP-date rounding.
+  if (Math.abs(offset - clockOffsetMs) > 1000) clockOffsetMs = offset;
+}
+
 async function gfFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const idToken = await auth.currentUser?.getIdToken();
   if (!idToken) throw new Error('Sign in required.');
@@ -128,6 +147,7 @@ async function gfFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...(init.headers ?? {}),
     },
   });
+  noteServerDate(res);
   const text = await res.text();
   const isJson = (res.headers.get('content-type') || '').includes('application/json');
   if (!isJson || text.trimStart().startsWith('<')) {
@@ -165,6 +185,7 @@ function getStream(): StreamState {
       headers: { Authorization: `Bearer ${idToken}` },
       signal: created.controller.signal,
     });
+    noteServerDate(res);
     if (!res.ok || !res.body) return;
     const reader = res.body.getReader();
     const decoder = new TextDecoder();

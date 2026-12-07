@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { gfServerNowMs } from '../../services/goldenFlowerService';
 import {
   ArrowLeft,
   Coins,
@@ -131,7 +132,7 @@ export const GoldenFlowerView: React.FC<GoldenFlowerViewProps> = ({
   const phase = snap?.round.phase ?? 'OPEN';
   const revealed = (phase === 'DRAWN' || phase === 'SETTLED') && !!snap?.round.seatCards;
   const bettingOpen = phase === 'OPEN' && !isOffline && (snap?.config.enabled ?? true);
-  const msLeft = Math.max(0, (snap?.phaseEndsAt ?? 0) - Date.now());
+  const msLeft = Math.max(0, (snap?.phaseEndsAt ?? 0) - gfServerNowMs());
   const secsLeft = Math.ceil(msLeft / 1000);
   const phaseTotal =
     phase === 'OPEN' ? snap?.config.openMs ?? 20000
