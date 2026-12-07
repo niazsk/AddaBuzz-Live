@@ -76,6 +76,10 @@ export const GoldenFlowerView: React.FC<GoldenFlowerViewProps> = ({
   const [adminBusy, setAdminBusy] = useState(false);
   const [lastSettled, setLastSettled] = useState<{ roundId: string; net: number } | null>(null);
   const toastTimer = useRef<number | null>(null);
+  // Serializes bet requests: rapid taps must never overlap (overlapping
+  // writes raced the wallet/board state and surfaced as a misleading
+  // "Missing or insufficient permissions" error).
+  const betInFlight = useRef(false);
 
   const showToast = (msg: string, tone: Toast['tone'] = 'info') => {
     setToast({ msg, tone });
@@ -159,10 +163,16 @@ export const GoldenFlowerView: React.FC<GoldenFlowerViewProps> = ({
       return;
     }
     fmAudio.chip();
+    if (betInFlight.current) return;
+    betInFlight.current = true;
     const key = `gf-b-${snap.round.roundId}-${currentUser.uid}-${Date.now().toString(36)}${Math.random()
       .toString(36)
       .slice(2, 6)}`;
-    await engine.placeBet(seat, chip, coinBalance, key);
+    try {
+      await engine.placeBet(seat, chip, coinBalance, key);
+    } finally {
+      betInFlight.current = false;
+    }
   };
 
   const undo = () => {
