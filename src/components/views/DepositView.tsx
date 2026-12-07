@@ -76,28 +76,9 @@ interface GenderRewardRules {
   requirements: string[];
 }
 
-const GENDER_REWARD_RULES: GenderRewardRules[] = [
-  {
-    id: 'female',
-    title: 'Female Deposit Reward',
-    accent: 'pink',
-    requirements: [
-      'Host/Guest — multi-guest video or audio board for at least 5 minutes.',
-      'Complete 3 hours of live within 24 hours.',
-      'Receive gifts from viewers.',
-    ],
-  },
-  {
-    id: 'male',
-    title: 'Male Deposit Reward',
-    accent: 'sky',
-    requirements: [
-      'Host/Guest — multi-guest video or audio board for at least 5 minutes.',
-      'Complete 3 hours of live within 24 hours.',
-      'Receive gifts from viewers.',
-    ],
-  },
-];
+// Male/Female Deposit Reward cards are retired from the app UI. The reward
+// rules themselves live in the backend (unchanged); nothing is rendered here.
+const GENDER_REWARD_RULES: GenderRewardRules[] = [];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
