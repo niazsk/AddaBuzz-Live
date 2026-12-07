@@ -1926,10 +1926,10 @@ service cloud.firestore {
           after.lastDepositEventId is string &&
           isValidId(after.lastDepositEventId) &&
           after.diamondBalance > before.diamondBalance &&
-          get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).get('tierClaimed', false) == false &&
-          getAfter(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).get('tierClaimed', false) == true &&
+          get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.get('tierClaimed', false) == false &&
+          getAfter(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.get('tierClaimed', false) == true &&
           after.diamondBalance - before.diamondBalance ==
-            getAfter(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).get('tierClaimAmount', 0) &&
+            getAfter(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.get('tierClaimAmount', 0) &&
           after.diamondBalance - before.diamondBalance in [3000, 7000, 15000]
         ) ||
         (
