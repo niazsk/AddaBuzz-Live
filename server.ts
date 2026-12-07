@@ -399,6 +399,23 @@ async function startServer() {
       const url =
         process.env.SUPABASE_URL?.trim() || process.env.VITE_SUPABASE_URL?.trim();
       const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+      if (url && key) {
+        // The DM tables grant nothing to anon/authenticated (strict RLS), so a
+        // non-service key fails every query with "permission denied for table
+        // ...". Detect it here and say so instead of failing silently later.
+        try {
+          const payload = JSON.parse(
+            Buffer.from(key.split('.')[1] ?? '', 'base64url').toString('utf8')
+          ) as { role?: string };
+          if (payload.role && payload.role !== 'service_role') {
+            console.warn(
+              `[DM] SUPABASE_SERVICE_ROLE_KEY has role '${payload.role}' - DM queries will be denied by RLS. Use the service_role key from Supabase project settings.`
+            );
+          }
+        } catch {
+          /* not a JWT - Supabase will report the problem itself */
+        }
+      }
       dmServiceClient =
         url && key
           ? createClient(url, key, {

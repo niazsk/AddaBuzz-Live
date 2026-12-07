@@ -67,6 +67,23 @@ Required API environment variables (set on the service, never baked in):
    receipt exists with `contextType: 'CONVERSATION'`, and the gift card shows
    in both threads.
 
+## Messages troubleshooting
+
+Messages shows nothing / sends fail while the rest of the app works:
+
+1. `curl https://addabuzz-live.onrender.com/api/health` → must be 200 JSON.
+2. `curl -i https://addabuzz-live.onrender.com/api/dm/conversations` → without a
+   token it must answer `401 {"error":"Missing Firebase Authorization Bearer
+   token."}`. A `404` means the deployed API predates the DM proxy; redeploy
+   this branch.
+3. With a signed-in user, an API answer of
+   `500 {"error":"permission denied for table conversations"}` means the
+   Render service's `SUPABASE_SERVICE_ROLE_KEY` is not the **service_role**
+   key (the DM tables grant nothing to anon/authenticated by design). Set it
+   from Supabase → Project Settings → API keys → `service_role` and redeploy.
+4. `503 {"error":"DM backend is not configured ..."}` means the key (or URL)
+   is missing on the service.
+
 ## Notes
 
 - `firestore.rules`, `storage.rules` and `functions/` are not part of the

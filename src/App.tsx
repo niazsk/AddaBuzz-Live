@@ -500,8 +500,15 @@ export default function App() {
         const initial = await listConversations(uid);
         if (cancelled) return;
         setConversations(initial);
-      } catch {
-        // Supabase not configured or offline — retried on next mount.
+      } catch (err) {
+        // Surface the failure instead of silently showing an empty inbox.
+        if (!cancelled) {
+          pushToast(
+            'Messages unavailable',
+            err instanceof Error ? err.message : 'Could not load conversations.',
+            'warning'
+          );
+        }
       }
       if (cancelled) return;
       unsubs.push(
