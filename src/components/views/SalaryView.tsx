@@ -13,9 +13,10 @@ import {
 } from 'lucide-react';
 import { UserProfile, WalletTransaction } from '../../types/app';
 import {
+  canWithdrawDiamondsTo,
   isBdAgentProfile,
   subscribeAgencyAccounts,
-  withdrawDiamondsToAgent,
+  withdrawDiamondsToAgency,
   withdrawDiamondsToSelf,
 } from '../../lib/firestoreService';
 import { Avatar } from '../ui/Avatar';
@@ -55,9 +56,10 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
     credited?: number;
   } | null>(null);
 
-  // Eligible withdrawal targets: the FULL agency roster (BD Agents, Super
-  // Agents, Agents — excluding self), from a dedicated uncapped query so no
-  // target is ever missed by the public directory's 60-user slice.
+  // Eligible withdrawal targets follow the agency ladder:
+  //   User -> Agent, Agent -> SP, SP -> BD Agent.
+  // The roster is loaded with a dedicated uncapped query so no target is ever
+  // missed by the public directory's 60-user slice.
   const [agencyRoster, setAgencyRoster] = useState<UserProfile[]>([]);
   useEffect(() => {
     return subscribeAgencyAccounts(setAgencyRoster, (err) => {
@@ -74,11 +76,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
   const eligibleAgents = agencyRoster.filter((u) => {
     if (!currentUser) return false;
     if (u.uid === currentUser.uid) return false;
-    return (
-      u.accountType === 'AGENT' ||
-      u.accountType === 'SP' ||
-      isBdAgentProfile(u)
-    );
+    return canWithdrawDiamondsTo(currentUser, u);
   });
 
   const filteredAgents = eligibleAgents.filter((a) => {
@@ -101,7 +99,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
     }
 
     if (mode === 'AGENT' && !selectedAgent) {
-      onToast?.('Select Agent', 'Please select the BD Agent, a Super Agent or an Agent to receive withdrawal.', 'warning');
+      onToast?.('Select Target', 'Please select a valid withdrawal target.', 'warning');
       return;
     }
 
@@ -132,7 +130,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
           'success'
         );
       } else {
-        await withdrawDiamondsToAgent(currentUser, selectedAgent!, parsedAmount);
+        await withdrawDiamondsToAgency(currentUser, selectedAgent!, parsedAmount);
         setSuccessData({
           diamonds: parsedAmount,
           agentName: selectedAgent!.displayName,
@@ -214,7 +212,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
               </>
             ) : (
               <>
-                Successfully transferred <span className="font-mono text-sky-400 font-bold">{successData.diamonds.toLocaleString()} Diamonds</span> to {successData.agentName} (ID: {successData.agentId}). Coins have been credited to their agency trading balance.
+                Successfully transferred <span className="font-mono text-sky-400 font-bold">{successData.diamonds.toLocaleString()} Diamonds</span> to {successData.agentName} (ID: {successData.agentId}). 97% of the Diamonds were credited to their Coins Trading Balance.
               </>
             )}
           </p>
@@ -231,7 +229,15 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
         <form onSubmit={handleWithdrawSubmit} className="rounded-2xl bg-[#111420] border border-white/[0.08] p-5 space-y-4">
           <h2 className="font-display text-sm font-semibold text-white flex items-center gap-2">
             <Send className="w-4 h-4 text-sky-400" />
-            <span>{mode === 'SELF' ? 'Withdraw to My Trading Balance' : 'Select Target BD Agent / Super Agent / Agent'}</span>
+            <span>
+              {mode === 'SELF'
+                ? 'Withdraw to My Trading Balance'
+                : currentUser?.accountType === 'USER'
+                ? 'Select an Agent to receive the withdrawal'
+                : currentUser?.accountType === 'AGENT'
+                ? 'Select a Super Agent (SP) to receive the withdrawal'
+                : 'Select the BD Agent to receive the withdrawal'}
+            </span>
           </h2>
 
           {isAgencyUser && (

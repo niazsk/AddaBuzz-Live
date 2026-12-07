@@ -124,7 +124,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
               {coinsOnly
                 ? 'Convert Coins to Diamonds.'
                 : diamondsOnly
-                  ? 'Withdraw Diamonds to the BD Agent & Agents.'
+                  ? 'Withdraw Diamonds to your Agent, Super Agent or the BD Agent.'
                   : 'Balances, gifts and balance changes, audited server-side.'}
             </p>
           </div>
@@ -187,7 +187,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
               {formatCompactNumber(diamondBalance)}
             </p>
             <p className="text-[11px] text-slate-400 leading-snug">
-              Earned from live gifts. Withdrawable to the BD Agent &amp; Agents.
+              Earned from live gifts. Withdrawable to your Agent, Super Agent or the BD Agent.
             </p>
           </div>
 

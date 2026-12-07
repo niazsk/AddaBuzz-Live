@@ -153,11 +153,11 @@ export function resolveCoinTransferRole(
 }
 
 /**
- * Allowed coin transfer hierarchy:
- *   BD Agent -> SP / Agent                        (recipient Trading Balance)
- *   SP       -> Agent / User                      (recipient Main Balance)
- *   Agent    -> User                              (recipient Main Balance)
- *   Admin    -> BD Agent / SP / Agent             (recipient Trading Balance)
+ * Allowed coin transfer hierarchy (Coins Trading Balance transfer, 100%):
+ *   BD Agent -> SP                            (recipient Coins Trading Balance)
+ *   SP       -> Agent / User                  (recipient Main Balance)
+ *   Agent    -> User                          (recipient Main Balance)
+ *   Admin    -> BD Agent / SP / Agent         (recipient Coins Trading Balance)
  */
 export function canTransferCoinsTo(
   senderRole: CoinTransferRole,
@@ -171,10 +171,7 @@ export function canTransferCoinsTo(
         recipient.accountType === 'AGENT'
       );
     case 'BD_AGENT':
-      return (
-        !isBdAgentProfile(recipient) &&
-        (recipient.accountType === 'SP' || recipient.accountType === 'AGENT')
-      );
+      return recipient.accountType === 'SP';
     case 'SP':
       return recipient.accountType === 'AGENT' || recipient.accountType === 'USER';
     case 'AGENT':
@@ -182,6 +179,55 @@ export function canTransferCoinsTo(
     default:
       return false;
   }
+}
+
+/**
+ * Where a Coins Trading Balance transfer lands.
+ *   BD Agent -> SP            -> Coins Trading Balance
+ *   SP       -> Agent / User  -> Main Balance
+ *   Agent    -> User          -> Main Balance
+ *   Admin    -> agency wallet -> Coins Trading Balance
+ */
+export function transferDestination(
+  senderRole: CoinTransferRole,
+  recipient: UserProfile
+): 'TRADING' | 'MAIN' {
+  if (senderRole === 'ADMIN') return recipient.accountType === 'USER' ? 'MAIN' : 'TRADING';
+  if (senderRole === 'BD_AGENT') return 'TRADING';
+  return 'MAIN';
+}
+
+/**
+ * Diamonds Withdraw ladder - the target receives at most 97% of the withdrawn
+ * diamonds in its Coins Trading Balance:
+ *   User  -> Agent
+ *   Agent -> SP
+ *   SP    -> BD Agent
+ * The BD Agent sits on top of the ladder and can only self-withdraw.
+ */
+export function canWithdrawDiamondsTo(
+  sender: UserProfile | null | undefined,
+  target: UserProfile | null | undefined
+): boolean {
+  if (!sender || !target) return false;
+  if (sender.uid === target.uid) return false;
+  if (sender.accountType === 'USER') return target.accountType === 'AGENT';
+  if (sender.accountType === 'AGENT') return target.accountType === 'SP';
+  if (sender.accountType === 'SP') return isBdAgentProfile(target);
+  return false;
+}
+
+export function withdrawTargetErrorMessage(sender: UserProfile): string {
+  if (sender.accountType === 'USER') {
+    return 'Users can only withdraw diamonds to an Agent.';
+  }
+  if (sender.accountType === 'AGENT') {
+    return 'Agents can only withdraw diamonds to a Super Agent (SP).';
+  }
+  if (sender.accountType === 'SP') {
+    return 'Super Agents can only withdraw diamonds to the BD Agent.';
+  }
+  return 'You cannot withdraw diamonds to this account.';
 }
 
 async function nextUserPlatformId(): Promise<string> {
@@ -2450,10 +2496,9 @@ export async function transferCoins(
 
   // Agency roles spend from their Coins Trading Balance; Admin spends from Main Balance.
   const debitFromMain = senderRole === 'ADMIN';
-  // Agency recipients receive into Trading Balance, except when an SP
-  // transfers — those credits land in the recipient's Main Balance.
-  const recipientGetsTrading =
-    recipient.accountType !== 'USER' && senderRole !== 'SP';
+  // BD Agent -> SP lands in the SP's Coins Trading Balance. SP -> Agent / User
+  // and Agent -> User land in the recipient's Main Balance.
+  const recipientGetsTrading = transferDestination(senderRole, recipient) === 'TRADING';
 
   const senderRef = doc(db, 'wallets', sender.uid);
   const recipientRef = doc(db, 'wallets', recipient.uid);
@@ -2685,27 +2730,23 @@ export async function convertCoinsToDiamonds(
 }
 
 /**
- * Withdraw Diamonds to Agent or Super Agent
- * Target agent receives coins in their Coins Trading Balance
- * (3% less silently applied under the hood)
+ * Diamonds Withdraw to the next level of the agency ladder.
+ * The target receives at most 97% of the withdrawn diamonds in its Coins
+ * Trading Balance:
+ *   User -> Agent, Agent -> SP, SP -> BD Agent
  */
-export async function withdrawDiamondsToAgent(
+export async function withdrawDiamondsToAgency(
   sender: UserProfile,
-  targetAgent: UserProfile,
+  targetAgency: UserProfile,
   diamondAmount: number
 ): Promise<{ diamondsDebited: number; recipientTradingCoins: number }> {
   const diamonds = Math.floor(diamondAmount);
   if (diamonds <= 0) throw new Error('Enter a valid diamonds amount.');
   if (diamonds < 100000) throw new Error('Minimum withdrawal is 100,000 Diamonds.');
-  if (sender.uid === targetAgent.uid) throw new Error('Cannot withdraw diamonds to yourself.');
+  if (sender.uid === targetAgency.uid) throw new Error('Cannot withdraw diamonds to yourself.');
 
-  const isAgentOrSuper =
-    targetAgent.accountType === 'AGENT' ||
-    targetAgent.accountType === 'SP' ||
-    isBdAgentProfile(targetAgent);
-
-  if (!isAgentOrSuper) {
-    throw new Error('Diamonds can only be withdrawn to an official Agent or BD Agent.');
+  if (!canWithdrawDiamondsTo(sender, targetAgency)) {
+    throw new Error(withdrawTargetErrorMessage(sender));
   }
 
   // 3% reduction applied silently to recipient's trading coins
@@ -2713,7 +2754,7 @@ export async function withdrawDiamondsToAgent(
   if (recipientTradingCoins <= 0) throw new Error('Amount too small to withdraw.');
 
   const senderRef = doc(db, 'wallets', sender.uid);
-  const agentRef = doc(db, 'wallets', targetAgent.uid);
+  const agentRef = doc(db, 'wallets', targetAgency.uid);
   const stamp = Date.now();
   const rand = Math.random().toString(36).slice(2, 6);
   const txDebitId = `tx_w_d_${stamp}_${rand}`;
@@ -2722,8 +2763,8 @@ export async function withdrawDiamondsToAgent(
   try {
     await runTransaction(db, async (tx) => {
       // Only the caller's own wallet needs a client-side read. Reading the
-      // target agent wallet is denied for USER accounts (wallet get is limited
-      // to owner/admin/SP/agent), which aborted the whole withdraw with
+      // target wallet is denied for USER accounts (wallet get is limited to
+      // owner/admin/SP/agent), which aborted the whole withdraw with
       // "Missing or insufficient permissions". Credit with a server-side
       // increment instead; the rules still validate the exact delta using
       // existing()/getAfter() on that document.
@@ -2751,15 +2792,15 @@ export async function withdrawDiamondsToAgent(
         currency: 'DIAMOND',
         direction: 'DEBIT',
         amount: diamonds,
-        reason: clampStr(`Diamonds Withdraw to @${targetAgent.username}`, 160),
-        counterparty: clampStr(`@${targetAgent.username}`, 64),
+        reason: clampStr(`Diamonds Withdraw to @${targetAgency.username}`, 160),
+        counterparty: clampStr(`@${targetAgency.username}`, 64),
         idempotencyKey: txDebitId,
         createdAt: serverTimestamp(),
       });
 
-      tx.set(doc(db, 'wallets', targetAgent.uid, 'transactions', txCreditId), {
+      tx.set(doc(db, 'wallets', targetAgency.uid, 'transactions', txCreditId), {
         transactionId: txCreditId,
-        uid: targetAgent.uid,
+        uid: targetAgency.uid,
         currency: 'COIN',
         direction: 'CREDIT',
         amount: recipientTradingCoins,
@@ -2773,7 +2814,10 @@ export async function withdrawDiamondsToAgent(
     return { diamondsDebited: diamonds, recipientTradingCoins };
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('Insufficient')) throw error;
-    if (error instanceof Error && error.message.startsWith('Diamonds can only')) throw error;
+    if (error instanceof Error && error.message.startsWith('Users can only')) throw error;
+    if (error instanceof Error && error.message.startsWith('Agents can only')) throw error;
+    if (error instanceof Error && error.message.startsWith('Super Agents can only')) throw error;
+    if (error instanceof Error && error.message.startsWith('You cannot withdraw')) throw error;
     if (error instanceof Error && error.message.startsWith('Minimum withdrawal')) throw error;
     handleFirestoreError(error, OperationType.WRITE, `wallets/${sender.uid}`);
   }

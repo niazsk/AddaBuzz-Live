@@ -17,6 +17,7 @@ import {
   isBdAgentProfile,
   resolveCoinTransferRole,
   exchangeTradingCoinsToMainBalance,
+  transferDestination,
 } from '../../lib/firestoreService';
 
 interface CoinsTradingViewProps {
@@ -53,7 +54,10 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
   const transferRole = resolveCoinTransferRole(currentUser, isAdminUser);
   const canTrade = transferRole !== 'USER';
 
-  // Transfer hierarchy: Admin -> BD Agent -> Super Agent -> Agent -> User
+  // Transfer hierarchy (100% of the Coins Trading Balance moves):
+  //   BD Agent -> SP (Coins Trading Balance)
+  //   SP       -> Agent / User (Main Balance)
+  //   Agent    -> User (Main Balance)
   const eligibleRecipients = canTrade
     ? users.filter(
         (u) => u.uid !== currentUser?.uid && canTransferCoinsTo(transferRole, u)
@@ -109,7 +113,9 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
     try {
       await onTransferCoins(recipient, value);
       const destination =
-        recipient.accountType === 'USER' ? 'Main Balance' : 'Coins Trading Balance';
+        transferDestination(transferRole, recipient) === 'TRADING'
+          ? 'Coins Trading Balance'
+          : 'Main Balance';
       setMsg({
         tone: 'ok',
         text: `Transferred ${value.toLocaleString()} coins to @${recipient.username}'s ${destination}.`,
