@@ -1,19 +1,21 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import {
-  AGENCY_SHARE_AGENT_DEPOSIT,
-  AGENCY_SHARE_PERCENT,
-  AGENCY_SHARE_SP_DEPOSIT,
-  AGENCY_SHARE_VALIDITY_DAYS,
+  agencySharePercent,
+  agencyTierLevel,
   agencyShareThreshold,
   agencyShareWindowEndMs,
-  computeAgencyShareAmounts,
+  AGENCY_SHARE_AGENT_DEPOSIT,
+  AGENCY_SHARE_SP_DEPOSIT,
+  AGENCY_SHARE_VALIDITY_DAYS,
   computeDepositReward,
-  DEPOSIT_BONUS_PERCENT,
+  depositRewardTier,
+  depositStatus,
+  depositTierClaim,
   DEPOSIT_DAY_MS,
   DEPOSIT_MAX_AMOUNT,
   DEPOSIT_MIN_AMOUNT,
-  depositStatus,
+  DEPOSIT_REWARD_PERCENT,
   isRewardClaimable,
   validateDepositAmount,
   WALLET_POLICY,
@@ -46,10 +48,11 @@ test('validateDepositAmount enforces min, max, balance, and integer floor', () =
   assert.deepEqual(valid, { ok: true, amount: 10_500 });
 });
 
-test('computeDepositReward calculates floored 10% diamond reward', () => {
-  assert.equal(DEPOSIT_BONUS_PERCENT, 10);
-  assert.equal(computeDepositReward(50_000), 5_000);
-  assert.equal(computeDepositReward(1_005), 100);
+test('deposit reward credits 5% of the deposit', () => {
+  assert.equal(DEPOSIT_REWARD_PERCENT, 5);
+  assert.equal(computeDepositReward(200000), 10000);
+  assert.equal(computeDepositReward(1_005), 50);
+  assert.equal(computeDepositReward(1000), 50);
   assert.equal(computeDepositReward(0), 0);
   assert.equal(computeDepositReward(-100), 0);
 });
@@ -83,25 +86,58 @@ test('depositStatus and isRewardClaimable cover full lifecycle', () => {
   assert.equal(isRewardClaimable(closed, maturesAt), false);
 });
 
-test('agency share thresholds, 15-day window, and 10% share math', () => {
+test('deposit tiers pick the highest reached tier', () => {
+  assert.equal(depositRewardTier(199999), null);
+  assert.equal(depositRewardTier(200000)?.claimDiamonds, 3000);
+  assert.equal(depositRewardTier(600000)?.claimDiamonds, 7000);
+  assert.equal(depositRewardTier(1000000)?.claimDiamonds, 15000);
+});
+
+test('tier claim requires gifts and activity conditions', () => {
+  const base = {
+    accumulatedDeposit: 500000,
+    giftDiamondsReceived: 600,
+    boardMinutes: 5,
+    activeMsLast24h: 3 * 60 * 60 * 1000,
+  };
+  assert.equal(depositTierClaim(base), 7000);
+  assert.equal(depositTierClaim({ ...base, giftDiamondsReceived: 599 }), 0);
+  assert.equal(depositTierClaim({ ...base, boardMinutes: 4 }), 0);
+  assert.equal(depositTierClaim({ ...base, activeMsLast24h: 2 * 60 * 60 * 1000 }), 0);
+  assert.equal(depositTierClaim({ ...base, accumulatedDeposit: 199999 }), 0);
+});
+
+test('agency share thresholds and 30-day window', () => {
   assert.equal(AGENCY_SHARE_SP_DEPOSIT, 800_000);
   assert.equal(AGENCY_SHARE_AGENT_DEPOSIT, 600_000);
   assert.equal(agencyShareThreshold('SP'), 800_000);
   assert.equal(agencyShareThreshold('AGENT'), 600_000);
 
   const start = 1_700_000_000_000;
+  assert.equal(AGENCY_SHARE_VALIDITY_DAYS, 30);
   assert.equal(
     agencyShareWindowEndMs(start),
     start + AGENCY_SHARE_VALIDITY_DAYS * DEPOSIT_DAY_MS
   );
+});
 
-  assert.equal(AGENCY_SHARE_PERCENT, 10);
-  assert.deepEqual(computeAgencyShareAmounts(1_255, 899), {
-    shareCoin: 125,
-    shareDiamond: 89,
-  });
-  assert.deepEqual(computeAgencyShareAmounts(-50, Number.NaN), {
-    shareCoin: 0,
-    shareDiamond: 0,
-  });
+test('agency tiers count the accumulated deposit', () => {
+  assert.equal(agencyTierLevel('SP', 799999), 0);
+  assert.equal(agencyTierLevel('SP', 800000), 1);
+  assert.equal(agencyTierLevel('SP', 12800000), 5);
+  assert.equal(agencyTierLevel('AGENT', 599999), 0);
+  assert.equal(agencyTierLevel('AGENT', 600000), 1);
+  assert.equal(agencyTierLevel('AGENT', 9600000), 5);
+});
+
+test('SP earns 5% from agents and 10% from hosts', () => {
+  assert.equal(agencySharePercent('SP', 'AGENT', 800000), 5);
+  assert.equal(agencySharePercent('SP', 'HOST', 800000), 10);
+  assert.equal(agencySharePercent('SP', 'AGENT', 799999), 0);
+});
+
+test('Agent earns 10% from hosts only, when tier-qualified', () => {
+  assert.equal(agencySharePercent('AGENT', 'HOST', 600000), 10);
+  assert.equal(agencySharePercent('AGENT', 'AGENT', 600000), 0);
+  assert.equal(agencySharePercent('AGENT', 'HOST', 599999), 0);
 });

@@ -410,10 +410,10 @@ service cloud.firestore {
         isValidId(uid) &&
         isValidId(recordId) &&
         data.amount is int && data.amount >= 1000 && data.amount <= 1000000 &&
-        data.bonusPercent == 10 &&
+        data.bonusPercent == 5 &&
         data.rewardAmount is int && data.rewardAmount >= 0 &&
-        data.rewardAmount * 10 <= data.amount &&
-        (data.rewardAmount + 1) * 10 > data.amount &&
+        data.rewardAmount * 20 <= data.amount &&
+        (data.rewardAmount + 1) * 20 > data.amount &&
         data.createdAt == request.time &&
         data.updatedAt == request.time &&
         data.maturesAt >= request.time + duration.value(14, 'd') &&

@@ -49,8 +49,10 @@ import {
   AGENCY_SHARE_SP_DEPOSIT,
   AGENCY_SHARE_VALIDITY_DAYS,
   AgencyShareRole,
+  agencySharePercent,
   agencyShareThreshold as getAgencyShareThreshold,
   agencyShareWindowEndMs,
+  agencyTierLevel,
   computeAgencyShareAmounts,
   computeDepositReward,
   DEPOSIT_BONUS_PERCENT,
@@ -4402,7 +4404,7 @@ export async function claimDepositReward(
           currency: 'DIAMOND',
           direction: 'CREDIT',
           amount: rewardAmount,
-          reason: `${DEPOSIT_TERM_DAYS}-Day Deposit Reward (10%)`,
+          reason: `${DEPOSIT_TERM_DAYS}-Day Deposit Reward (5%)`,
           idempotencyKey: ledgerKey,
           createdAt: serverTimestamp(),
         });
@@ -4615,10 +4617,7 @@ function completedShareDays(): string[] {
   return days;
 }
 
-async function fetchAgencyShareDeposits(
-  uid: string,
-  threshold: number
-): Promise<DepositRecord[]> {
+async function fetchAgencyShareDeposits(uid: string): Promise<DepositRecord[]> {
   const snap = await getDocs(
     query(
       collection(db, 'depositVaults', uid, 'records'),
@@ -4626,9 +4625,7 @@ async function fetchAgencyShareDeposits(
       limit(50)
     )
   );
-  return snap.docs
-    .map(mapDepositRecord)
-    .filter((record) => record.amount >= threshold && !record.principalWithdrawn);
+  return snap.docs.map(mapDepositRecord).filter((record) => !record.principalWithdrawn);
 }
 
 function addAgencyShareMember(
@@ -4715,13 +4712,14 @@ export async function fetchAgencyRewardShareStatus(
 
   try {
     const threshold = agencyShareThreshold(role);
-    const deposits = await fetchAgencyShareDeposits(owner.uid, threshold);
+    const deposits = await fetchAgencyShareDeposits(owner.uid);
+    const accumulated = deposits.reduce((sum, record) => sum + record.amount, 0);
     const now = Date.now();
     const active =
       deposits.find(
         (record) => now >= record.createdAt && now < agencyShareWindowEnd(record)
       ) ?? null;
-    if (!active) return empty;
+    if (!active || agencyTierLevel(role, accumulated) === 0) return empty;
     return {
       role,
       threshold,
@@ -4757,9 +4755,14 @@ export async function settleAgencyDailyRewardShares(
 
   let deposits: DepositRecord[];
   try {
-    deposits = await fetchAgencyShareDeposits(owner.uid, agencyShareThreshold(role));
+    deposits = await fetchAgencyShareDeposits(owner.uid);
   } catch {
     return { ...empty, reason: 'deposit-read-failed' };
+  }
+  // Tiers count the ACCUMULATED deposit (all active records), not one record.
+  const accumulatedDeposit = deposits.reduce((sum, record) => sum + record.amount, 0);
+  if (agencyTierLevel(role, accumulatedDeposit) === 0) {
+    return { ...empty, reason: 'no-qualifying-deposit' };
   }
   if (!deposits.length) return { ...empty, reason: 'no-qualifying-deposit' };
 
@@ -4812,12 +4815,12 @@ export async function settleAgencyDailyRewardShares(
       }
       if (baseCoin + baseDiamond <= 0) continue;
 
-      const { shareCoin, shareDiamond } = computeAgencyShareAmounts(
-        baseCoin,
-        baseDiamond,
-        AGENCY_SHARE_PERCENT
-      );
-      if (shareCoin + shareDiamond <= 0) continue;
+      const percent = agencySharePercent(role, member.role, accumulatedDeposit);
+      if (percent <= 0) continue;
+      // Only Diamonds are shared: 5% for an SP's Agent member, 10% for Hosts.
+      const shareCoin = 0;
+      const shareDiamond = Math.floor((baseDiamond * percent) / 100);
+      if (shareDiamond <= 0) continue;
 
       try {
         let wrote = false;
@@ -4864,7 +4867,7 @@ export async function settleAgencyDailyRewardShares(
               direction: 'CREDIT',
               amount: shareCoin,
               reason: clampStr(
-                `Agency reward share (10%): ${member.role} @${member.username} ${day}`,
+                `Agency reward share (${percent}%): ${member.role} @${member.username} ${day}`,
                 160
               ),
               counterparty: clampStr(`@${member.username}`, 64),
@@ -4880,7 +4883,7 @@ export async function settleAgencyDailyRewardShares(
               direction: 'CREDIT',
               amount: shareDiamond,
               reason: clampStr(
-                `Agency reward share (10%): ${member.role} @${member.username} ${day}`,
+                `Agency reward share (${percent}%): ${member.role} @${member.username} ${day}`,
                 160
               ),
               counterparty: clampStr(`@${member.username}`, 64),
