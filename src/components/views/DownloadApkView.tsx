@@ -60,7 +60,7 @@ export const DownloadApkView: React.FC = () => {
 
         {/* The one primary action */}
         <a
-          href={APK_DOWNLOAD_PATH}
+          href={APK_DOWNLOAD_URL}
           download="AddaBuzzLive.apk"
           className="group mt-8 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-4 text-base font-extrabold text-[#04120D] shadow-[0_18px_45px_-14px_rgba(16,185,129,0.7)] transition-all duration-200 hover:from-emerald-400 hover:to-teal-400 hover:shadow-[0_22px_55px_-12px_rgba(16,185,129,0.85)] active:scale-[0.98]"
         >
