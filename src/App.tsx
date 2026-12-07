@@ -828,15 +828,21 @@ export default function App() {
   }, [activeRoomId, isOffline]);
 
   // Reward task: accumulate live-watch seconds, flush to Firestore every 30s.
+  // The same flush feeds the deposit-tier activity state (activeMs) and, for
+  // multi-guest boards, boardSeconds. These are ordinary reward-profile fields:
+  // no presence or LiveKit data changes hands.
   useEffect(() => {
     const uid = currentUser?.uid;
     if (!activeRoomId || !uid || isOffline) return;
+    const multiGuest = (activeRoomDoc?.seats?.length ?? 0) > 1;
     let pending = 0;
     const flush = () => {
       if (pending <= 0) return;
       const seconds = pending;
       pending = 0;
       void bumpRewardProgress(uid, 'watchSeconds', seconds);
+      void bumpRewardProgress(uid, 'activeMs', seconds * 1000);
+      if (multiGuest) void bumpRewardProgress(uid, 'boardSeconds', seconds);
     };
     const timer = window.setInterval(() => {
       pending += 1;
@@ -846,7 +852,7 @@ export default function App() {
       window.clearInterval(timer);
       flush();
     };
-  }, [activeRoomId, currentUser?.uid, isOffline]);
+  }, [activeRoomId, activeRoomDoc?.seats?.length, currentUser?.uid, isOffline]);
 
   const [freshTick, setFreshTick] = useState(0);
   useEffect(() => {

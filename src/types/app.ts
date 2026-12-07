@@ -370,6 +370,9 @@ export interface RewardProfile {
   followsMade: number;
   gamesPlayed: number;
   claimed: string[];
+  // Deposit tier activity tracking (same daily bucket as the other counters).
+  boardSeconds?: number;
+  activeMs?: number;
 }
 
 export interface HostRewardProfile {

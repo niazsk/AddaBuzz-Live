@@ -55,6 +55,7 @@ import {
   agencyTierLevel,
   computeAgencyShareAmounts,
   computeDepositReward,
+  depositTierClaim,
   DEPOSIT_BONUS_PERCENT,
   DEPOSIT_DAY_MS,
   DEPOSIT_MAX_AMOUNT,
@@ -4043,6 +4044,8 @@ function defaultRewardProfile(uid: string): RewardProfile {
     followsMade: 0,
     gamesPlayed: 0,
     claimed: [],
+    boardSeconds: 0,
+    activeMs: 0,
   };
 }
 
@@ -4058,6 +4061,8 @@ function mapRewardProfile(d: DocumentSnapshot): RewardProfile {
     followsMade: Number(data.followsMade ?? 0),
     gamesPlayed: Number(data.gamesPlayed ?? 0),
     claimed: Array.isArray(data.claimed) ? data.claimed.map(String) : [],
+    boardSeconds: Number(data.boardSeconds ?? 0),
+    activeMs: Number(data.activeMs ?? 0),
   };
 }
 
@@ -4088,7 +4093,7 @@ export function subscribeRewardProfile(
 // Best-effort progress tracking; never surfaces errors to the user.
 export async function bumpRewardProgress(
   uid: string,
-  field: 'watchSeconds' | 'giftsSent' | 'followsMade' | 'gamesPlayed',
+  field: 'watchSeconds' | 'giftsSent' | 'followsMade' | 'gamesPlayed' | 'boardSeconds' | 'activeMs',
   amount: number
 ): Promise<void> {
   if (amount <= 0) return;
@@ -4110,6 +4115,8 @@ export async function bumpRewardProgress(
         followsMade: sameDay ? Number(base.followsMade ?? 0) : 0,
         gamesPlayed: sameDay ? Number(base.gamesPlayed ?? 0) : 0,
         claimed: sameDay && Array.isArray(base.claimed) ? base.claimed : [],
+        boardSeconds: sameDay ? Number(base.boardSeconds ?? 0) : 0,
+        activeMs: sameDay ? Number(base.activeMs ?? 0) : 0,
         [field]: current + amount,
         updatedAt: serverTimestamp(),
       };
@@ -4356,7 +4363,7 @@ export async function createDepositRecord(
   }
 }
 
-// Credits the 10% Diamond reward for a matured deposit. Idempotent: the
+// Credits the 5% Diamond reward for a matured deposit. Idempotent: the
 // rewardCredited flag and the ledger doc make replays a no-op.
 export async function claimDepositReward(
   uid: string,
@@ -4410,6 +4417,11 @@ export async function claimDepositReward(
         });
         credited = rewardAmount;
       });
+      if (credited > 0) {
+        // Tier claim runs in its own bounded transaction: a failure here must
+        // never roll back the 5% reward that was just credited.
+        await claimDepositTierReward(uid, recordId).catch(() => undefined);
+      }
       return credited;
     } catch (error) {
       if (
@@ -4429,6 +4441,88 @@ export async function claimDepositReward(
     await new Promise((resolve) => setTimeout(resolve, GAME_TX_RETRY_DELAY_MS * attempt));
   }
   handleFirestoreError(lastError, OperationType.WRITE, `depositVaults/${uid}`);
+}
+
+// Tier claim (3,000 / 7,000 / 15,000 Diamonds) for a credited deposit. Every
+// condition is read from data the owner can already access: accumulated
+// deposit records, own gift credits and the daily activity counters on the
+// reward profile. The rules bound the credited amount to the published table.
+async function claimDepositTierReward(uid: string, recordId: string): Promise<number> {
+  const recordRef = doc(db, 'depositVaults', uid, 'records', recordId);
+  const walletRef = doc(db, 'wallets', uid);
+  const rpRef = doc(db, 'rewardProfiles', uid);
+  const ledgerKey = `dpr2_${recordId}`;
+  const ledgerRef = doc(db, 'wallets', uid, 'transactions', gameTxDocId(ledgerKey));
+
+  const [recordsSnap, giftSnap] = await Promise.all([
+    getDocs(
+      query(collection(db, 'depositVaults', uid, 'records'), orderBy('createdAt', 'desc'), limit(50))
+    ),
+    getDocs(
+      query(collection(db, 'wallets', uid, 'transactions'), orderBy('createdAt', 'desc'), limit(200))
+    ),
+  ]);
+  const records = recordsSnap.docs.map(mapDepositRecord);
+  const accumulatedDeposit = records
+    .filter((record) => !record.principalWithdrawn)
+    .reduce((sum, record) => sum + record.amount, 0);
+  const sinceMs = records.reduce(
+    (min, record) => (record.createdAt && (min === 0 || record.createdAt < min) ? record.createdAt : min),
+    0
+  );
+  let giftDiamondsReceived = 0;
+  for (const giftDoc of giftSnap.docs) {
+    const data = giftDoc.data();
+    if (data.currency !== 'DIAMOND' || data.direction !== 'CREDIT') continue;
+    if (!String(data.idempotencyKey ?? '').startsWith('gift_')) continue;
+    const created = tsToMs(data.createdAt);
+    if (sinceMs && created && created < sinceMs) continue;
+    giftDiamondsReceived += Number(data.amount ?? 0);
+  }
+
+  let claimedAmount = 0;
+  await runTransaction(db, async (tx) => {
+    const [recordSnap, walletSnap, rpSnap, ledgerSnap] = await Promise.all([
+      tx.get(recordRef),
+      tx.get(walletRef),
+      tx.get(rpRef),
+      tx.get(ledgerRef),
+    ]);
+    if (ledgerSnap.exists() || !recordSnap.exists() || !walletSnap.exists()) return;
+    const record = recordSnap.data();
+    if (Boolean(record.tierClaimed) || !Boolean(record.rewardCredited)) return;
+    const rp = rpSnap.exists() ? rpSnap.data() : {};
+    const amount = depositTierClaim({
+      accumulatedDeposit,
+      giftDiamondsReceived,
+      boardMinutes: Math.floor(Number(rp.boardSeconds ?? 0) / 60),
+      activeMsLast24h: Number(rp.activeMs ?? 0),
+    });
+    if (amount <= 0) return;
+    const diamonds = Number(walletSnap.data().diamondBalance ?? 0);
+    tx.update(walletRef, {
+      diamondBalance: diamonds + amount,
+      lastDepositEventId: recordId,
+      updatedAt: serverTimestamp(),
+    });
+    tx.update(recordRef, {
+      tierClaimed: true,
+      tierClaimAmount: amount,
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(ledgerRef, {
+      transactionId: gameTxDocId(ledgerKey),
+      uid,
+      currency: 'DIAMOND',
+      direction: 'CREDIT',
+      amount,
+      reason: `${DEPOSIT_TERM_DAYS}-Day Deposit Tier Reward`,
+      idempotencyKey: ledgerKey,
+      createdAt: serverTimestamp(),
+    });
+    claimedAmount = amount;
+  });
+  return claimedAmount;
 }
 
 // Returns the principal to the Coin balance. Withdrawing before maturity
