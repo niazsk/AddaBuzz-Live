@@ -234,6 +234,22 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(uid)).data.accountType == 'USER';
     }
 
+    // A Host may be attached to at most one SP / Agent at a time.
+    // hostAssignments/{hostUid} is the exclusive lock document: every
+    // assignment (or release) of superAgentUid must be consistent with it,
+    // so two agencies can never claim the same host concurrently.
+    function assignmentLockMatches(hostUid, agencyUid) {
+      return agencyUid == '' ||
+        (
+          existsAfter(/databases/$(database)/documents/hostAssignments/$(hostUid)) &&
+          getAfter(/databases/$(database)/documents/hostAssignments/$(hostUid)).data.agencyUid == agencyUid
+        );
+    }
+
+    function assignmentLockReleased(hostUid) {
+      return !existsAfter(/databases/$(database)/documents/hostAssignments/$(hostUid));
+    }
+
     function isRoomHost(roomId) {
       return isVerifiedUser() &&
         exists(/databases/$(database)/documents/liveRooms/$(roomId)) &&
@@ -1020,6 +1036,11 @@ service cloud.firestore {
                     incoming().get('hostAgencyUid', '') != uid &&
                     exists(/databases/$(database)/documents/users/$(incoming().get('hostAgencyUid', '')))
                   )
+                ) &&
+                assignmentLockMatches(uid, incoming().get('superAgentUid', '')) &&
+                (
+                  incoming().get('superAgentUid', '') != '' ||
+                  assignmentLockReleased(uid)
                 )
               )
             )
@@ -1029,7 +1050,8 @@ service cloud.firestore {
             existing().accountType == 'USER' &&
             incoming().accountType == 'AGENT' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['accountType', 'superAgentUid', 'updatedAt']) &&
-            incoming().get('superAgentUid', '') == request.auth.uid
+            incoming().get('superAgentUid', '') == request.auth.uid &&
+            assignmentLockMatches(uid, request.auth.uid)
           ) ||
           (
             (isSuperAgent() || isAgent()) &&
@@ -1038,7 +1060,8 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['isHost', 'hostAgencyUid', 'superAgentUid', 'updatedAt']) &&
             incoming().isHost == true &&
             incoming().get('superAgentUid', '') == request.auth.uid &&
-            incoming().get('hostAgencyUid', '') == request.auth.uid
+            incoming().get('hostAgencyUid', '') == request.auth.uid &&
+            assignmentLockMatches(uid, request.auth.uid)
           ) ||
           (
             isSuperAgent() &&
@@ -1046,7 +1069,8 @@ service cloud.firestore {
             existing().accountType == 'AGENT' &&
             incoming().accountType == 'AGENT' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['superAgentUid', 'updatedAt']) &&
-            incoming().get('superAgentUid', '') == request.auth.uid
+            incoming().get('superAgentUid', '') == request.auth.uid &&
+            assignmentLockMatches(uid, request.auth.uid)
           ) ||
           (
             isBdAgent() &&
@@ -2431,6 +2455,41 @@ service cloud.firestore {
         incoming().createdAtMillis is int &&
         incoming().createdAt == request.time;
       allow delete: if isAdmin();
+    }
+
+    // Exclusive Host ↔ SP/Agent assignment lock. One host can belong to at
+    // most one agency at a time: a second agency cannot create the lock while
+    // it exists, and only the owning agency (or the host itself) can release
+    // it. users/{uid}.superAgentUid changes are bound to this document.
+    match /hostAssignments/{hostUid} {
+      allow get: if isVerifiedUser();
+      allow list: if isVerifiedUser();
+      allow create: if isVerifiedUser() &&
+        isValidId(hostUid) &&
+        incoming().keys().hasAll(['hostUid', 'agencyUid', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['hostUid', 'agencyUid', 'memberType', 'createdAt', 'updatedAt']) &&
+        incoming().hostUid == hostUid &&
+        isValidId(incoming().agencyUid) &&
+        incoming().agencyUid == getAfter(/databases/$(database)/documents/users/$(hostUid)).data.superAgentUid &&
+        (
+          incoming().agencyUid == request.auth.uid ||
+          hostUid == request.auth.uid
+        ) &&
+        get(/databases/$(database)/documents/users/$(hostUid)).get('superAgentUid', '') in ['', incoming().agencyUid] &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        existing().agencyUid == request.auth.uid &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().agencyUid == existing().agencyUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() &&
+        (
+          existing().agencyUid == request.auth.uid ||
+          hostUid == request.auth.uid ||
+          isAdmin()
+        );
     }
 
     // Per-day daily reward totals used by the 15-day deposit reward sharing

@@ -730,6 +730,8 @@ export async function updateOwnProfile(
 
     if (updates.superAgentUid !== undefined) {
       const agentUid = updates.superAgentUid.trim();
+      const lockRef = doc(db, 'hostAssignments', uid);
+      let lockMemberType = 'AGENT';
       if (!agentUid) {
         payload.superAgentUid = '';
         payload.hostAgencyUid = '';
@@ -744,26 +746,62 @@ export async function updateOwnProfile(
         if (!agentProfile || !eligible) {
           throw new Error('This user is not an Agent, SP, or Host.');
         }
-        // Check if user already has an agent/host assigned
-        const currentUserProfile = await fetchUserProfile(uid);
-        const alreadyHasAgent = currentUserProfile?.superAgentUid !== undefined;
-        const alreadyHasHost = currentUserProfile?.hostAgencyUid !== undefined;
-        if (alreadyHasAgent || alreadyHasHost) {
-          throw new Error(
-            `This user already has ${alreadyHasHost ? 'a host' : 'an agent'} assigned (${alreadyHasHost ? currentUserProfile.hostAgencyUid : currentUserProfile.superAgentUid}). ` +
-            'Contact the current agent/host to remove the assignment before changing.'
-          );
-        }
         payload.superAgentUid = agentUid;
         payload.hostAgencyUid = agentProfile.isHost ? agentUid : '';
+        lockMemberType = agentProfile.isHost ? 'HOST' : 'AGENT';
       }
+
+      // The Host <-> agency lock is written together with the profile so the
+      // rules can verify that a second agency never takes over this host.
+      await runTransaction(db, async (tx) => {
+        const [lockSnap, profileSnap] = await Promise.all([
+          tx.get(lockRef),
+          tx.get(doc(db, 'users', uid)),
+        ]);
+        if (agentUid) {
+          if (lockSnap.exists()) {
+            const lockAgency = String(lockSnap.data().agencyUid ?? '');
+            if (lockAgency && lockAgency !== agentUid) {
+              throw new Error(
+                `This host is already assigned to another agency (${lockAgency}). ` +
+                  'The current SP/Agent must remove the assignment first.'
+              );
+            }
+          }
+          const profile = profileSnap.data() || {};
+          const currentAgency = String(profile.superAgentUid ?? '') || String(profile.hostAgencyUid ?? '');
+          if (currentAgency && currentAgency !== agentUid) {
+            throw new Error(
+              `This host is already assigned to another agency (${currentAgency}). ` +
+                'The current SP/Agent must remove the assignment first.'
+            );
+          }
+          tx.update(doc(db, 'users', uid), payload);
+          if (lockSnap.exists()) {
+            tx.update(lockRef, { updatedAt: serverTimestamp() });
+          } else {
+            tx.set(lockRef, {
+              hostUid: uid,
+              agencyUid: agentUid,
+              memberType: lockMemberType,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } else {
+          tx.update(doc(db, 'users', uid), payload);
+          if (lockSnap.exists()) tx.delete(lockRef);
+        }
+      });
+      return;
     }
     await updateDoc(doc(db, 'users', uid), payload);
   } catch (error) {
     if (
       error instanceof Error &&
       (error.message.startsWith('You cannot add yourself') ||
-        error.message.startsWith('This user is not'))
+        error.message.startsWith('This user is not') ||
+        error.message.startsWith('This host is already'))
     ) {
       throw error;
     }
@@ -2120,16 +2158,17 @@ async function sendGiftTransactionCore(
   try {
     await runTransaction(db, async (tx) => {
       // All reads must happen before the first write in a Firestore transaction.
-      const [walletSnap, recipientWalletSnap, recipientUserSnap] = await Promise.all([
+      // Only the sender's own wallet and the public recipient profile are
+      // read: a plain USER is not allowed to read another user's wallet, and
+      // doing so aborted every gift with PERMISSION_DENIED. Credits are applied
+      // with increment(); the rules validate the exact delta against the gift
+      // receipt written below.
+      const [walletSnap, recipientUserSnap] = await Promise.all([
         tx.get(senderWalletRef),
-        tx.get(recipientWalletRef),
         tx.get(doc(db, 'users', recipient.uid)),
       ]);
 
       if (!walletSnap.exists()) throw new Error('Wallet not initialized.');
-      if (!recipientWalletSnap.exists()) {
-        throw new Error('Recipient wallet is not initialized.');
-      }
 
       const w = walletSnap.data();
       const coins = Number(w.coinBalance ?? 0);
@@ -2147,7 +2186,6 @@ async function sendGiftTransactionCore(
       let commissionAmount = 0;
       let commissionRate = 0;
       let commissionWalletRef: DocumentReference | null = null;
-      let commissionBalance = 0;
 
       if (recipientUserSnap.exists()) {
         const rData = recipientUserSnap.data();
@@ -2161,15 +2199,10 @@ async function sendGiftTransactionCore(
           // 5% for agents, 10% for hosts.
           const ratePct = rData.accountType === 'AGENT' ? 5 : 10;
           const amount = Math.max(1, Math.floor((gift.price * ratePct) / 100));
-          const agencyWalletRef = doc(db, 'wallets', agencyUid);
-          const agencyWalletSnap = await tx.get(agencyWalletRef);
-          if (agencyWalletSnap.exists()) {
-            commissionUid = agencyUid;
-            commissionAmount = amount;
-            commissionRate = ratePct;
-            commissionWalletRef = agencyWalletRef;
-            commissionBalance = Number(agencyWalletSnap.data().diamondBalance ?? 0);
-          }
+          commissionUid = agencyUid;
+          commissionAmount = amount;
+          commissionRate = ratePct;
+          commissionWalletRef = doc(db, 'wallets', agencyUid);
         }
       }
 
@@ -2212,11 +2245,9 @@ async function sendGiftTransactionCore(
         });
       }
 
-      // 2. Credit the recipient with Diamonds.
-      const recipientWalletData = recipientWalletSnap.data();
-      const curRecipientDiamonds = Number(recipientWalletData.diamondBalance ?? 0);
+      // 2. Credit the recipient with Diamonds (no prior wallet read needed).
       tx.update(recipientWalletRef, {
-        diamondBalance: curRecipientDiamonds + recipientDiamonds,
+        diamondBalance: increment(recipientDiamonds),
         lastGiftEventId: eventId,
         updatedAt: serverTimestamp(),
       });
@@ -2236,7 +2267,7 @@ async function sendGiftTransactionCore(
       if (commissionUid && commissionAmount > 0 && commissionWalletRef) {
         const commissionTxId = `tx_c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         tx.update(commissionWalletRef, {
-          diamondBalance: commissionBalance + commissionAmount,
+          diamondBalance: increment(commissionAmount),
           lastGiftEventId: eventId,
           updatedAt: serverTimestamp(),
         });
@@ -3377,67 +3408,82 @@ export async function addAgencyMemberDoc(
   memberType: 'AGENT' | 'HOST'
 ): Promise<void> {
   const memberId = `${superAgent.uid}_${targetUser.uid}`;
-  const batch = writeBatch(db);
-
-  // Check if target user already has an agent/host assigned
-  const currentTargetProfile = await fetchUserProfile(targetUser.uid);
-  const alreadyHasAgent = currentTargetProfile?.superAgentUid !== undefined;
-  const alreadyHasHost = currentTargetProfile?.hostAgencyUid !== undefined;
-
-  if (memberType === 'AGENT') {
-    if (alreadyHasHost) {
-      throw new Error(
-        `This user already has a host assigned (${currentTargetProfile.hostAgencyUid}). ` +
-        'Hosts and Agents are mutually exclusive. Remove the host assignment before adding an agent.'
-      );
-    }
-    if (alreadyHasAgent) {
-      throw new Error(
-        `This user already has an agent assigned (${currentTargetProfile.superAgentUid}). ` +
-        'Cannot add another agent.'
-      );
-    }
-  } else {
-    // memberType === 'HOST'
-    if (alreadyHasHost || alreadyHasAgent) {
-      throw new Error(
-        `This user already has ${alreadyHasHost ? 'a host' : 'an agent'} assigned (${alreadyHasHost ? currentTargetProfile.hostAgencyUid : currentTargetProfile.superAgentUid}). ` +
-        'Cannot assign a new host when an agent or host is already present.'
-      );
-    }
-  }
-
-  // Update user document
-  const userUpdates: Record<string, any> = {
-    superAgentUid: superAgent.uid,
-    updatedAt: serverTimestamp(),
-  };
-
-  if (memberType === 'AGENT') {
-    userUpdates.accountType = 'AGENT';
-  } else {
-    userUpdates.isHost = true;
-    userUpdates.hostAgencyUid = superAgent.uid;
-  }
-  batch.update(doc(db, 'users', targetUser.uid), userUpdates);
-
-  // Upsert agency member record
-  batch.set(doc(db, 'agencyMembers', memberId), {
-    id: memberId,
-    superAgentUid: superAgent.uid,
-    memberUid: targetUser.uid,
-    memberPlatformId: targetUser.platformId,
-    memberUsername: clampStr(targetUser.username, 32),
-    memberDisplayName: clampStr(targetUser.displayName, 64),
-    memberType,
-    commissionRate: memberType === 'AGENT' ? 0.05 : 0.10,
-    createdAt: serverTimestamp(),
-    createdAtMillis: Date.now(),
-  }, { merge: true });
+  const userRef = doc(db, 'users', targetUser.uid);
+  const lockRef = doc(db, 'hostAssignments', targetUser.uid);
+  const memberRef = doc(db, 'agencyMembers', memberId);
 
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      // Exclusive Host <-> agency lock: read it first, then write the
+      // assignment and the lock in the SAME transaction. The rules re-check
+      // the lock server-side, so two agencies can never both claim a host.
+      const [lockSnap, targetSnap] = await Promise.all([tx.get(lockRef), tx.get(userRef)]);
+      if (!targetSnap.exists()) throw new Error('This user no longer exists.');
+      const target = targetSnap.data() as { superAgentUid?: string; hostAgencyUid?: string };
+
+      if (lockSnap.exists()) {
+        const lockAgency = String(lockSnap.data().agencyUid ?? '');
+        if (lockAgency && lockAgency !== superAgent.uid) {
+          throw new Error(
+            `This host is already assigned to another agency (${lockAgency}). ` +
+              'The current SP/Agent must remove the assignment first.'
+          );
+        }
+      }
+
+      const currentAgency = target.superAgentUid || target.hostAgencyUid || '';
+      if (currentAgency && currentAgency !== superAgent.uid) {
+        throw new Error(
+          `This user already has an agency assigned (${currentAgency}). ` +
+            'The current SP/Agent must remove it first.'
+        );
+      }
+
+      const userUpdates: Record<string, unknown> = {
+        superAgentUid: superAgent.uid,
+        updatedAt: serverTimestamp(),
+      };
+      if (memberType === 'AGENT') {
+        userUpdates.accountType = 'AGENT';
+      } else {
+        userUpdates.isHost = true;
+        userUpdates.hostAgencyUid = superAgent.uid;
+      }
+      tx.update(userRef, userUpdates);
+
+      tx.set(
+        memberRef,
+        {
+          id: memberId,
+          superAgentUid: superAgent.uid,
+          memberUid: targetUser.uid,
+          memberPlatformId: targetUser.platformId,
+          memberUsername: clampStr(targetUser.username, 32),
+          memberDisplayName: clampStr(targetUser.displayName, 64),
+          memberType,
+          commissionRate: memberType === 'AGENT' ? 0.05 : 0.1,
+          createdAt: serverTimestamp(),
+          createdAtMillis: Date.now(),
+        },
+        { merge: true }
+      );
+
+      if (lockSnap.exists()) {
+        tx.update(lockRef, { memberType, updatedAt: serverTimestamp() });
+      } else {
+        tx.set(lockRef, {
+          hostUid: targetUser.uid,
+          agencyUid: superAgent.uid,
+          memberType,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
   } catch (error) {
+    if (error instanceof Error && error.message.startsWith('This host is already')) throw error;
+    if (error instanceof Error && error.message.startsWith('This user already has')) throw error;
+    if (error instanceof Error && error.message.startsWith('This user no longer')) throw error;
     handleFirestoreError(error, OperationType.WRITE, `agencyMembers/${memberId}`);
   }
 }

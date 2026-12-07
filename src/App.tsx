@@ -1818,7 +1818,14 @@ export default function App() {
   ) => {
     const me = requireSignedIn();
     if (!me) return;
-    const partner = users.find((u) => u.uid === partnerUid);
+    // The partner may not be in the loaded directory slice; resolve the
+    // profile by uid so a gift is never blocked just because only the User ID
+    // is known locally.
+    let partner = users.find((u) => u.uid === partnerUid);
+    if (!partner) {
+      const resolved = await fetchUserProfile(partnerUid);
+      if (resolved) partner = resolved;
+    }
     if (!partner) {
       pushToast('Gift failed', 'This person is no longer available.', 'warning');
       return;
