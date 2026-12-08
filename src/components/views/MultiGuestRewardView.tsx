@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CalendarClock, Gift, Users } from 'lucide-react';
 import { UserProfile } from '../../types/app';
+import { PageBanner } from '../ui/PageBanner';
 import {
   BOARD_MIN_MINUTES,
   DAILY_ACTIVE_REQUIRED_MS,
@@ -33,6 +34,11 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({ curr
 
   return (
     <div className="space-y-4">
+      <PageBanner
+        src="/multiguest-reward-banner.jpeg"
+        alt="Multi-Guest Broad Reward — ১৫ দিনের মাবডার Reward"
+      />
+
       <section className="rounded-2xl border border-emerald-400/25 bg-emerald-400/[0.06] p-5 space-y-3">
         <h2 className="inline-flex items-center gap-2 font-display text-base font-bold text-white">
           <Users className="h-5 w-5 text-emerald-400" />

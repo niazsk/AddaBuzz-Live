@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BadgeCheck, CalendarClock, Coins, Percent } from 'lucide-react';
 import { UserProfile } from '../../types/app';
+import { PageBanner } from '../ui/PageBanner';
 import {
   agencySharePercent,
   agencyTierLevel,
@@ -45,6 +46,11 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
 
   return (
     <div className="space-y-4">
+      <PageBanner
+        src="/commission-reward-banner.jpeg"
+        alt="Commission Reward — SP ও Agent-এর ৩০ দিনের কমিশন Reward"
+      />
+
       <section className="rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] p-5 space-y-3">
         <h2 className="inline-flex items-center gap-2 font-display text-base font-bold text-white">
           <Coins className="h-5 w-5 text-amber-400" />
