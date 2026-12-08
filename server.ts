@@ -4,15 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import { google } from 'googleapis';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import {
-  compareHands,
-  createDeck,
-  cryptoShuffle,
-  evaluateHand,
-  type GfCard,
-  type HandEval,
-} from './src/games/goldenFlower/config';
 import { extractClientIp, resolveIceServers } from './src/lib/iceServers';
 import { FixedWindowRateLimiter, SECURITY_HEADERS } from './src/lib/rateLimit';
 import {
@@ -70,1427 +61,297 @@ function createLiveKitJwt(params: {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use((req, res, next) => {
-    for (const [header, value] of Object.entries(SECURITY_HEADERS)) {
-      res.setHeader(header, value);
-    }
-    const origin = req.headers.origin;
-    const allowedOrigins = new Set(
-      [
-        'https://addabuzz-live-usa.web.app',
-        'https://addabuzz-live-usa.firebaseapp.com',
-        process.env.APP_URL?.trim(),
-      ].filter((v): v is string => Boolean(v))
-    );
-    if (
-      origin &&
-      (allowedOrigins.has(origin) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin))
-    ) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
-      res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    }
-    if (req.method === 'OPTIONS') {
-      res.status(204).end();
-      return;
-    }
-    next();
-  });
-
-  const apiLimiter = new FixedWindowRateLimiter(120, 60_000);
-  app.use('/api/', (req, res, next) => {
-    const clientKey = extractClientIp(req.headers, req.socket?.remoteAddress) ?? req.ip ?? 'local';
-    const decision = apiLimiter.check(clientKey);
-    res.setHeader('X-RateLimit-Remaining', String(decision.remaining));
-    if (!decision.allowed) {
-      res.status(429).json({ error: 'Too many requests. Please slow down.' });
-      return;
-    }
-    next();
-  });
-
-  app.use(express.json({ limit: '64kb' }));
-
-  app.get('/api/health', (_req, res) => {
-    const sfuUrl = process.env.LIVEKIT_URL?.trim() || process.env.OPENVIDU_URL?.trim();
-    const sfuConfigured = Boolean(
-      sfuUrl &&
-      process.env.LIVEKIT_API_KEY?.trim() &&
-      process.env.LIVEKIT_API_SECRET?.trim()
-    );
-    const turnConfigured = Boolean(
-      process.env.TURNIX_API_TOKEN?.trim() ||
-      (process.env.TURN_URL?.trim() &&
-        process.env.TURN_USERNAME?.trim() &&
-        process.env.TURN_CREDENTIAL?.trim())
-    );
-    res.json({
-      ok: true,
-      service: 'addabuzz-live-api',
-      sfuConfigured,
-      turnConfigured,
-      maxGuestSeats: 8,
-    });
-  });
-
-  app.get('/api/policy/wallet', (_req, res) => {
-    res.json({
-      currencies: ['COIN', 'DIAMOND'],
-      noTopUp: true,
-      noRealMoneyPayments: true,
-      maxGuestSeats: 8,
-    });
-  });
-
-  app.post('/api/media/session-token', async (req, res) => {
-      const idToken = extractBearerToken(req.headers.authorization);
-      if (!idToken) {
-        res.status(401).json({ error: 'Missing Firebase Authorization Bearer token.' });
-        return;
+  app.use((_req, res, next) => {
+    app.use((req, res, next) => {
+      for (const [header, value] of Object.entries(SECURITY_HEADERS)) {
+        res.setHeader(header, value);
       }
-
-      let authUser: VerifiedFirebaseUser;
-      try {
-        authUser = await verifyFirebaseIdToken(idToken, {
-          projectId: process.env.FIREBASE_PROJECT_ID?.trim() || firebaseConfig.projectId,
-        });
-      } catch (err) {
-        res.status(401).json({
-          error: err instanceof Error ? err.message : 'Invalid Firebase ID token.',
-        });
-        return;
-      }
-
-      const { roomId, uid, displayName, role } = req.body ?? {};
+      const origin = req.headers.origin;
+      const allowedOrigins = new Set(
+        [
+          'https://addabuzz-live-usa.web.app',
+          'https://addabuzz-live-usa.firebaseapp.com',
+          process.env.APP_URL?.trim(),
+        ].filter((v): v is string => Boolean(v))
+      );
       if (
-        typeof roomId !== 'string' ||
-        !/^[a-zA-Z0-9_-]{3,128}$/.test(roomId) ||
-        typeof uid !== 'string' ||
-        !/^[a-zA-Z0-9_-]{3,128}$/.test(uid)
+        origin &&
+        (allowedOrigins.has(origin) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin))
       ) {
-        res.status(400).json({ error: 'Invalid roomId or uid.' });
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      }
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
         return;
       }
+      next();
+    });
 
-      if (authUser.uid !== uid) {
-        res.status(403).json({ error: 'Authenticated user does not match requested uid.' });
+    const apiLimiter = new FixedWindowRateLimiter(120, 60_000);
+    app.use('/api/', (req, res, next) => {
+      const clientKey = extractClientIp(req.headers, req.socket?.remoteAddress) ?? req.ip ?? 'local';
+      const decision = apiLimiter.check(clientKey);
+      res.setHeader('X-RateLimit-Remaining', String(decision.remaining));
+      if (!decision.allowed) {
+        res.status(429).json({ error: 'Too many requests. Please slow down.' });
         return;
       }
+      next();
+    });
 
-      const safeName =
-        typeof displayName === 'string' && displayName.trim().length > 0
-          ? displayName.trim().slice(0, 64)
-          : uid;
-      const safeRole = role === 'host' || role === 'guest' ? role : 'viewer';
+    app.use(express.json({ limit: '64kb' }));
 
-      const openviduUrl = process.env.LIVEKIT_URL?.trim() || process.env.OPENVIDU_URL?.trim();
-      const apiKey = process.env.LIVEKIT_API_KEY?.trim();
-      const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
+    app.get('/api/health', (_req, res) => {
+      const sfuUrl = process.env.LIVEKIT_URL?.trim() || process.env.OPENVIDU_URL?.trim();
+      const sfuConfigured = Boolean(
+        sfuUrl &&
+        process.env.LIVEKIT_API_KEY?.trim() &&
+        process.env.LIVEKIT_API_SECRET?.trim()
+      );
+      const turnConfigured = Boolean(
+        process.env.TURNIX_API_TOKEN?.trim() ||
+        (process.env.TURN_URL?.trim() &&
+          process.env.TURN_USERNAME?.trim() &&
+          process.env.TURN_CREDENTIAL?.trim())
+      );
+      res.json({
+        ok: true,
+        service: 'addabuzz-live-api',
+        sfuConfigured,
+        turnConfigured,
+        maxGuestSeats: 8,
+      });
+    });
 
-      if (openviduUrl && apiKey && apiSecret) {
-        const token = createLiveKitJwt({
-          apiKey,
-          apiSecret,
-          identity: uid,
-          name: safeName,
-          roomId,
-          canPublish: safeRole === 'host' || safeRole === 'guest',
-        });
+    app.get('/api/policy/wallet', (_req, res) => {
+      res.json({
+        currencies: ['COIN', 'DIAMOND'],
+        noTopUp: true,
+        noRealMoneyPayments: true,
+        maxGuestSeats: 8,
+      });
+    });
+
+    app.post('/api/media/session-token', (req, res) => {
+      app.post('/api/media/session-token', async (req, res) => {
+        const idToken = extractBearerToken(req.headers.authorization);
+        if (!idToken) {
+          res.status(401).json({ error: 'Missing Firebase Authorization Bearer token.' });
+          return;
+        }
+
+        let authUser: VerifiedFirebaseUser;
+        try {
+          authUser = await verifyFirebaseIdToken(idToken, {
+            projectId: process.env.FIREBASE_PROJECT_ID?.trim() || firebaseConfig.projectId,
+          });
+        } catch (err) {
+          res.status(401).json({
+            error: err instanceof Error ? err.message : 'Invalid Firebase ID token.',
+          });
+          return;
+        }
+
+        const { roomId, uid, displayName, role } = req.body ?? {};
+        if (
+          typeof roomId !== 'string' ||
+          !/^[a-zA-Z0-9_-]{3,128}$/.test(roomId) ||
+          typeof uid !== 'string' ||
+          !/^[a-zA-Z0-9_-]{3,128}$/.test(uid)
+        ) {
+          res.status(400).json({ error: 'Invalid roomId or uid.' });
+          return;
+        }
+
+        if (authUser.uid !== uid) {
+          res.status(403).json({ error: 'Authenticated user does not match requested uid.' });
+          return;
+        }
+
+        const safeName =
+          typeof displayName === 'string' && displayName.trim().length > 0
+            ? displayName.trim().slice(0, 64)
+            : uid;
+        const safeRole = role === 'host' || role === 'guest' ? role : 'viewer';
+
+        const openviduUrl = process.env.LIVEKIT_URL?.trim() || process.env.OPENVIDU_URL?.trim();
+        const apiKey = process.env.LIVEKIT_API_KEY?.trim();
+        const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
+
+        if (openviduUrl && apiKey && apiSecret) {
+          const token = createLiveKitJwt({
+            apiKey,
+            apiSecret,
+            identity: uid,
+            name: safeName,
+            roomId,
+            canPublish: safeRole === 'host' || safeRole === 'guest',
+          });
+          res.json({
+            mode: 'openvidu',
+            url: openviduUrl,
+            token,
+            role: safeRole,
+          });
+          return;
+        }
+
         res.json({
-          mode: 'openvidu',
-          url: openviduUrl,
-          token,
+          mode: 'local-preview',
+          url: null,
+          token: null,
           role: safeRole,
+          message:
+            'OpenVidu 3.x SFU credentials are not configured on the server; using local WebRTC camera/microphone preview with Firestore room synchronization.',
         });
-        return;
-      }
-
-      res.json({
-        mode: 'local-preview',
-        url: null,
-        token: null,
-        role: safeRole,
-        message:
-          'OpenVidu 3.x SFU credentials are not configured on the server; using local WebRTC camera/microphone preview with Firestore room synchronization.',
       });
-    });
 
-    app.post('/api/notifications/send', async (req, res) => {
-      const idToken = extractBearerToken(req.headers.authorization);
-      if (!idToken) {
-        res.status(401).json({ error: 'Missing Firebase Authorization Bearer token.' });
-        return;
-      }
-
-      try {
-        await verifyFirebaseIdToken(idToken, {
-          projectId: process.env.FIREBASE_PROJECT_ID?.trim() || firebaseConfig.projectId,
-        });
-      } catch (err) {
-        res.status(401).json({
-          error: err instanceof Error ? err.message : 'Invalid Firebase ID token.',
-        });
-        return;
-      }
-
-      try {
-        const { token, title, body, data, url } = req.body ?? {};
-        if (!token || typeof token !== 'string') {
-          res.status(400).json({ error: 'Missing or invalid token.' });
+      app.post('/api/notifications/send', async (req, res) => {
+        const idToken = extractBearerToken(req.headers.authorization);
+        if (!idToken) {
+          res.status(401).json({ error: 'Missing Firebase Authorization Bearer token.' });
           return;
         }
 
-        const rawKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY?.trim();
-        if (!rawKey) {
-          console.warn('[FCM] FIREBASE_SERVICE_ACCOUNT_KEY is not set — push notification skipped.');
-          res.status(503).json({
-            error: 'Push notifications are not configured on this server.',
-            hint: 'Set FIREBASE_SERVICE_ACCOUNT_KEY in your .env file.',
+        try {
+          await verifyFirebaseIdToken(idToken, {
+            projectId: process.env.FIREBASE_PROJECT_ID?.trim() || firebaseConfig.projectId,
+          });
+        } catch (err) {
+          res.status(401).json({
+            error: err instanceof Error ? err.message : 'Invalid Firebase ID token.',
           });
           return;
         }
 
-        let serviceAccount: Record<string, string>;
         try {
-          serviceAccount = JSON.parse(rawKey);
-        } catch {
-          console.error('[FCM] FIREBASE_SERVICE_ACCOUNT_KEY is not valid JSON.');
-          res.status(500).json({ error: 'Server FCM configuration is invalid.' });
-          return;
-        }
+          const { token, title, body, data, url } = req.body ?? {};
+          if (!token || typeof token !== 'string') {
+            res.status(400).json({ error: 'Missing or invalid token.' });
+            return;
+          }
 
-        if (!serviceAccount.project_id) {
-          console.error('[FCM] Service account JSON is missing project_id.');
-          res.status(500).json({ error: 'Server FCM configuration is missing project_id.' });
-          return;
-        }
+          const rawKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY?.trim();
+          if (!rawKey) {
+            console.warn('[FCM] FIREBASE_SERVICE_ACCOUNT_KEY is not set — push notification skipped.');
+            res.status(503).json({
+              error: 'Push notifications are not configured on this server.',
+              hint: 'Set FIREBASE_SERVICE_ACCOUNT_KEY in your .env file.',
+            });
+            return;
+          }
 
-        const auth = new google.auth.GoogleAuth({
-          credentials: serviceAccount,
-          scopes: ['https://www.googleapis.com/auth/firebase.messaging'],
-        });
-        const authClient = await auth.getClient();
-        const accessToken = await authClient.getAccessToken();
+          let serviceAccount: Record<string, string>;
+          try {
+            serviceAccount = JSON.parse(rawKey);
+          } catch {
+            console.error('[FCM] FIREBASE_SERVICE_ACCOUNT_KEY is not valid JSON.');
+            res.status(500).json({ error: 'Server FCM configuration is invalid.' });
+            return;
+          }
 
-        const fcmUrl = `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`;
-        const response = await fetch(fcmUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${accessToken}`,
-          },
-          body: JSON.stringify({
-            message: {
-              token,
-              notification: { title: title ?? 'AddaBuzz Live', body: body ?? '' },
-              data: { ...data, ...(url ? { url } : {}) },
-              android: { priority: 'high' },
-              apns: { payload: { aps: { contentAvailable: true } } },
+          if (!serviceAccount.project_id) {
+            console.error('[FCM] Service account JSON is missing project_id.');
+            res.status(500).json({ error: 'Server FCM configuration is missing project_id.' });
+            return;
+          }
+
+          const auth = new google.auth.GoogleAuth({
+            credentials: serviceAccount,
+            scopes: ['https://www.googleapis.com/auth/firebase.messaging'],
+          });
+          const authClient = await auth.getClient();
+          const accessToken = await authClient.getAccessToken();
+
+          const fcmUrl = `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`;
+          const response = await fetch(fcmUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`,
             },
-          }),
-        });
-
-        if (!response.ok) {
-          const err = await response.json();
-          res.status(500).json({ error: 'FCM send failed', details: err });
-          return;
-        }
-
-        res.json({ success: true });
-      } catch (err) {
-        console.error('FCM send error:', err);
-        res.status(500).json({ error: 'Internal server error' });
-      }
-    });
-
-    // ICE server config endpoint — prefers Turnix.io ephemeral TURN credentials,
-    // falling back to static TURN_* env vars or public STUN.
-    app.get('/api/rtc/ice-servers', async (req, res) => {
-      const roomId = typeof req.query.roomId === 'string' ? req.query.roomId : undefined;
-      const result = await resolveIceServers({
-        turnixApiToken: process.env.TURNIX_API_TOKEN,
-        turnUrl: process.env.TURN_URL,
-        turnUsername: process.env.TURN_USERNAME,
-        turnCredential: process.env.TURN_CREDENTIAL,
-        clientIp: extractClientIp(req.headers, req.socket?.remoteAddress),
-        roomId,
-        onTurnixError: (err) => {
-          console.warn('[RTC] Turnix.io ICE lookup failed, falling back:', err);
-        },
-      });
-
-      if (result.provider === 'stun-only') {
-        console.info(
-          '[RTC] TURNIX_API_TOKEN and TURN_* env vars not set — STUN only. Cross-NAT connections may fail.'
-        );
-      }
-
-      res.json(result);
-    });
-
-    // ── Supabase auth bridge for DMs ──────────────────────────
-    // Verifies the caller's Firebase ID token and mints a short-lived
-    // Supabase JWT (sub = Firebase UID) so supabase-js setSession() gets
-    // auth.uid() == Firebase UID inside the DM RLS policies.
-    app.post('/api/supabase/session', async (req, res) => {
-      const idToken = extractBearerToken(req.headers.authorization);
-      if (!idToken) {
-        res.status(401).json({ error: 'Missing Firebase Authorization Bearer token.' });
-        return;
-      }
-
-      let authUser: VerifiedFirebaseUser;
-      try {
-        authUser = await verifyFirebaseIdToken(idToken, {
-          projectId: process.env.FIREBASE_PROJECT_ID?.trim() || firebaseConfig.projectId,
-        });
-      } catch (err) {
-        res.status(401).json({
-          error: err instanceof Error ? err.message : 'Invalid Firebase ID token.',
-        });
-        return;
-      }
-
-      const jwtSecret = process.env.SUPABASE_JWT_SECRET?.trim();
-      if (!jwtSecret) {
-        res.status(503).json({
-          error: 'SUPABASE_JWT_SECRET is not configured on the server.',
-        });
-        return;
-      }
-
-      const nowSec = Math.floor(Date.now() / 1000);
-      const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-      const payload = base64UrlEncode(
-        JSON.stringify({
-          sub: authUser.uid,
-          email: authUser.email ?? undefined,
-          role: 'authenticated',
-          aud: 'authenticated',
-          iat: nowSec,
-          exp: nowSec + 3600,
-        })
-      );
-      const signature = crypto
-        .createHmac('sha256', jwtSecret)
-        .update(`${header}.${payload}`)
-        .digest();
-      const accessToken = `${header}.${payload}.${base64UrlEncode(signature)}`;
-
-      res.json({
-        access_token: accessToken,
-        refresh_token: accessToken,
-        user: { id: authUser.uid, email: authUser.email ?? null },
-      });
-    });
-
-    // ── DM proxy: Firebase auth → Supabase (service role) ────────────────
-    // The project signs JWTs with asymmetric ES256 keys, so the browser
-    // cannot mint a token GoTrue will accept. Instead the API verifies the
-    // Firebase ID token and performs DM reads/writes server-side with the
-    // service_role key (RLS is bypassed deliberately; authorization is
-    // enforced here by checking conversation participants).
-    let dmServiceClient: SupabaseClient | null | undefined;
-    const dmStreams = new Set<{ uid: string; res: express.Response }>();
-
-    const getDmSupabase = (): SupabaseClient | null => {
-      if (dmServiceClient !== undefined) return dmServiceClient;
-      const url =
-        process.env.SUPABASE_URL?.trim() || process.env.VITE_SUPABASE_URL?.trim();
-      const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-      if (url && key) {
-        // The DM tables grant nothing to anon/authenticated (strict RLS), so a
-        // non-service key fails every query with "permission denied for table
-        // ...". Detect it here and say so instead of failing silently later.
-        try {
-          const payload = JSON.parse(
-            Buffer.from(key.split('.')[1] ?? '', 'base64url').toString('utf8')
-          ) as { role?: string };
-          if (payload.role && payload.role !== 'service_role') {
-            console.warn(
-              `[DM] SUPABASE_SERVICE_ROLE_KEY has role '${payload.role}' - DM queries will be denied by RLS. Use the service_role key from Supabase project settings.`
-            );
-          }
-        } catch {
-          /* not a JWT - Supabase will report the problem itself */
-        }
-      }
-      dmServiceClient =
-        url && key
-          ? createClient(url, key, {
-              auth: { persistSession: false, autoRefreshToken: false },
-            })
-          : null;
-      return dmServiceClient;
-    };
-
-    const dmUnavailable = (res: express.Response) =>
-      res.status(503).json({
-        error: 'DM backend is not configured (SUPABASE_SERVICE_ROLE_KEY missing).',
-      });
-
-    /**
-     * PostgREST reports unknown columns as PGRST204 / "Could not find the
-     * column ... in the schema cache". Used to fall back to a plain message
-     * when the optional gift columns have not been migrated yet.
-     */
-    const isMissingGiftColumnError = (error: { code?: string; message?: string } | null) => {
-      if (!error) return false;
-      const code = typeof error.code === 'string' ? error.code : '';
-      const message = typeof error.message === 'string' ? error.message : '';
-      return (
-        code === 'PGRST204' ||
-        /could not find the column/i.test(message) ||
-        /gift_id/i.test(message)
-      );
-    };
-
-    const requireDmUid = async (
-      req: express.Request,
-      res: express.Response
-    ): Promise<string | null> => {
-      const idToken = extractBearerToken(req.headers.authorization);
-      if (!idToken) {
-        res.status(401).json({ error: 'Missing Firebase Authorization Bearer token.' });
-        return null;
-      }
-      try {
-        const user = await verifyFirebaseIdToken(idToken, {
-          projectId: process.env.FIREBASE_PROJECT_ID?.trim() || firebaseConfig.projectId,
-        });
-        return user.uid;
-      } catch (err) {
-        res.status(401).json({
-          error: err instanceof Error ? err.message : 'Invalid Firebase ID token.',
-        });
-        return null;
-      }
-    };
-
-    const broadcastDm = (event: object, uids: string[]) => {
-      const data = `data: ${JSON.stringify(event)}\n\n`;
-      for (const client of dmStreams) {
-        if (uids.includes(client.uid)) client.res.write(data);
-      }
-    };
-
-    const getConversationRow = async (sb: SupabaseClient, id: string) => {
-      const { data, error } = await sb
-        .from('conversations')
-        .select('*')
-        .eq('id', id)
-        .maybeSingle();
-      if (error) throw error;
-      return data as {
-        id: string;
-        user_one_id: string;
-        user_two_id: string;
-      } | null;
-    };
-
-    const isParticipant = (
-      conv: { user_one_id: string; user_two_id: string } | null,
-      uid: string
-    ) => Boolean(conv && (conv.user_one_id === uid || conv.user_two_id === uid));
-
-    app.get('/api/dm/conversations', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const { data, error } = await sb
-        .from('conversations')
-        .select('*')
-        .or(`user_one_id.eq.${uid},user_two_id.eq.${uid}`)
-        .order('last_message_at', { ascending: false, nullsFirst: false });
-      if (error) {
-        res.status(500).json({ error: error.message });
-        return;
-      }
-      res.json({ conversations: data ?? [] });
-    });
-
-    app.post('/api/dm/conversations', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const otherUid =
-        typeof req.body?.otherUid === 'string' ? req.body.otherUid.trim() : '';
-      if (!otherUid || otherUid === uid) {
-        res.status(400).json({ error: 'Invalid recipient.' });
-        return;
-      }
-      const userOne = uid < otherUid ? uid : otherUid;
-      const userTwo = uid < otherUid ? otherUid : uid;
-      const { data, error } = await sb
-        .from('conversations')
-        .upsert(
-          { user_one_id: userOne, user_two_id: userTwo },
-          { onConflict: 'user_one_id,user_two_id' }
-        )
-        .select()
-        .single();
-      if (error) {
-        res.status(500).json({ error: error.message });
-        return;
-      }
-      broadcastDm({ type: 'conversation', row: data }, [userOne, userTwo]);
-      res.json({ conversation: data });
-    });
-
-    app.get('/api/dm/conversations/:id/messages', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      try {
-        const conv = await getConversationRow(sb, req.params.id);
-        if (!isParticipant(conv, uid)) {
-          res.status(403).json({ error: 'Not a conversation participant.' });
-          return;
-        }
-        let query = sb
-          .from('messages')
-          .select('*')
-          .eq('conversation_id', req.params.id)
-          .order('created_at', { ascending: true });
-        const before = typeof req.query.before === 'string' ? req.query.before : '';
-        if (before) query = query.lt('created_at', before);
-        const limit = Number(req.query.limit);
-        if (Number.isFinite(limit) && limit > 0) query = query.limit(Math.min(limit, 200));
-        const { data, error } = await query;
-        if (error) {
-          res.status(500).json({ error: error.message });
-          return;
-        }
-        res.json({ messages: data ?? [] });
-      } catch (err) {
-        res.status(500).json({ error: err instanceof Error ? err.message : 'DM error.' });
-      }
-    });
-
-    app.post('/api/dm/conversations/:id/messages', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      try {
-        const conv = await getConversationRow(sb, req.params.id);
-        if (!isParticipant(conv, uid)) {
-          res.status(403).json({ error: 'Not a conversation participant.' });
-          return;
-        }
-        const otherUid = conv!.user_one_id === uid ? conv!.user_two_id : conv!.user_one_id;
-        const receiverId =
-          typeof req.body?.receiverId === 'string' ? req.body.receiverId.trim() : '';
-        if (receiverId !== otherUid) {
-          res.status(400).json({ error: 'Invalid recipient for this conversation.' });
-          return;
-        }
-        const content = typeof req.body?.content === 'string' ? req.body.content : '';
-        if (!content.trim()) {
-          res.status(400).json({ error: 'Empty message.' });
-          return;
-        }
-        const allowedTypes = ['text', 'image', 'voice', 'file', 'gift', 'system'];
-        const messageType = allowedTypes.includes(req.body?.messageType)
-          ? req.body.messageType
-          : 'text';
-        const mediaUrl = typeof req.body?.mediaUrl === 'string' ? req.body.mediaUrl : null;
-
-        // Gift announcement metadata (message_type = 'gift'). The gift columns
-        // are optional in the schema, so the announcement degrades to a plain
-        // gift-type message when the migration has not been applied yet.
-        const giftInput =
-          req.body?.gift && typeof req.body.gift === 'object' ? req.body.gift : null;
-        let giftColumns: Record<string, string | number> | null = null;
-        if (messageType === 'gift' && giftInput) {
-          const giftId = typeof giftInput.giftId === 'string' ? giftInput.giftId.trim() : '';
-          const giftName =
-            typeof giftInput.giftName === 'string' ? giftInput.giftName.trim() : '';
-          const giftCurrency =
-            giftInput.giftCurrency === 'DIAMOND' || giftInput.giftCurrency === 'COIN'
-              ? giftInput.giftCurrency
-              : '';
-          const giftAmount = Number(giftInput.giftAmount);
-          const giftRecipientUid =
-            typeof giftInput.giftRecipientUid === 'string'
-              ? giftInput.giftRecipientUid.trim()
-              : '';
-          const giftRecipientName =
-            typeof giftInput.giftRecipientName === 'string'
-              ? giftInput.giftRecipientName.trim()
-              : '';
-          const giftRecipientDiamonds = Number(giftInput.giftRecipientDiamonds);
-          const giftIsValid =
-            giftId.length > 0 &&
-            giftId.length <= 48 &&
-            giftName.length > 0 &&
-            giftName.length <= 48 &&
-            giftCurrency !== '' &&
-            Number.isInteger(giftAmount) &&
-            giftAmount > 0 &&
-            giftRecipientUid === receiverId &&
-            giftRecipientName.length <= 64 &&
-            Number.isInteger(giftRecipientDiamonds) &&
-            giftRecipientDiamonds >= 0;
-          if (giftIsValid) {
-            giftColumns = {
-              gift_id: giftId,
-              gift_name: giftName,
-              gift_currency: giftCurrency,
-              gift_amount: giftAmount,
-              gift_recipient_uid: giftRecipientUid,
-              gift_recipient_name: giftRecipientName,
-              gift_recipient_diamonds: giftRecipientDiamonds,
-            };
-          }
-        }
-
-        const baseRow = {
-          conversation_id: conv!.id,
-          sender_id: uid,
-          receiver_id: receiverId,
-          content,
-          message_type: messageType,
-          media_url: mediaUrl,
-        };
-        const insertRow = (extra?: Record<string, string | number>) =>
-          sb
-            .from('messages')
-            .insert(extra ? { ...baseRow, ...extra } : baseRow)
-            .select()
-            .single();
-
-        let inserted = giftColumns ? await insertRow(giftColumns) : await insertRow();
-        if (giftColumns && inserted.error && isMissingGiftColumnError(inserted.error)) {
-          // The gift columns are not in the schema yet — post the
-          // announcement as a plain gift-type message instead of failing.
-          inserted = await insertRow();
-        }
-        const { data, error } = inserted;
-        if (error) {
-          res.status(500).json({ error: error.message });
-          return;
-        }
-        broadcastDm({ type: 'message', row: data }, [uid, receiverId]);
-        res.json({ message: data });
-      } catch (err) {
-        res.status(500).json({ error: err instanceof Error ? err.message : 'DM error.' });
-      }
-    });
-
-    app.post('/api/dm/messages/:id/delete', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const { data: row, error: lookupError } = await sb
-        .from('messages')
-        .select('sender_id, receiver_id')
-        .eq('id', req.params.id)
-        .maybeSingle();
-      if (lookupError) {
-        res.status(500).json({ error: lookupError.message });
-        return;
-      }
-      if (!row) {
-        res.status(404).json({ error: 'Message not found.' });
-        return;
-      }
-      if (row.sender_id !== uid) {
-        res.status(403).json({ error: 'Only the sender can unsend a message.' });
-        return;
-      }
-      const { error } = await sb.from('messages').delete().eq('id', req.params.id);
-      if (error) {
-        res.status(500).json({ error: error.message });
-        return;
-      }
-      broadcastDm(
-        { type: 'message_deleted', id: req.params.id },
-        [row.sender_id, row.receiver_id]
-      );
-      res.json({ ok: true });
-    });
-
-    app.post('/api/dm/conversations/:id/read', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      try {
-        const conv = await getConversationRow(sb, req.params.id);
-        if (!isParticipant(conv, uid)) {
-          res.status(403).json({ error: 'Not a conversation participant.' });
-          return;
-        }
-        await sb
-          .from('messages')
-          .update({ is_read: true, read_at: new Date().toISOString() })
-          .eq('conversation_id', conv!.id)
-          .eq('receiver_id', uid)
-          .eq('is_read', false);
-        const patch =
-          conv!.user_one_id === uid ? { unread_count_one: 0 } : { unread_count_two: 0 };
-        const { data: updated, error } = await sb
-          .from('conversations')
-          .update(patch)
-          .eq('id', conv!.id)
-          .select()
-          .single();
-        if (error) {
-          res.status(500).json({ error: error.message });
-          return;
-        }
-        broadcastDm({ type: 'conversation', row: updated }, [
-          conv!.user_one_id,
-          conv!.user_two_id,
-        ]);
-        res.json({ ok: true });
-      } catch (err) {
-        res.status(500).json({ error: err instanceof Error ? err.message : 'DM error.' });
-      }
-    });
-
-    app.get('/api/dm/events', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      if (!getDmSupabase()) return dmUnavailable(res);
-      res.status(200);
-      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-cache, no-transform');
-      res.setHeader('Connection', 'keep-alive');
-      res.setHeader('X-Accel-Buffering', 'no');
-      res.flushHeaders();
-      res.write(': connected\n\n');
-      const client = { uid, res };
-      dmStreams.add(client);
-      const heartbeat = setInterval(() => res.write(': ping\n\n'), 20_000);
-      req.on('close', () => {
-        clearInterval(heartbeat);
-        dmStreams.delete(client);
-      });
-    });
-
-    app.post('/api/dm/typing', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const conversationId =
-        typeof req.body?.conversationId === 'string' ? req.body.conversationId : '';
-      if (!conversationId) {
-        res.status(400).json({ error: 'Missing conversationId.' });
-        return;
-      }
-      try {
-        const conv = await getConversationRow(sb, conversationId);
-        if (!isParticipant(conv, uid)) {
-          res.status(403).json({ error: 'Not a conversation participant.' });
-          return;
-        }
-        broadcastDm({ type: 'typing', conversationId, uid }, [
-          conv!.user_one_id,
-          conv!.user_two_id,
-        ]);
-        res.json({ ok: true });
-      } catch (err) {
-        res.status(500).json({ error: err instanceof Error ? err.message : 'DM error.' });
-      }
-    });
-
-    // ── Fruit Manor: server-authoritative board/bets via service_role ──
-    // Wallets stay on Firebase (the browser performs debit/credit with its
-    // own Firebase auth); board and bet slips live in Supabase and all of
-    // their writes go through SECURITY DEFINER RPCs below.
-    const FM_SERVER_ID = `fm-server-${crypto.randomUUID()}`;
-    const FM_FIRST_ROUND = 'FM-1041';
-    const FM_FIRST_SEQ = 1041;
-    const FM_CONFIG_VERSION = 'fm-v1';
-    const FM_LEASE_MS = 12_000;
-    const FM_PHASE_MS: Record<string, number> = {
-      SCHEDULED: 3000,
-      OPEN: 20000,
-      LOCKED: 1500,
-      DRAWN: 4200,
-      SETTLING: 1200,
-      SETTLED: 5200,
-    };
-    const FM_FRUITS: { id: string; multiplier: number }[] = [
-      { id: 'strawberry', multiplier: 3 },
-      { id: 'apple', multiplier: 5 },
-      { id: 'banana', multiplier: 6 },
-      { id: 'orange', multiplier: 8 },
-      { id: 'grapes', multiplier: 10 },
-      { id: 'cherries', multiplier: 12 },
-      { id: 'watermelon', multiplier: 18 },
-      { id: 'plum', multiplier: 38 },
-    ];
-    const fmStreams = new Set<express.Response>();
-    let fmBoardCache = '';
-    let fmBetsCache = new Map<string, string>();
-    let fmEnsured = false;
-    let fmResolvedRound = '';
-
-    const broadcastFm = (event: object) => {
-      const data = `data: ${JSON.stringify(event)}\n\n`;
-      for (const res of fmStreams) res.write(data);
-    };
-
-    const drawFmFruit = (): string => {
-      const total = FM_FRUITS.reduce((sum, f) => sum + 1 / f.multiplier, 0);
-      let r = Math.random() * total;
-      for (const fruit of FM_FRUITS) {
-        r -= 1 / fruit.multiplier;
-        if (r <= 0) return fruit.id;
-      }
-      return FM_FRUITS[FM_FRUITS.length - 1].id;
-    };
-
-    const fmTick = async () => {
-      const sb = getDmSupabase();
-      if (!sb) return;
-      try {
-        if (!fmEnsured) {
-          await sb.rpc('fm_ensure_board', {
-            p_round_id: FM_FIRST_ROUND,
-            p_seq: FM_FIRST_SEQ,
-            p_config_version: FM_CONFIG_VERSION,
-            p_phase_ends_at: Date.now() + FM_PHASE_MS.SCHEDULED,
+            body: JSON.stringify({
+              message: {
+                token,
+                notification: { title: title ?? 'AddaBuzz Live', body: body ?? '' },
+                data: { ...data, ...(url ? { url } : {}) },
+                android: { priority: 'high' },
+                apns: { payload: { aps: { contentAvailable: true } } },
+              },
+            }),
           });
-          fmEnsured = true;
-        }
-        const { data: board, error } = await sb
-          .from('fruit_manor_boards')
-          .select('*')
-          .eq('game_type', 'fruit_manor')
-          .maybeSingle();
-        if (error || !board) return;
 
-        const now = Date.now();
-        const claimed = await sb.rpc('fm_claim_leadership', {
-          p_uid: FM_SERVER_ID,
-          p_lease_ms: FM_LEASE_MS,
+          if (!response.ok) {
+            const err = await response.json();
+            res.status(500).json({ error: 'FCM send failed', details: err });
+            return;
+          }
+
+          res.json({ success: true });
+        } catch (err) {
+          console.error('FCM send error:', err);
+          res.status(500).json({ error: 'Internal server error' });
+        }
+      });
+
+      // ICE server config endpoint — prefers Turnix.io ephemeral TURN credentials,
+      // falling back to static TURN_* env vars or public STUN.
+      app.get('/api/rtc/ice-servers', async (req, res) => {
+        const roomId = typeof req.query.roomId === 'string' ? req.query.roomId : undefined;
+        const result = await resolveIceServers({
+          turnixApiToken: process.env.TURNIX_API_TOKEN,
+          turnUrl: process.env.TURN_URL,
+          turnUsername: process.env.TURN_USERNAME,
+          turnCredential: process.env.TURN_CREDENTIAL,
+          clientIp: extractClientIp(req.headers, req.socket?.remoteAddress),
+          roomId,
+          onTurnixError: (err) => {
+            console.warn('[RTC] Turnix.io ICE lookup failed, falling back:', err);
+          },
         });
-        if (claimed && now >= Number(board.phase_ends_at) + 250) {
-          const phase = String(board.phase);
-          let patch: Record<string, unknown> | null = null;
-          const recent = Array.isArray(board.recent_results) ? board.recent_results : [];
-          if (phase === 'SCHEDULED') {
-            patch = { phase: 'OPEN', phaseEndsAt: now + FM_PHASE_MS.OPEN, recentResults: recent };
-          } else if (phase === 'OPEN') {
-            patch = { phase: 'LOCKED', phaseEndsAt: now + FM_PHASE_MS.LOCKED, recentResults: recent };
-          } else if (phase === 'LOCKED') {
-            patch = {
-              phase: 'DRAWN',
-              resultFruitId: drawFmFruit(),
-              phaseEndsAt: now + FM_PHASE_MS.DRAWN,
-              recentResults: recent,
-            };
-          } else if (phase === 'DRAWN') {
-            patch = { phase: 'SETTLING', phaseEndsAt: now + FM_PHASE_MS.SETTLING, recentResults: recent };
-          } else if (phase === 'SETTLING') {
-            patch = { phase: 'SETTLED', phaseEndsAt: now + FM_PHASE_MS.SETTLED, recentResults: recent };
-          } else if (phase === 'SETTLED' || phase === 'VOIDED') {
-            const nextRecent = recent.slice();
-            if (phase === 'SETTLED' && board.result_fruit_id) {
-              nextRecent.unshift({
-                roundId: board.round_id,
-                seq: board.seq,
-                fruitId: board.result_fruit_id,
-              });
-            }
-            const seq = Number(board.seq) + 1;
-            patch = {
-              roundId: `FM-${seq}`,
-              seq,
-              phase: 'SCHEDULED',
-              phaseEndsAt: now + FM_PHASE_MS.SCHEDULED,
-              resultFruitId: null,
-              recentResults: nextRecent.slice(0, 30),
-            };
-          }
-          if (patch) {
-            await sb.rpc('fm_advance_board', {
-              p_uid: FM_SERVER_ID,
-              p_expected_round_id: board.round_id,
-              p_expected_phase: phase,
-              p_patch: patch,
-            });
-          }
+
+        if (result.provider === 'stun-only') {
+          console.info(
+            '[RTC] TURNIX_API_TOKEN and TURN_* env vars not set — STUN only. Cross-NAT connections may fail.'
+          );
         }
 
-        if (
-          board.phase === 'DRAWN' &&
-          board.result_fruit_id &&
-          fmResolvedRound !== board.round_id
-        ) {
-          fmResolvedRound = String(board.round_id);
-          await sb.rpc('fm_resolve_bets', {
-            p_round_id: board.round_id,
-            p_result_fruit_id: board.result_fruit_id,
-            p_voided: false,
-          });
-        }
-
-        const boardKey = JSON.stringify(board);
-        if (boardKey !== fmBoardCache) {
-          fmBoardCache = boardKey;
-          broadcastFm({ type: 'board', row: board });
-        }
-        const { data: bets } = await sb
-          .from('fruit_manor_bets')
-          .select('*')
-          .eq('round_id', board.round_id)
-          .order('created_at');
-        const betsKey = JSON.stringify(bets ?? []);
-        if (betsKey !== fmBetsCache.get(String(board.round_id))) {
-          fmBetsCache.set(String(board.round_id), betsKey);
-          broadcastFm({ type: 'bets', roundId: board.round_id, rows: bets ?? [] });
-        }
-      } catch {
-        /* retry on the next tick */
-      }
-    };
-    setInterval(() => void fmTick(), 400);
-    void fmTick();
-
-    app.get('/api/fruit-manor/board', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const { data, error } = await sb
-        .from('fruit_manor_boards')
-        .select('*')
-        .eq('game_type', 'fruit_manor')
-        .maybeSingle();
-      if (error) {
-        res.status(500).json({ error: error.message });
-        return;
-      }
-      res.json({ board: data ?? null });
-    });
-
-    app.get('/api/fruit-manor/bets', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const roundId = typeof req.query.roundId === 'string' ? req.query.roundId : '';
-      if (!roundId) {
-        res.status(400).json({ error: 'Missing roundId.' });
-        return;
-      }
-      const { data, error } = await sb
-        .from('fruit_manor_bets')
-        .select('*')
-        .eq('round_id', roundId)
-        .order('created_at');
-      if (error) {
-        res.status(500).json({ error: error.message });
-        return;
-      }
-      res.json({ bets: data ?? [] });
-    });
-
-    app.post('/api/fruit-manor/bets/intent', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const body = req.body ?? {};
-      if (body.uid !== uid) {
-        res.status(403).json({ error: 'Identity mismatch.' });
-        return;
-      }
-      const { data, error } = await sb.rpc('fm_create_bet_intent', {
-        p_bet_id: String(body.betId ?? ''),
-        p_uid: uid,
-        p_username: String(body.username ?? ''),
-        p_fruit_id: String(body.fruitId ?? ''),
-        p_stake: Number(body.stake),
-        p_multiplier: Number(body.multiplier),
-        p_idempotency_key: String(body.idempotencyKey ?? ''),
+        res.json(result);
       });
-      if (error) {
-        res.status(400).json({ error: error.message });
-        return;
-      }
-      res.json({ bet: data });
-    });
 
-    const fmOwnedBetAction = async (
-      req: express.Request,
-      res: express.Response,
-      rpc: string
-    ) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const betId = String(req.body?.betId ?? '');
-      const { data: bet } = await sb
-        .from('fruit_manor_bets')
-        .select('uid')
-        .eq('bet_id', betId)
-        .maybeSingle();
-      if (!bet || bet.uid !== uid) {
-        res.status(403).json({ error: 'Bet not found for this user.' });
-        return;
-      }
-      const args: Record<string, unknown> = { p_bet_id: betId };
-      if (rpc === 'fm_confirm_bet') args.p_debit_ref = String(req.body?.debitRef ?? '');
-      if (rpc === 'fm_mark_credit') args.p_credit_ref = String(req.body?.creditRef ?? '');
-      const { error } = await sb.rpc(rpc, args);
-      if (error) {
-        res.status(500).json({ error: error.message });
-        return;
-      }
-      res.json({ ok: true });
-    };
-
-    app.post('/api/fruit-manor/bets/confirm', (req, res) =>
-      fmOwnedBetAction(req, res, 'fm_confirm_bet')
-    );
-    app.post('/api/fruit-manor/bets/void', (req, res) =>
-      fmOwnedBetAction(req, res, 'fm_void_bet')
-    );
-    app.post('/api/fruit-manor/bets/refund', (req, res) =>
-      fmOwnedBetAction(req, res, 'fm_refund_bet')
-    );
-    app.post('/api/fruit-manor/bets/mark-credit', (req, res) =>
-      fmOwnedBetAction(req, res, 'fm_mark_credit')
-    );
-
-    app.get('/api/fruit-manor/events', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      if (!getDmSupabase()) return dmUnavailable(res);
-      res.status(200);
-      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-cache, no-transform');
-      res.setHeader('Connection', 'keep-alive');
-      res.setHeader('X-Accel-Buffering', 'no');
-      res.flushHeaders();
-      res.write(': connected\n\n');
-      fmStreams.add(res);
-      const heartbeat = setInterval(() => res.write(': ping\n\n'), 20_000);
-      req.on('close', () => {
-        clearInterval(heartbeat);
-        fmStreams.delete(res);
-      });
-    });
-
-    // ── Golden Flower: server-authoritative board/bets via service_role ──
-    // Wallets stay on Firebase (browser performs debit/credit with its own
-    // Firebase auth); board and bet slips live in Supabase and all of their
-    // writes go through SECURITY DEFINER RPCs. The deal/eval logic is
-    // imported from src/games/goldenFlower/config so server and client agree.
-    const GF_SERVER_ID = `gf-server-${crypto.randomUUID()}`;
-    const GF_FIRST_ROUND_ID = 'GF-2001';
-    const GF_FIRST_SEQ = 2001;
-    const GF_CONFIG_VERSION = 'gf-v2';
-    const GF_LEASE_MS = 12_000;
-    const GF_OPEN_MS = 20_000;
-    const GF_LOCK_MS = 3_500;
-    const GF_DRAW_MS = 7_000;
-    const GF_SETTLED_MS = 5_000;
-    const GF_VOID_MS = 20_000;
-    const gfStreams = new Set<express.Response>();
-    let gfBoardCache = '';
-    let gfBetsCache = new Map<string, string>();
-    let gfConfigCache = '';
-    let gfEnsured = false;
-    let gfResolvedRound = '';
-
-    const broadcastGf = (event: object) => {
-      const data = `data: ${JSON.stringify(event)}\n\n`;
-      for (const res of gfStreams) res.write(data);
-    };
-
-    const gfDealRound = (): {
-      seatCards: Record<string, GfCard[]>;
-      seatCats: Record<string, string>;
-      winnerSeat: number;
-    } => {
-      const deck = cryptoShuffle(createDeck());
-      const seatCards: Record<string, GfCard[]> = {};
-      const seatCats: Record<string, string> = {};
-      const evals: HandEval[] = [];
-      for (let s = 0; s < 3; s++) {
-        const cards = deck.slice(s * 3, s * 3 + 3);
-        seatCards[String(s)] = cards;
-        const ev = evaluateHand(cards);
-        evals.push(ev);
-        seatCats[String(s)] = ev.name;
-      }
-      let winnerSeat = 0;
-      for (let s = 1; s < 3; s++) {
-        if (compareHands(evals[s], evals[winnerSeat]) < 0) winnerSeat = s;
-      }
-      return { seatCards, seatCats, winnerSeat };
-    };
-
-    const gfTick = async () => {
-      const sb = getDmSupabase();
-      if (!sb) return;
-      try {
-        if (!gfEnsured) {
-          await sb.rpc('gf_ensure_board', {
-            p_round_id: GF_FIRST_ROUND_ID,
-            p_seq: GF_FIRST_SEQ,
-            p_config_version: GF_CONFIG_VERSION,
-            p_phase_ends_at: Date.now() + GF_OPEN_MS,
-          });
-          gfEnsured = true;
-        }
-        const { data: configRow } = await sb
-          .from('golden_flower_config')
-          .select('enabled, open_ms')
-          .eq('id', 'config')
-          .maybeSingle();
-        const config = {
-          enabled: configRow ? configRow.enabled !== false : true,
-          openMs: configRow ? Number(configRow.open_ms) || GF_OPEN_MS : GF_OPEN_MS,
-        };
-        const configKey = JSON.stringify(config);
-        if (configKey !== gfConfigCache) {
-          gfConfigCache = configKey;
-          broadcastGf({ type: 'config', config });
-        }
-
-        const { data: board, error } = await sb
-          .from('golden_flower_boards')
-          .select('*')
-          .eq('game_type', 'golden_flower')
-          .maybeSingle();
-        if (error || !board) return;
-
-        const now = Date.now();
-        const claimed = await sb.rpc('gf_claim_leadership', {
-          p_uid: GF_SERVER_ID,
-          p_lease_ms: GF_LEASE_MS,
+      if (!isProduction) {
+        const { createServer: createViteServer } = await import('vite');
+        const vite = await createViteServer({
+          server: { middlewareMode: true },
+          appType: 'spa',
         });
-        if (claimed && now >= Number(board.phase_ends_at) + 250) {
-          const phase = String(board.phase);
-          let patch: Record<string, unknown> | null = null;
-          if (!config.enabled) {
-            // Admin pause: void unfinished rounds, stop after settling.
-            if (phase === 'OPEN' || phase === 'LOCKED') {
-              patch = { phase: 'VOIDED', phaseEndsAt: now + GF_VOID_MS, winnerSeat: null };
-            } else if (phase === 'SETTLED') {
-              patch = { phase: 'VOIDED', phaseEndsAt: now + GF_VOID_MS };
-            } else if (phase === 'DRAWN') {
-              patch = { phase: 'SETTLED', phaseEndsAt: now + GF_SETTLED_MS };
-            }
-          } else if (phase === 'OPEN') {
-            patch = { phase: 'LOCKED', phaseEndsAt: now + GF_LOCK_MS };
-          } else if (phase === 'LOCKED') {
-            const deal = gfDealRound();
-            patch = {
-              phase: 'DRAWN',
-              seatCards: deal.seatCards,
-              seatCats: deal.seatCats,
-              winnerSeat: deal.winnerSeat,
-              phaseEndsAt: now + GF_DRAW_MS,
-            };
-          } else if (phase === 'DRAWN') {
-            patch = { phase: 'SETTLED', phaseEndsAt: now + GF_SETTLED_MS };
-          } else if (phase === 'SETTLED' || phase === 'VOIDED') {
-            const recent = Array.isArray(board.recent_results) ? board.recent_results : [];
-            const nextRecent = recent.slice();
-            if (phase === 'SETTLED' && board.winner_seat !== null) {
-              nextRecent.unshift({
-                roundId: board.round_id,
-                seq: board.seq,
-                seat: board.winner_seat,
-              });
-            }
-            const seq = Number(board.seq) + 1;
-            // Note: seatCards/seatCats/winnerSeat are cleared right after via
-            // gf_clear_cards — JSON null keys inside this patch are rejected
-            // by the deployed gf_advance_board.
-            patch = {
-              roundId: `GF-${seq}`,
-              seq,
-              phase: 'OPEN',
-              phaseEndsAt: now + config.openMs,
-              recentResults: nextRecent.slice(0, 30),
-            };
+        app.use(vite.middlewares);
+      } else {
+        const distDir = path.resolve(process.cwd(), 'dist');
+        app.use(express.static(distDir));
+        app.get('*', (req, res, next) => {
+          if (req.path.startsWith('/api/')) {
+            next();
+            return;
           }
-          if (patch) {
-            const advanced = await sb.rpc('gf_advance_board', {
-              p_uid: GF_SERVER_ID,
-              p_expected_round_id: board.round_id,
-              p_expected_phase: phase,
-              p_patch: patch,
-            });
-            if (
-              !advanced.error &&
-              advanced.data === true &&
-              (phase === 'SETTLED' || phase === 'VOIDED')
-            ) {
-              await sb.rpc('gf_clear_cards', {
-                p_uid: GF_SERVER_ID,
-                p_expected_round_id: patch.roundId,
-              });
-            }
+          const indexHtml = path.join(distDir, 'index.html');
+          if (fs.existsSync(indexHtml)) {
+            res.sendFile(indexHtml);
+          } else {
+            res.status(404).send('Build output not found. Run npm run build.');
           }
-        }
-
-        if (
-          board.phase === 'DRAWN' &&
-          board.winner_seat !== null &&
-          gfResolvedRound !== board.round_id
-        ) {
-          gfResolvedRound = String(board.round_id);
-          await sb.rpc('gf_resolve_bets', {
-            p_round_id: board.round_id,
-            p_winner_seat: board.winner_seat,
-            p_voided: false,
-          });
-        }
-
-        const boardKey = JSON.stringify(board);
-        if (boardKey !== gfBoardCache) {
-          gfBoardCache = boardKey;
-          broadcastGf({ type: 'board', row: board });
-        }
-        const { data: bets } = await sb
-          .from('golden_flower_bets')
-          .select('*')
-          .eq('round_id', board.round_id)
-          .order('created_at');
-        const betsKey = JSON.stringify(bets ?? []);
-        if (betsKey !== gfBetsCache.get(String(board.round_id))) {
-          gfBetsCache.set(String(board.round_id), betsKey);
-          broadcastGf({ type: 'bets', roundId: board.round_id, rows: bets ?? [] });
-        }
-      } catch {
-        /* retry on the next tick */
-      }
-    };
-    setInterval(() => void gfTick(), 400);
-    void gfTick();
-
-    app.get('/api/golden-flower/board', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const { data, error } = await sb
-        .from('golden_flower_boards')
-        .select('*')
-        .eq('game_type', 'golden_flower')
-        .maybeSingle();
-      if (error) {
-        res.status(500).json({ error: error.message });
-        return;
-      }
-      res.json({ board: data ?? null });
-    });
-
-    app.get('/api/golden-flower/bets', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const roundId = typeof req.query.roundId === 'string' ? req.query.roundId : '';
-      if (!roundId) {
-        res.status(400).json({ error: 'Missing roundId.' });
-        return;
-      }
-      const { data, error } = await sb
-        .from('golden_flower_bets')
-        .select('*')
-        .eq('round_id', roundId)
-        .order('created_at');
-      if (error) {
-        res.status(500).json({ error: error.message });
-        return;
-      }
-      res.json({ bets: data ?? [] });
-    });
-
-    app.get('/api/golden-flower/config', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const { data, error } = await sb
-        .from('golden_flower_config')
-        .select('enabled, open_ms')
-        .eq('id', 'config')
-        .maybeSingle();
-      if (error) {
-        res.status(500).json({ error: error.message });
-        return;
-      }
-      res.json({
-        config: {
-          enabled: data ? data.enabled !== false : true,
-          openMs: data ? Number(data.open_ms) || GF_OPEN_MS : GF_OPEN_MS,
-        },
-      });
-    });
-
-    app.post('/api/golden-flower/config', async (req, res) => {
-      const idToken = extractBearerToken(req.headers.authorization);
-      if (!idToken) {
-        res.status(401).json({ error: 'Missing Firebase Authorization Bearer token.' });
-        return;
-      }
-      let adminEmail: string | null = null;
-      try {
-        const adminUser = await verifyFirebaseIdToken(idToken, {
-          projectId: process.env.FIREBASE_PROJECT_ID?.trim() || firebaseConfig.projectId,
         });
-        adminEmail = adminUser.email ?? null;
-      } catch {
-        res.status(401).json({ error: 'Invalid Firebase ID token.' });
-        return;
       }
-      if (!adminEmail || !['niazskapp@gmail.com', 'fayselsk@gmail.com'].includes(adminEmail)) {
-        res.status(403).json({ error: 'Admin only.' });
-        return;
-      }
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const body = req.body ?? {};
-      const enabled = body.enabled !== false;
-      const openMs = Math.min(Math.max(Number(body.openMs) || 20000, 3000), 120000);
-      const { error } = await sb
-        .from('golden_flower_config')
-        .update({ enabled, open_ms: openMs, updated_by: adminEmail, updated_at: new Date().toISOString() })
-        .eq('id', 'config');
-      if (error) {
-        res.status(500).json({ error: error.message });
-        return;
-      }
-      res.json({ ok: true, config: { enabled, openMs } });
-    });
 
-    app.post('/api/golden-flower/bets/intent', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const body = req.body ?? {};
-      if (body.uid !== uid) {
-        res.status(403).json({ error: 'Identity mismatch.' });
-        return;
-      }
-      const { data, error } = await sb.rpc('gf_create_bet_intent', {
-        p_bet_id: String(body.betId ?? ''),
-        p_uid: uid,
-        p_username: String(body.username ?? ''),
-        p_seat: Number(body.seat),
-        p_stake: Number(body.stake),
-        p_idempotency_key: String(body.idempotencyKey ?? ''),
-      });
-      if (error) {
-        res.status(400).json({ error: error.message });
-        return;
-      }
-      res.json({ bet: data });
-    });
-
-    const gfOwnedBetAction = async (
-      req: express.Request,
-      res: express.Response,
-      rpc: string
-    ) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      const sb = getDmSupabase();
-      if (!sb) return dmUnavailable(res);
-      const betId = String(req.body?.betId ?? '');
-      const { data: bet } = await sb
-        .from('golden_flower_bets')
-        .select('uid')
-        .eq('bet_id', betId)
-        .maybeSingle();
-      if (!bet || bet.uid !== uid) {
-        res.status(403).json({ error: 'Bet not found for this user.' });
-        return;
-      }
-      const args: Record<string, unknown> = { p_bet_id: betId };
-      if (rpc === 'gf_confirm_bet') args.p_debit_ref = String(req.body?.debitRef ?? '');
-      if (rpc === 'gf_mark_credit') args.p_credit_ref = String(req.body?.creditRef ?? '');
-      const { error } = await sb.rpc(rpc, args);
-      if (error) {
-        res.status(500).json({ error: error.message });
-        return;
-      }
-      res.json({ ok: true });
-    };
-
-    app.post('/api/golden-flower/bets/confirm', (req, res) =>
-      gfOwnedBetAction(req, res, 'gf_confirm_bet')
-    );
-    app.post('/api/golden-flower/bets/void', (req, res) =>
-      gfOwnedBetAction(req, res, 'gf_void_bet')
-    );
-    app.post('/api/golden-flower/bets/refund', (req, res) =>
-      gfOwnedBetAction(req, res, 'gf_refund_bet')
-    );
-    app.post('/api/golden-flower/bets/mark-credit', (req, res) =>
-      gfOwnedBetAction(req, res, 'gf_mark_credit')
-    );
-
-    app.get('/api/golden-flower/events', async (req, res) => {
-      const uid = await requireDmUid(req, res);
-      if (!uid) return;
-      if (!getDmSupabase()) return dmUnavailable(res);
-      res.status(200);
-      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-cache, no-transform');
-      res.setHeader('Connection', 'keep-alive');
-      res.setHeader('X-Accel-Buffering', 'no');
-      res.flushHeaders();
-      res.write(': connected\n\n');
-      gfStreams.add(res);
-      const heartbeat = setInterval(() => res.write(': ping\n\n'), 20_000);
-      req.on('close', () => {
-        clearInterval(heartbeat);
-        gfStreams.delete(res);
-      });
-    });
-
-    if (!isProduction) {
-      const { createServer: createViteServer } = await import('vite');
-      const vite = await createViteServer({
-        server: { middlewareMode: true },
-        appType: 'spa',
-      });
-      app.use(vite.middlewares);
-    } else {
-      const distDir = path.resolve(process.cwd(), 'dist');
-      app.use(express.static(distDir));
-      app.get('*', (req, res, next) => {
-        if (req.path.startsWith('/api/')) {
-          next();
-          return;
-        }
-        const indexHtml = path.join(distDir, 'index.html');
-        if (fs.existsSync(indexHtml)) {
-          res.sendFile(indexHtml);
-        } else {
-          res.status(404).send('Build output not found. Run npm run build.');
-        }
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`AddaBuzz Live server listening on http://0.0.0.0:${PORT}`);
       });
     }
-
-    app.listen(PORT, '0.0.0.0', () => {
-      console.log(`AddaBuzz Live server listening on http://0.0.0.0:${PORT}`);
-    });
-  }
 
 startServer().catch((err) => {
-    console.error('Failed to start AddaBuzz Live server:', err);
-    process.exit(1);
-  });
+      console.error('Failed to start AddaBuzz Live server:', err);
+      process.exit(1);
+    });

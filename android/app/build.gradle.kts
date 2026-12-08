@@ -12,24 +12,22 @@ android {
         targetSdk = 35
         versionCode = 5
         versionName = "1.0.4"
-        // App signing configuration (generate keystore and set env vars)
-        signingConfigs {
-            create("release") {
-                storeFile = file("../addabuzz-release.keystore")
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = "addabuzz"
-                keyPassword = System.getenv("KEY_PASSWORD")
-            }
-        }
-        buildTypes {
-            release {
-                signingConfig = signingConfigs.getByName("release")
-            }
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file("../addabuzz-release.keystore")
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "addabuzz"
+            keyPassword = System.getenv("KEY_PASSWORD")
+            enableV1Signing = true
+            enableV2Signing = true
         }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
         }
     }
