@@ -71,6 +71,8 @@ async function startServer() {
         [
           'https://addabuzz-live-usa.web.app',
           'https://addabuzz-live-usa.firebaseapp.com',
+          // Android WebView bundle origin (the APK loads the SPA from here).
+          'https://appassets.androidplatform.net',
           process.env.APP_URL?.trim(),
         ].filter((v): v is string => Boolean(v))
       );
