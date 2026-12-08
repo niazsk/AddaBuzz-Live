@@ -1,23 +1,44 @@
 import React from 'react';
-import { Sparkles } from 'lucide-react';
+
+interface HomeBannerProps {
+  /** Number of live rooms; shows in the "live now" badge. */
+  liveCount?: number;
+}
 
 /**
- * Home hero banner: the AddaBuzz LIVE artwork shipped from
- * public/home-banner.jpeg. Height is capped so the banner stays compact on
- * phones and grows on larger screens without pushing the room list away.
+ * Home hero banner: the AddaBuzz LIVE artwork (public/home-banner.jpeg).
+ * The "live now" badge and the mic/radio icon inside the artwork sit top-left,
+ * and the Discover heading + description stay just below the banner.
  */
-export const HomeBanner: React.FC = () => (
-  <section className="relative overflow-hidden rounded-3xl border border-violet-400/25">
-    <img
-      src="/home-banner.jpeg"
-      alt="AddaBuzz Live — Voice Chat, Live Rooms & Hangouts. Connect, Chat & Share Your Moments!"
-      className="block h-[clamp(150px,24vw,300px)] w-full object-cover"
-      loading="eager"
-      decoding="async"
-    />
-    <span className="pointer-events-none absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-amber-300/30 bg-black/40 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-amber-200 backdrop-blur">
-      <Sparkles className="h-3.5 w-3.5" />
-      Live now
-    </span>
+export const HomeBanner: React.FC<HomeBannerProps> = ({ liveCount = 0 }) => (
+  <section className="space-y-3">
+    <div className="relative overflow-hidden rounded-3xl border border-violet-400/25">
+      {/* Artwork */}
+      <img
+        src="/home-banner.jpeg"
+        alt="AddaBuzz Live — Voice Chat, Live Rooms & Hangouts. Connect, Chat & Share Your Moments!"
+        className="block h-auto w-full"
+        loading="eager"
+        decoding="async"
+      />
+
+      {/* Live now badge — top-left, inside the banner */}
+      <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-rose-400/40 bg-black/45 px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.2em] text-rose-200 backdrop-blur sm:left-4 sm:top-4">
+        <span className="live-dot h-1.5 w-1.5 rounded-full bg-rose-400" />
+        {liveCount > 0 ? `${liveCount} live now` : 'Live now'}
+      </span>
+    </div>
+
+    {/* Discover heading — just below the banner */}
+    <div className="px-0.5">
+      <h1 className="font-display text-[27px] font-black leading-tight sm:text-3xl">
+        <span className="bg-gradient-to-r from-white via-sky-100 to-cyan-200 bg-clip-text text-transparent">
+          Discover
+        </span>
+      </h1>
+      <p className="mt-1 text-xs text-slate-400">
+        Live rooms, creators and moments happening right now.
+      </p>
+    </div>
   </section>
 );

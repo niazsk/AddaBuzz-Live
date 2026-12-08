@@ -16,7 +16,7 @@ export const PageBanner: React.FC<PageBannerProps> = ({ src, alt }) => (
     <img
       src={src}
       alt={alt}
-      className="block h-[clamp(120px,20vw,220px)] w-full object-cover"
+      className="block h-auto w-full"
       loading="lazy"
       decoding="async"
     />

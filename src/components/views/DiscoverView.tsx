@@ -89,28 +89,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
   return (
     <div className="space-y-6 pb-8">
-      <HomeBanner />
-
-      {/* Page header */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/25 bg-rose-500/10 px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.2em] text-rose-200">
-            <span className="live-dot h-1.5 w-1.5 rounded-full bg-rose-400" />
-            {rooms.length > 0 ? `${rooms.length} live now` : 'Live now'}
-          </span>
-          <h1 className="mt-2.5 font-display text-[27px] font-black leading-tight">
-            <span className="bg-gradient-to-r from-white via-sky-100 to-cyan-200 bg-clip-text text-transparent">
-              Discover
-            </span>
-          </h1>
-          <p className="mt-1 text-xs text-slate-400">
-            Live rooms, creators and moments happening right now.
-          </p>
-        </div>
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-sky-300 via-blue-500 to-indigo-600 ring-1 ring-white/25 shadow-lg shadow-sky-500/40">
-          <Radio className="h-5 w-5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
-        </span>
-      </div>
+      {/* Home banner — the Discover heading lives inside the banner */}
+      <HomeBanner liveCount={rooms.length} />
 
       {/* Desktop Top Utility Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
