@@ -61,8 +61,7 @@ function createLiveKitJwt(params: {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use((_req, res, next) => {
-    app.use((req, res, next) => {
+  app.use((req, res, next) => {
       for (const [header, value] of Object.entries(SECURITY_HEADERS)) {
         res.setHeader(header, value);
       }
@@ -135,8 +134,7 @@ async function startServer() {
       });
     });
 
-    app.post('/api/media/session-token', (req, res) => {
-      app.post('/api/media/session-token', async (req, res) => {
+    app.post('/api/media/session-token', async (req, res) => {
         const idToken = extractBearerToken(req.headers.authorization);
         if (!idToken) {
           res.status(401).json({ error: 'Missing Firebase Authorization Bearer token.' });
