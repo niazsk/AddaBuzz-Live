@@ -18,6 +18,7 @@ import {
   subscribeRewardProfile,
 } from '../../lib/firestoreService';
 import { CHECK_IN_REWARDS, REWARD_TASKS, rewardDayKey } from '../../rewards/config';
+import { RewardGuide } from './RewardGuide';
 
 interface RewardViewProps {
   currentUser: UserProfile;
@@ -123,6 +124,8 @@ export const RewardView: React.FC<RewardViewProps> = ({
           </span>
         </span>
       </div>
+
+      <RewardGuide />
 
       {/* Daily Check-In */}
       <section className="rounded-2xl bg-[#111420] border border-white/[0.08] p-4 space-y-3">
