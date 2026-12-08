@@ -19,6 +19,8 @@ import {
 } from '../../lib/firestoreService';
 import { CHECK_IN_REWARDS, REWARD_TASKS, rewardDayKey } from '../../rewards/config';
 import { RewardGuide } from './RewardGuide';
+import { CommissionRewardView } from './CommissionRewardView';
+import { MultiGuestRewardView } from './MultiGuestRewardView';
 
 interface RewardViewProps {
   currentUser: UserProfile;
@@ -44,6 +46,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
 }) => {
   const [profile, setProfile] = useState<RewardProfile | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [rewardTab, setRewardTab] = useState<'CENTER' | 'COMMISSION' | 'MULTIGUEST'>('CENTER');
 
   useEffect(() => {
     let cancelled = false;
@@ -99,6 +102,53 @@ export const RewardView: React.FC<RewardViewProps> = ({
     }
   };
 
+  const rewardTabs = (
+    <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/[0.08] bg-[#111420] p-1">
+      {[
+        { id: 'CENTER', label: 'Reward Center' },
+        { id: 'COMMISSION', label: 'Commission' },
+        { id: 'MULTIGUEST', label: 'Broad Reward' },
+      ].map((tabDef) => (
+        <button
+          key={tabDef.id}
+          type="button"
+          onClick={() => setRewardTab(tabDef.id as typeof rewardTab)}
+          className={`rounded-xl px-1.5 py-2 text-[10.5px] font-bold transition-colors ${
+            rewardTab === tabDef.id
+              ? 'bg-violet-500/20 text-violet-200'
+              : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          {tabDef.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (rewardTab === 'COMMISSION') {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4 pb-12">
+        <button type="button" onClick={() => setRewardTab('CENTER')} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white">
+          <ArrowLeft className="h-3.5 w-3.5" /> Reward
+        </button>
+        {rewardTabs}
+        <CommissionRewardView currentUser={currentUser} />
+      </div>
+    );
+  }
+
+  if (rewardTab === 'MULTIGUEST') {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4 pb-12">
+        <button type="button" onClick={() => setRewardTab('CENTER')} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white">
+          <ArrowLeft className="h-3.5 w-3.5" /> Reward
+        </button>
+        {rewardTabs}
+        <MultiGuestRewardView currentUser={currentUser} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5 pb-12 max-w-2xl mx-auto">
       <div className="flex items-center gap-3">
@@ -124,6 +174,8 @@ export const RewardView: React.FC<RewardViewProps> = ({
           </span>
         </span>
       </div>
+
+      {rewardTabs}
 
       <RewardGuide />
 
