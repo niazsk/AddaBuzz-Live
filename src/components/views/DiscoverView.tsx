@@ -5,6 +5,7 @@ import { ROOM_CATEGORIES } from '../../data/previewData';
 import { RoomCard } from '../cards/RoomCard';
 import { MediaImage } from '../ui/MediaImage';
 import { Avatar } from '../ui/Avatar';
+import { HomeBanner } from '../ui/HomeBanner';
 
 interface DiscoverViewProps {
   rooms: LiveRoom[];
@@ -88,6 +89,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
   return (
     <div className="space-y-6 pb-8">
+      <HomeBanner />
+
       {/* Page header */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
