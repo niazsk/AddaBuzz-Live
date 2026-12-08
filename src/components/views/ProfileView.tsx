@@ -743,38 +743,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {renderSectionHeading('Creator & Social')}
           <div className="grid grid-cols-4 gap-2">
             {CREATOR_TILES.map(renderTile)}
-            {(currentUser.accountType === 'SP' || isBdAgent) && (
-              <button
-                key="sp-reward"
-                type="button"
-                onClick={() => onOpenSection('agency-reward')}
-                className="group flex flex-col items-center gap-2 rounded-2xl px-1 py-3 transition-colors hover:bg-white/[0.035] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
-              >
-                <span className="relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-violet-300 via-purple-500 to-fuchsia-600 ring-1 ring-white/20 shadow-lg shadow-violet-500/40 transition-transform duration-200 group-hover:scale-105">
-                  <span aria-hidden="true" className="absolute inset-0 rounded-full bg-gradient-to-b from-white/35 via-white/0 to-black/15" />
-                  <Crown className="relative h-[18px] w-[18px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
-                </span>
-                <span className="text-center text-[10.5px] font-medium leading-tight text-slate-300 transition-colors group-hover:text-white">
-                  SP Reward
-                </span>
-              </button>
-            )}
-            {currentUser.accountType === 'AGENT' && (
-              <button
-                key="agent-reward"
-                type="button"
-                onClick={() => onOpenSection('agency-reward')}
-                className="group flex flex-col items-center gap-2 rounded-2xl px-1 py-3 transition-colors hover:bg-white/[0.035] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
-              >
-                <span className="relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-emerald-300 via-teal-500 to-cyan-600 ring-1 ring-white/20 shadow-lg shadow-emerald-500/40 transition-transform duration-200 group-hover:scale-105">
-                  <span aria-hidden="true" className="absolute inset-0 rounded-full bg-gradient-to-b from-white/35 via-white/0 to-black/15" />
-                  <BadgeCheck className="relative h-[18px] w-[18px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
-                </span>
-                <span className="text-center text-[10.5px] font-medium leading-tight text-slate-300 transition-colors group-hover:text-white">
-                  Agent Reward
-                </span>
-              </button>
-            )}
             {currentUser.accountType === 'USER' && (
               <button
                 key="my-reward"
