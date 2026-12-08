@@ -4127,6 +4127,18 @@ export async function bumpRewardProgress(
   }
 }
 
+export async function fetchDailyRewardEarning(
+  uid: string,
+  day: string
+): Promise<{ coinReward: number; diamondReward: number } | null> {
+  const snap = await getDoc(doc(db, 'dailyRewardEarnings', `${uid}_${day}`));
+  if (!snap.exists()) return null;
+  return {
+    coinReward: Number(snap.data().coinReward ?? 0),
+    diamondReward: Number(snap.data().diamondReward ?? 0),
+  };
+}
+
 export async function claimReward(
   uid: string,
   kind: 'checkin' | RewardTaskId

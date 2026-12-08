@@ -14,6 +14,7 @@ import {
   fetchUserProfile,
 } from '../../lib/firestoreService';
 import { Avatar } from '../ui/Avatar';
+import { RewardTrackingView } from './RewardTrackingView';
 
 interface MyAgentViewProps {
   currentUser: UserProfile | null;
@@ -153,6 +154,9 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
           <h1 className="font-display text-lg font-bold text-white">My Agent</h1>
         </div>
       </div>
+
+      {/* Live Reward tracking for SP/Agent */}
+      <RewardTrackingView currentUser={currentUser} />
 
       {/* Current agent info */}
       {currentAgent && (
