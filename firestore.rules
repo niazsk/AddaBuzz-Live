@@ -428,6 +428,64 @@ service cloud.firestore {
         data.principalWithdrawn == false;
     }
 
+    // Commission Reward (SP / Agent only, 30-day term). The doc proves the
+    // agency reached its deposit tier, and its 30-day window is what blocks a
+    // second reward from being taken before the first one ends.
+    function isValidCommissionReward(data, uid) {
+      return data.keys().hasAll([
+          'ownerUid', 'role', 'accumulatedDeposit', 'tierLevel',
+          'startedAt', 'termEndsAt', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'role', 'accumulatedDeposit', 'tierLevel',
+          'startedAt', 'termEndsAt', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid == uid &&
+        isValidId(data.ownerUid) &&
+        data.role in ['SP', 'AGENT'] &&
+        get(/databases/$(database)/documents/users/$(uid)).data.accountType == data.role &&
+        data.accumulatedDeposit is int && data.accumulatedDeposit > 0 &&
+        data.tierLevel is int && data.tierLevel >= 1 && data.tierLevel <= 5 &&
+        data.startedAt is timestamp &&
+        data.termEndsAt is timestamp &&
+        data.termEndsAt == data.startedAt + duration.value(30, 'd') &&
+        data.startedAt >= request.time - duration.value(1, 'h') &&
+        data.status in ['ACTIVE', 'COMPLETED'] &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    // First-tier deposit gate: SP needs 8 lakh, Agent needs 6 lakh.
+    function commissionRewardQualifies(accumulatedDeposit, role) {
+      return role == 'SP'
+        ? accumulatedDeposit >= 800000
+        : accumulatedDeposit >= 600000;
+    }
+
+    // Multi-Guest Broad Reward (SP / Agent / User, 15-day term).
+    function isValidMultiGuestReward(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'depositRecordId', 'tierAmount', 'startedAt', 'termEndsAt',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'depositRecordId', 'tierAmount', 'startedAt', 'termEndsAt',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        isValidId(data.depositRecordId) &&
+        data.tierAmount is int && data.tierAmount in [3000, 7000, 15000] &&
+        data.startedAt is timestamp &&
+        data.termEndsAt is timestamp &&
+        data.termEndsAt == data.startedAt + duration.value(15, 'd') &&
+        data.startedAt >= request.time - duration.value(1, 'h') &&
+        data.status in ['ACTIVE', 'CLOSED'] &&
+        exists(/databases/$(database)/documents/depositVaults/$(uid)/records/$(data.depositRecordId)) &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
     // Owner preferences: UI language + notification toggles. No PII, no
     // balances — only the signed-in owner can read or write their document.
     function isValidUserSettings(data, uid) {
@@ -738,27 +796,34 @@ service cloud.firestore {
 
     // 10% agency share of a member's daily reward, bound to the source's
     // actual earnings document, the qualifying deposit record and its window.
-    function isValidRewardShare(data, shareId) {
+    // Commission Reward shares (30-day term). An SP earns 5% of each Agent's
+    // daily reward and 10% of each Host's daily Broad Reward claim; an Agent
+    // earns 10% of each Host's daily claim. The rate travels with the doc so
+    // the rules can validate it exactly, and the reward is paid in Diamonds.
+    function isValidCommissionShare(data, shareId) {
       return data.keys().hasAll([
           'shareId', 'recipientUid', 'recipientRole', 'sourceUid', 'sourceRole',
           'sourceUsername', 'sourceDisplayName', 'day', 'baseCoin', 'baseDiamond',
-          'shareCoin', 'shareDiamond', 'depositRecordId', 'windowStartMillis', 'windowEndMillis',
-          'createdAt'
+          'shareCoin', 'shareDiamond', 'percent', 'depositRecordId',
+          'windowStartMillis', 'windowEndMillis', 'createdAt'
         ]) &&
         data.keys().hasOnly([
           'shareId', 'recipientUid', 'recipientRole', 'sourceUid', 'sourceRole',
           'sourceUsername', 'sourceDisplayName', 'day', 'baseCoin', 'baseDiamond',
-          'shareCoin', 'shareDiamond', 'depositRecordId', 'windowStartMillis', 'windowEndMillis',
-          'createdAt'
+          'shareCoin', 'shareDiamond', 'percent', 'depositRecordId',
+          'windowStartMillis', 'windowEndMillis', 'createdAt'
         ]) &&
         data.shareId == shareId &&
         shareId == 'rs_' + data.recipientUid + '_' + data.sourceUid + '_' + data.day &&
         data.recipientUid == request.auth.uid &&
-        data.recipientRole in ['SP', 'AGENT', 'BD Agent'] &&
+        data.recipientRole in ['SP', 'AGENT'] &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == data.recipientRole &&
+        // Exact rate: SP takes 5% of Agents and 10% of Hosts; Agent 10% of Hosts.
+        ((data.recipientRole == 'SP' && data.sourceRole == 'AGENT' && data.percent == 5) ||
+          (data.recipientRole == 'SP' && data.sourceRole == 'HOST' && data.percent == 10) ||
+          (data.recipientRole == 'AGENT' && data.sourceRole == 'HOST' && data.percent == 10)) &&
         isValidId(data.sourceUid) && data.sourceUid != data.recipientUid &&
         data.sourceRole in ['AGENT', 'HOST'] &&
-        (data.recipientRole == 'SP' || data.sourceRole == 'HOST') &&
         (
           (data.sourceRole == 'HOST' &&
             get(/databases/$(database)/documents/users/$(data.sourceUid)).data.isHost == true) ||
@@ -773,12 +838,12 @@ service cloud.firestore {
         data.baseCoin + data.baseDiamond > 0 &&
         get(/databases/$(database)/documents/dailyRewardEarnings/$(data.sourceUid + '_' + data.day)).data.coinReward == data.baseCoin &&
         get(/databases/$(database)/documents/dailyRewardEarnings/$(data.sourceUid + '_' + data.day)).data.diamondReward == data.baseDiamond &&
-        data.shareCoin is int && data.shareCoin >= 0 &&
-        data.shareCoin * 10 <= data.baseCoin &&
-        (data.shareCoin + 1) * 10 > data.baseCoin &&
+        // Commission is paid only in Diamonds, at the exact rate.
+        data.shareCoin == 0 &&
         data.shareDiamond is int && data.shareDiamond >= 0 &&
-        data.shareDiamond * 10 <= data.baseDiamond &&
-        (data.shareDiamond + 1) * 10 > data.baseDiamond &&
+        data.shareDiamond == (data.baseDiamond * data.percent) / 100 &&
+        data.shareDiamond > 0 &&
+        // The agency's deposit tier must cover this rate.
         isValidId(data.depositRecordId) &&
         exists(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)) &&
         get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.principalWithdrawn == false &&
@@ -790,10 +855,9 @@ service cloud.firestore {
         ) &&
         data.windowStartMillis is int && data.windowStartMillis > 0 &&
         data.windowEndMillis is int &&
-        data.windowEndMillis == data.windowStartMillis + 1296000000 &&
-        data.windowEndMillis - data.windowStartMillis == 1296000000 &&
+        data.windowEndMillis == data.windowStartMillis + 2592000000 &&
         request.time >= get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.createdAt &&
-        request.time <= get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.createdAt + duration.value(15, 'd') &&
+        request.time <= get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.createdAt + duration.value(30, 'd') &&
         data.createdAt == request.time;
     }
 
@@ -2556,8 +2620,53 @@ service cloud.firestore {
         isValidId(shareId) &&
         (isSuperAgent() || isAgent()) &&
         isAgencyOfUser(incoming().sourceUid) &&
-        isValidRewardShare(incoming(), shareId);
+        isValidCommissionShare(incoming(), shareId);
       allow update, delete: if false;
+    }
+
+    // Commission Reward: ONE active reward per SP/Agent at a time (30 days).
+    // The doc is created when the agency reaches its deposit tier and may be
+    // restarted only after the previous term ended, which is what guarantees
+    // the "one at a time" rule.
+    match /commissionRewards/{ownerUid} {
+      allow get, list: if isValidId(ownerUid) &&
+        (isOwner(ownerUid) || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(ownerUid) &&
+        isOwner(ownerUid) &&
+        isValidCommissionReward(incoming(), ownerUid) &&
+        get(/databases/$(database)/documents/users/$(ownerUid)).data.accountType in ['SP', 'AGENT', 'BD Agent'] &&
+        commissionRewardQualifies(incoming().accumulatedDeposit, incoming().role) &&
+        !exists(/databases/$(database)/documents/commissionRewards/$(ownerUid));
+      allow update: if isVerifiedUser() &&
+        isValidId(ownerUid) &&
+        isOwner(ownerUid) &&
+        isValidCommissionReward(incoming(), ownerUid) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().role == existing().role &&
+        // Restarting is allowed only once the previous 30-day term has ended.
+        request.time > existing().termEndsAt &&
+        commissionRewardQualifies(incoming().accumulatedDeposit, incoming().role);
+      allow delete: if isAdmin();
+    }
+
+    // Multi-Guest Broad Reward lock: one active reward per user at a time.
+    // Updated only by the owner while the 15-day term is running.
+    match /multiGuestRewards/{uid} {
+      allow get, list: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(uid) &&
+        isOwner(uid) &&
+        isValidMultiGuestReward(incoming(), uid) &&
+        !exists(/databases/$(database)/documents/multiGuestRewards/$(uid));
+      allow update: if isVerifiedUser() &&
+        isValidId(uid) &&
+        isOwner(uid) &&
+        isValidMultiGuestReward(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        // The lock only opens once the current term has ended.
+        request.time > existing().termEndsAt;
+      allow delete: if isAdmin();
     }
 
     // Platform announcements (admin-published, public read)

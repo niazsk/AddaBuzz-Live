@@ -9,10 +9,11 @@ import {
   DEPOSIT_REWARD_TIERS,
   DEPOSIT_TERM_DAYS,
 } from '../../lib/depositPolicy';
-import { DepositRecord, subscribeDepositRecords } from '../../lib/firestoreService';
+import { DepositRecord, MultiGuestRewardDoc, subscribeDepositRecords, subscribeMultiGuestReward, takeMultiGuestReward } from '../../lib/firestoreService';
 
 interface MultiGuestRewardViewProps {
   currentUser: UserProfile;
+  onToast?: (title: string, desc?: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
 }
 
 /**
@@ -20,17 +21,40 @@ interface MultiGuestRewardViewProps {
  * conditions and the Diamond tier table. The user's deposit records come from
  * the existing vault subscription - no new collection or rule.
  */
-export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({ currentUser }) => {
+export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({ currentUser, onToast }) => {
   const [records, setRecords] = useState<DepositRecord[]>([]);
+  const [lock, setLock] = useState<MultiGuestRewardDoc | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     return subscribeDepositRecords(currentUser.uid, setRecords);
   }, [currentUser.uid]);
 
+  useEffect(() => subscribeMultiGuestReward(currentUser.uid, setLock), [currentUser.uid]);
+
   const active = records.filter((r) => !r.principalWithdrawn);
   const accumulated = active.reduce((sum, r) => sum + r.amount, 0);
   const activeMs = DAILY_ACTIVE_REQUIRED_MS;
   const formatLakh = (n: number) => `${(n / 100000).toLocaleString('en-US')} লাখ`;
+
+  // A deposit qualifies once matured and not yet rewarded.
+  const matured = records.filter(
+    (r) => !r.principalWithdrawn && !r.rewardCredited && Date.now() >= r.maturesAt
+  );
+  const lockedUntil = lock?.termEndsAt?.getTime() ?? 0;
+  const locked = lockedUntil > Date.now();
+
+  const handleTake = async (record: DepositRecord) => {
+    setBusy(true);
+    try {
+      await takeMultiGuestReward(currentUser, record);
+      onToast?.('Broad Reward শুরু হয়েছে', '১৫ দিনের মেয়াদ চলছে — Wallet → Deposit থেকে Diamond claim করুন।', 'success');
+    } catch (err) {
+      onToast?.('নেওয়া গেল না', err instanceof Error ? err.message : 'আবার চেষ্টা করুন।', 'warning');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -57,6 +81,28 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({ curr
             <p className="text-[10px] uppercase tracking-wide text-slate-400">সক্রিয় deposit</p>
             <p className="text-xs font-bold text-white">{active.length} টি</p>
           </div>
+
+          {/* Actions */}
+          {locked && (
+            <p className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.08] px-3 py-2.5 text-[11px] text-emerald-200">
+              ✅ একটি Broad Reward চলছে ({lock?.tierAmount.toLocaleString()} Diamond) — মেয়াদ শেষে নতুনটি নেওয়া যাবে।
+            </p>
+          )}
+          {!locked && matured.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleTake(matured[0])}
+              disabled={busy}
+              className="w-full h-11 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-sm font-bold text-[#04120D] disabled:opacity-50"
+            >
+              {busy ? '…' : 'Broad Reward নিন (১৫ দিন মেয়াদ)'}
+            </button>
+          )}
+          {!locked && matured.length === 0 && (
+            <p className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-[11px] text-slate-400">
+              ১৫ দিন পর matured deposit হলে এখান থেকে Broad Reward নিতে পারবেন। Diamond claim Wallet → Deposit ট্যাবে হয়।
+            </p>
+          )}
         </div>
       </section>
 

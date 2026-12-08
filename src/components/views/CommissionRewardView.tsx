@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BadgeCheck, CalendarClock, Coins, Percent } from 'lucide-react';
 import { UserProfile } from '../../types/app';
 import { PageBanner } from '../ui/PageBanner';
+import type { DepositRecord } from '../../lib/firestoreService';
 import {
   agencySharePercent,
   agencyTierLevel,
@@ -12,11 +13,17 @@ import {
 } from '../../lib/depositPolicy';
 import {
   AgencyRewardShareStatus,
+  CommissionRewardDoc,
+  claimCommissionRewardMaturity,
   fetchAgencyRewardShareStatus,
+  startCommissionReward,
+  subscribeCommissionReward,
+  subscribeDepositRecords,
 } from '../../lib/firestoreService';
 
 interface CommissionRewardViewProps {
   currentUser: UserProfile;
+  onToast?: (title: string, desc?: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
 }
 
 /**
@@ -24,8 +31,11 @@ interface CommissionRewardViewProps {
  * sub-commission rates and the 5% maturity. Data comes from the existing
  * reward-share status helper - no new collection or rule.
  */
-export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ currentUser }) => {
+export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ currentUser, onToast }) => {
   const [status, setStatus] = useState<AgencyRewardShareStatus | null>(null);
+  const [reward, setReward] = useState<CommissionRewardDoc | null>(null);
+  const [deposits, setDeposits] = useState<DepositRecord[]>([]);
+  const [busy, setBusy] = useState(false);
 
   const role =
     currentUser.accountType === 'SP'
@@ -39,7 +49,45 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
     void fetchAgencyRewardShareStatus(currentUser)
       .then(setStatus)
       .catch(() => setStatus(null));
-  }, [currentUser.uid]);
+  }, [currentUser.uid, role]);
+
+  useEffect(() => subscribeCommissionReward(currentUser.uid, setReward), [currentUser.uid]);
+
+  useEffect(() => {
+    if (!role) return;
+    return subscribeDepositRecords(currentUser.uid, setDeposits);
+  }, [currentUser.uid, role]);
+
+  const nowMs = Date.now();
+  const termActive = reward !== null && (reward.termEndsAt?.getTime() ?? 0) > nowMs;
+  const termEnded = reward !== null && (reward.termEndsAt?.getTime() ?? 0) <= nowMs;
+  const daysLeft = termActive
+    ? Math.max(0, Math.ceil(((reward?.termEndsAt?.getTime() ?? 0) - nowMs) / AGENCY_DEPOSIT_TERM_DAYS / (24 * 60 * 60 * 1000)))
+    : 0;
+
+  const handleStart = async () => {
+    setBusy(true);
+    try {
+      await startCommissionReward(currentUser, deposits);
+      onToast?.('Commission Reward শুরু হয়েছে', '৩০ দিনের মেয়াদ শুরু — এখন থেকে প্রতিদিন কমিশন পাবেন।', 'success');
+    } catch (err) {
+      onToast?.('শুরু করা গেল না', err instanceof Error ? err.message : 'আবার চেষ্টা করুন।', 'warning');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleMaturity = async () => {
+    setBusy(true);
+    try {
+      const result = await claimCommissionRewardMaturity(currentUser);
+      onToast?.('Maturity Reward পাওয়া গেল', `+${result.diamonds.toLocaleString()} Diamond যোগ হয়েছে।`, 'success');
+    } catch (err) {
+      onToast?.('Claim করা গেল না', err instanceof Error ? err.message : 'আবার চেষ্টা করুন।', 'warning');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const tiers = role === 'SP' ? SP_DEPOSIT_TIERS : AGENT_DEPOSIT_TIERS;
   const formatLakh = (n: number) => `${(n / 100000).toLocaleString('en-US')} লাখ`;
@@ -76,11 +124,45 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
             <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
               <p className="text-[10px] uppercase tracking-wide text-slate-400">মেয়াদ বাকি</p>
               <p className="text-xs font-bold text-white">
-                {status?.qualifies ? `${status.daysRemaining} দিন` : '—'}
+                {termActive ? `${daysLeft} দিন` : status?.qualifies ? `${status.daysRemaining} দিন` : '—'}
               </p>
             </div>
           </div>
         )}
+
+        {/* Actions */}
+        <div className="space-y-2">
+          {!reward && (
+            <button
+              type="button"
+              onClick={() => void handleStart()}
+              disabled={busy}
+              className="w-full h-11 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-sm font-bold text-[#111420] disabled:opacity-50"
+            >
+              {busy ? '…' : 'Commission Reward শুরু করুন'}
+            </button>
+          )}
+          {termActive && (
+            <p className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.08] px-3 py-2.5 text-[11px] text-emerald-200">
+              ✅ চালু আছে — ৩০ দিন পর্যন্ত প্রতিদিন কমিশন যোগ হবে। মেয়াদ শেষ হওয়ার পর্যন্ত আরেকটি নেওয়া যাবে না।
+            </p>
+          )}
+          {termEnded && reward?.status === 'ACTIVE' && (
+            <button
+              type="button"
+              onClick={() => void handleMaturity()}
+              disabled={busy}
+              className="w-full h-11 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-sm font-bold text-[#04120D] disabled:opacity-50"
+            >
+              {busy ? '…' : '৩০ দিনের মেয়াদ শেষ — ৫% Diamond নিন'}
+            </button>
+          )}
+          {reward?.status === 'CLOSED' && (
+            <p className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-[11px] text-slate-400">
+              এই মেয়াদের Reward পাওয়া হয়েছে। নতুন Deposit টিয়ারে পৌঁছালে আবার শুরু করা যাবে।
+            </p>
+          )}
+        </div>
       </section>
 
       <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-3">

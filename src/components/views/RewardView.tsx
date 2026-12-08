@@ -131,7 +131,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
           <ArrowLeft className="h-3.5 w-3.5" /> Reward
         </button>
         {rewardTabs}
-        <CommissionRewardView currentUser={currentUser} />
+        <CommissionRewardView currentUser={currentUser} onToast={onToast} />
       </div>
     );
   }
@@ -143,7 +143,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
           <ArrowLeft className="h-3.5 w-3.5" /> Reward
         </button>
         {rewardTabs}
-        <MultiGuestRewardView currentUser={currentUser} />
+        <MultiGuestRewardView currentUser={currentUser} onToast={onToast} />
       </div>
     );
   }

@@ -54,6 +54,8 @@ import {
   agencyShareWindowEndMs,
   agencyTierLevel,
   computeAgencyShareAmounts,
+  commissionRewardMaturityDiamonds,
+  commissionRewardTermEndMs,
   computeDepositReward,
   depositTierClaim,
   DEPOSIT_BONUS_PERCENT,
@@ -4273,6 +4275,9 @@ export interface DepositRecord {
   rewardWindowEndsAt: number;
   rewardCredited: boolean;
   principalWithdrawn: boolean;
+  /** Multi-Guest Broad Reward tier claim state. */
+  tierClaimed: boolean;
+  tierClaimAmount: number;
 }
 
 function tsToMs(value: unknown): number {
@@ -4294,6 +4299,8 @@ function mapDepositRecord(d: DocumentSnapshot): DepositRecord {
     rewardWindowEndsAt: tsToMs(data.rewardWindowEndsAt),
     rewardCredited: Boolean(data.rewardCredited ?? false),
     principalWithdrawn: Boolean(data.principalWithdrawn ?? false),
+    tierClaimed: Boolean(data.tierClaimed ?? false),
+    tierClaimAmount: Number(data.tierClaimAmount ?? 0),
   };
 }
 
@@ -4801,6 +4808,215 @@ async function resolveAgencyShareMembers(
   );
 }
 
+// ---------------------------------------------------------------------------
+// Commission Reward (SP / Agent, 30-day term)
+// ---------------------------------------------------------------------------
+
+export interface CommissionRewardDoc {
+  ownerUid: string;
+  role: 'SP' | 'AGENT';
+  accumulatedDeposit: number;
+  tierLevel: number;
+  startedAt: Date | null;
+  termEndsAt: Date | null;
+  status: 'ACTIVE' | 'CLOSED';
+}
+
+function mapCommissionReward(d: DocumentData): CommissionRewardDoc {
+  return {
+    ownerUid: String(d.ownerUid ?? ''),
+    role: (d.role as 'SP' | 'AGENT') ?? 'AGENT',
+    accumulatedDeposit: Number(d.accumulatedDeposit ?? 0),
+    tierLevel: Number(d.tierLevel ?? 0),
+    startedAt: d.startedAt instanceof Timestamp ? d.startedAt.toDate() : null,
+    termEndsAt: d.termEndsAt instanceof Timestamp ? d.termEndsAt.toDate() : null,
+    status: (d.status as 'ACTIVE' | 'CLOSED') ?? 'ACTIVE',
+  };
+}
+
+export function subscribeCommissionReward(
+  uid: string,
+  onData: (reward: CommissionRewardDoc | null) => void
+): Unsubscribe {
+  return listenWithRetry(
+    doc(db, 'commissionRewards', uid),
+    (snap) => onData(snap.exists() ? mapCommissionReward(snap.data()) : null),
+    () => onData(null)
+  );
+}
+
+/**
+ * Starts (or restarts after the term ended) the caller's Commission Reward.
+ * The rules reject a second write while the 30-day term is still running, so
+ * the "one at a time" rule is enforced server-side.
+ */
+export async function startCommissionReward(
+  user: UserProfile,
+  depositRecords: DepositRecord[]
+): Promise<void> {
+  if (user.accountType !== 'SP' && user.accountType !== 'AGENT') {
+    throw new Error('Commission Reward is only for SP and Agent accounts.');
+  }
+  const role = user.accountType === 'SP' ? 'SP' : 'AGENT';
+  const ref = doc(db, 'commissionRewards', user.uid);
+  const accumulatedDeposit = depositRecords.reduce((sum, r) => sum + r.amount, 0);
+  const tierLevel = agencyTierLevel(role, accumulatedDeposit);
+
+  if (tierLevel === 0) {
+    const min = role === 'SP' ? 800000 : 600000;
+    throw new Error(
+      `Deposit ${min.toLocaleString('en-US')} Coins to unlock the Commission Reward.`
+    );
+  }
+
+  const snap = await getDoc(ref);
+  const existing = snap.exists() ? snap.data() : null;
+  const nowMs = Date.now();
+  if (existing) {
+    const endMs = existing.termEndsAt instanceof Timestamp ? existing.termEndsAt.toMillis() : 0;
+    if (endMs > nowMs) throw new Error('Your Commission Reward term is still running.');
+  }
+
+  await setDoc(ref, {
+    ownerUid: user.uid,
+    role,
+    accumulatedDeposit,
+    tierLevel,
+    startedAt: Timestamp.fromMillis(nowMs),
+    termEndsAt: Timestamp.fromMillis(commissionRewardTermEndMs(nowMs)),
+    status: 'ACTIVE',
+    createdAt: Timestamp.fromMillis(nowMs),
+    updatedAt: Timestamp.fromMillis(nowMs),
+  });
+}
+
+/** Pays the 30-day maturity: 5% of the accumulated deposit, in Diamonds. */
+export async function claimCommissionRewardMaturity(
+  user: UserProfile
+): Promise<{ diamonds: number }> {
+  const ref = doc(db, 'commissionRewards', user.uid);
+  const walletRef = doc(db, 'wallets', user.uid);
+  const ledgerKey = `crw_${user.uid}`;
+  const ledgerRef = doc(db, 'wallets', user.uid, 'transactions', ledgerKey);
+
+  const reward = await getDoc(ref);
+  if (!reward.exists()) throw new Error('No Commission Reward found.');
+  const data = reward.data();
+  if (data.status === 'CLOSED') throw new Error('Commission Reward already settled.');
+  const endMs = data.termEndsAt instanceof Timestamp ? data.termEndsAt.toMillis() : 0;
+  if (Date.now() < endMs) throw new Error('The 30-day term has not ended yet.');
+
+  const diamonds = commissionRewardMaturityDiamonds(Number(data.accumulatedDeposit ?? 0));
+  if (diamonds <= 0) throw new Error('Nothing to claim.');
+
+  const existing = await getDoc(ledgerRef);
+  if (existing.exists()) {
+    await setDoc(ref, { status: 'CLOSED', updatedAt: serverTimestamp() }, { merge: true });
+    throw new Error('Commission Reward already settled.');
+  }
+
+  await runTransaction(db, async (tx) => {
+    const [walletSnap, ledgerSnap, rewardSnap] = await Promise.all([
+      tx.get(walletRef),
+      tx.get(ledgerRef),
+      tx.get(ref),
+    ]);
+    if (ledgerSnap.exists() || !walletSnap.exists() || !rewardSnap.exists()) return;
+    const cur = Number(walletSnap.data().diamondBalance ?? 0);
+    tx.update(walletRef, {
+      diamondBalance: cur + diamonds,
+      updatedAt: serverTimestamp(),
+    });
+    tx.update(ref, { status: 'CLOSED', updatedAt: serverTimestamp() });
+    tx.set(ledgerRef, {
+      transactionId: ledgerKey,
+      uid: user.uid,
+      currency: 'DIAMOND',
+      direction: 'CREDIT',
+      amount: diamonds,
+      reason: 'Commission Reward (30-day) maturity',
+      counterparty: 'AddaBuzz Platform',
+      idempotencyKey: ledgerKey,
+      createdAt: serverTimestamp(),
+    });
+  });
+
+  return { diamonds };
+}
+
+// ---------------------------------------------------------------------------
+// Multi-Guest Broad Reward lock (SP / Agent / User, 15-day term)
+// ---------------------------------------------------------------------------
+
+export interface MultiGuestRewardDoc {
+  uid: string;
+  depositRecordId: string;
+  tierAmount: number;
+  startedAt: Date | null;
+  termEndsAt: Date | null;
+  status: 'ACTIVE' | 'CLOSED';
+}
+
+function mapMultiGuestReward(d: DocumentData): MultiGuestRewardDoc {
+  return {
+    uid: String(d.uid ?? ''),
+    depositRecordId: String(d.depositRecordId ?? ''),
+    tierAmount: Number(d.tierAmount ?? 0),
+    startedAt: d.startedAt instanceof Timestamp ? d.startedAt.toDate() : null,
+    termEndsAt: d.termEndsAt instanceof Timestamp ? d.termEndsAt.toDate() : null,
+    status: (d.status as 'ACTIVE' | 'CLOSED') ?? 'ACTIVE',
+  };
+}
+
+export function subscribeMultiGuestReward(
+  uid: string,
+  onData: (reward: MultiGuestRewardDoc | null) => void
+): Unsubscribe {
+  return listenWithRetry(
+    doc(db, 'multiGuestRewards', uid),
+    (snap) => onData(snap.exists() ? mapMultiGuestReward(snap.data()) : null),
+    () => onData(null)
+  );
+}
+
+/**
+ * Marks the Multi-Guest Broad Reward as taken for a matured deposit.
+ * The rules reject the write while the previous 15-day term is running.
+ */
+export async function takeMultiGuestReward(
+  user: UserProfile,
+  record: DepositRecord
+): Promise<void> {
+  if (record.uid !== user.uid) throw new Error('This deposit is not yours.');
+  if (record.principalWithdrawn) throw new Error('This deposit is closed.');
+  if (Date.now() < record.maturesAt) throw new Error('The 15-day deposit has not matured yet.');
+  if (record.tierClaimed) throw new Error('This deposit reward has already been claimed.');
+
+  const ref = doc(db, 'multiGuestRewards', user.uid);
+  const existing = await getDoc(ref);
+  if (existing.exists()) {
+    const endMs =
+      existing.data().termEndsAt instanceof Timestamp
+        ? (existing.data().termEndsAt as Timestamp).toMillis()
+        : 0;
+    if (endMs > Date.now()) {
+      throw new Error('One Multi-Guest Broad Reward at a time — finish the current term first.');
+    }
+  }
+
+  const nowMs = Date.now();
+  await setDoc(ref, {
+    uid: user.uid,
+    depositRecordId: record.recordId,
+    tierAmount: Number(record.tierClaimAmount ?? 0),
+    startedAt: Timestamp.fromMillis(nowMs),
+    termEndsAt: Timestamp.fromMillis(nowMs + DEPOSIT_TERM_DAYS * DAY_MS),
+    status: 'ACTIVE',
+    createdAt: Timestamp.fromMillis(nowMs),
+    updatedAt: Timestamp.fromMillis(nowMs),
+  });
+}
+
 export async function fetchAgencyRewardShareStatus(
   owner: UserProfile | null
 ): Promise<AgencyRewardShareStatus> {
@@ -4893,7 +5109,11 @@ export async function settleAgencyDailyRewardShares(
     const dayEndMs = dayStartMs + AGENCY_SHARE_DAY_MS;
     const deposit = deposits.find((record) => {
       const recordEnd = agencyShareWindowEnd(record);
-      return dayStartMs >= record.createdAt && dayEndMs <= recordEnd;
+      return (
+        dayStartMs >= record.createdAt &&
+        dayEndMs <= recordEnd &&
+        record.amount >= agencyShareThreshold(role)
+      );
     });
     if (!deposit) continue;
     windowStartMs = deposit.createdAt;
@@ -4954,6 +5174,7 @@ export async function settleAgencyDailyRewardShares(
             baseDiamond,
             shareCoin,
             shareDiamond,
+            percent,
             depositRecordId: deposit.recordId,
             windowStartMillis: deposit.createdAt,
             windowEndMillis: windowEndMs,
