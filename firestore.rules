@@ -424,15 +424,15 @@ service cloud.firestore {
         (
           (
             (!('termDays' in data) || data.termDays == 15) &&
-            data.maturesAt >= request.time + duration.value(14, 'd) &&
-            data.maturesAt <= request.time + duration.value(15, 'd) + duration.value(6, 'h) &&
-            data.rewardWindowEndsAt == data.maturesAt + duration.value(15, 'd) &&
+            data.maturesAt >= request.time + duration.value(14, 'd') &&
+            data.maturesAt <= request.time + duration.value(15, 'd') + duration.value(6, 'h') &&
+            data.rewardWindowEndsAt == data.maturesAt + duration.value(15, 'd')
           ) ||
           (
             (('termDays' in data) && data.termDays == 30) &&
-            data.maturesAt >= request.time + duration.value(29, 'd) &&
-            data.maturesAt <= request.time + duration.value(30, 'd) + duration.value(6, 'h) &&
-            data.rewardWindowEndsAt == data.maturesAt + duration.value(30, 'd) &&
+            data.maturesAt >= request.time + duration.value(29, 'd') &&
+            data.maturesAt <= request.time + duration.value(30, 'd') + duration.value(6, 'h') &&
+            data.rewardWindowEndsAt == data.maturesAt + duration.value(30, 'd')
           )
         ) &&
         data.rewardCredited == false &&
