@@ -9,7 +9,7 @@ import {
   DEPOSIT_REWARD_TIERS,
   DEPOSIT_TERM_DAYS,
 } from '../../lib/depositPolicy';
-import { DepositRecord, MultiGuestRewardDoc, subscribeDepositRecords, subscribeMultiGuestReward, takeMultiGuestReward } from '../../lib/firestoreService';
+import { DepositRecord, MultiGuestRewardDoc, claimDepositReward, subscribeDepositRecords, subscribeMultiGuestReward, takeMultiGuestReward } from '../../lib/firestoreService';
 
 interface MultiGuestRewardViewProps {
   currentUser: UserProfile;
@@ -48,9 +48,20 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({ curr
     setBusy(true);
     try {
       await takeMultiGuestReward(currentUser, record);
-      onToast?.('Broad Reward শুরু হয়েছে', '১৫ দিনের মেয়াদ চলছে — Wallet → Deposit থেকে Diamond claim করুন।', 'success');
+      // Broad Reward claim now runs straight from the Reward page: the 5%
+      // deposit reward is credited to the Diamond balance and the tier reward
+      // is applied on top (both idempotent via their ledger receipts) — no
+      // detour to the Wallet → Deposit tab needed anymore.
+      const credited = await claimDepositReward(currentUser.uid, record.recordId);
+      onToast?.(
+        credited > 0 ? 'Broad Reward Claimed!' : 'Already Credited',
+        credited > 0
+          ? `+${credited.toLocaleString()} Diamonds added to your balance.`
+          : 'This deposit reward has already been credited.',
+        credited > 0 ? 'success' : 'info'
+      );
     } catch (err) {
-      onToast?.('নেওয়া গেল না', err instanceof Error ? err.message : 'আবার চেষ্টা করুন।', 'warning');
+      onToast?.('Broad Reward failed', err instanceof Error ? err.message : 'আবার চেষ্টা করুন।', 'warning');
     } finally {
       setBusy(false);
     }
@@ -100,7 +111,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({ curr
           )}
           {!locked && matured.length === 0 && (
             <p className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-[11px] text-slate-400">
-              ১৫ দিন পর matured deposit হলে এখান থেকে Broad Reward নিতে পারবেন। Diamond claim Wallet → Deposit ট্যাবে হয়।
+              ১৫ দিন পর matured deposit হলে এখান থেকে Broad Reward নিলে Diamond claim Reward থেকেই Wallet Balance-এ যোগ হবে।
             </p>
           )}
         </div>
@@ -137,8 +148,8 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({ curr
           </div>
         ))}
         <p className="text-[10.5px] leading-relaxed text-slate-500">
-          Deposit ও claim করুন Wallet → Deposit ট্যাব থেকে। মেয়াদ শেষ না হওয়া পর্যন্ত একটির বেশি
-          Reward নেওয়া যাবে না।
+          Broad Reward নিলে (১৫ দিন মেয়াদের শেষে) Diamond Balance-এ credit হয় এবং tier claim হয়।
+          মেয়াদ শেষ না হওয়া পর্যন্ত একটির বেশি Reward নেওয়া যাবে না।
         </p>
       </section>
     </div>
