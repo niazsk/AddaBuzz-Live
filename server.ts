@@ -20,6 +20,18 @@ import {
   VerifiedFirebaseUser,
   verifyFirebaseIdToken,
 } from './src/lib/firebaseIdToken';
+import {
+  findFirestoreUserByPlatformId,
+  findFirestoreUserByUsername,
+  getFirestoreUser,
+  getFirestoreUserPrivateEmail,
+  isFirestoreAdmin,
+  isSyncableUserDoc,
+  isUserDirectoryConfigured,
+  mapFirestoreUserToRow,
+  rowToPublicProfile,
+  type FirestoreUserDoc,
+} from './src/lib/firestoreUsers';
 import firebaseConfig from './firebase-applet-config.json';
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
@@ -422,6 +434,350 @@ async function startServer() {
         return null;
       }
     };
+
+    // ── User directory: Firebase profile → Supabase read model ───────────
+    // Writes still go to Firestore (rules + wallets unchanged); this API
+    // mirrors one profile at a time and serves unlimited platform-ID /
+    // username lookup plus paginated search. The table is capped at 3,000
+    // rows by a Postgres trigger (supabase/migrations/20261210000000_users.sql).
+    const USER_LIMIT_REACHED = /USER_LIMIT_REACHED/i;
+
+    const isMissingUsersTable = (error: {
+      code?: string;
+      message?: string;
+    } | null): boolean => {
+      if (!error) return false;
+      const code = String(error.code ?? '');
+      const message = String(error.message ?? '');
+      return (
+        code === '42P01' ||
+        code === 'PGRST205' ||
+        /relation .*users.* does not exist/i.test(message) ||
+        /could not find the table .*users/i.test(message)
+      );
+    };
+
+    const userDirectoryUnavailable = (res: express.Response, detail?: string) =>
+      res.status(503).json({
+        error:
+          detail ||
+          'User directory is not ready. Apply supabase/migrations/20261210000000_users.sql first.',
+        code: 'USER_DIRECTORY_NOT_READY',
+      });
+
+    const readUserCapacity = async (sb: SupabaseClient) => {
+      const { data: limitRow, error: limitError } = await sb
+        .from('app_limits')
+        .select('value')
+        .eq('key', 'user_limit')
+        .maybeSingle();
+      if (limitError) {
+        if (isMissingUsersTable(limitError)) return null;
+        throw limitError;
+      }
+      const { count, error: countError } = await sb
+        .from('users')
+        .select('uid', { count: 'exact', head: true });
+      if (countError) {
+        if (isMissingUsersTable(countError)) return null;
+        throw countError;
+      }
+      const limit = Number(limitRow?.value ?? 3000);
+      const used = Number(count ?? 0);
+      return {
+        limit,
+        count: used,
+        remaining: Math.max(0, limit - used),
+        full: used >= limit,
+        ready: true,
+      };
+    };
+
+    const upsertDirectoryUser = async (
+      sb: SupabaseClient,
+      doc: FirestoreUserDoc
+    ): Promise<'inserted' | 'updated' | 'skipped'> => {
+      if (!isSyncableUserDoc(doc)) return 'skipped';
+
+      const { data: existing, error: readError } = await sb
+        .from('users')
+        .select('firestore_updated_at')
+        .eq('uid', doc.uid)
+        .maybeSingle();
+      if (readError && !isMissingUsersTable(readError)) throw readError;
+
+      const existingMs = Date.parse(String(existing?.firestore_updated_at ?? ''));
+      const nextMs = Date.parse(String(doc.updateTime ?? ''));
+      if (
+        Number.isFinite(existingMs) &&
+        Number.isFinite(nextMs) &&
+        existingMs >= nextMs
+      ) {
+        return 'skipped';
+      }
+
+      const row = mapFirestoreUserToRow(doc);
+      const { error: upsertError } = await sb
+        .from('users')
+        .upsert(row, { onConflict: 'uid' });
+      if (upsertError) {
+        if (isMissingUsersTable(upsertError)) {
+          throw Object.assign(new Error('USER_DIRECTORY_NOT_READY'), {
+            code: 'USER_DIRECTORY_NOT_READY',
+          });
+        }
+        if (
+          USER_LIMIT_REACHED.test(upsertError.message ?? '') ||
+          upsertError.code === 'P0001'
+        ) {
+          throw Object.assign(new Error('USER_LIMIT_REACHED'), {
+            code: 'USER_LIMIT_REACHED',
+          });
+        }
+        throw upsertError;
+      }
+
+      // Email lives in userPrivate and is never returned by the API.
+      try {
+        const email = await getFirestoreUserPrivateEmail(doc.uid);
+        if (email) {
+          await sb
+            .from('user_private')
+            .upsert(
+              { uid: doc.uid, email, updated_at: new Date().toISOString() },
+              { onConflict: 'uid' }
+            );
+        }
+      } catch {
+        /* optional mirror — never fail the profile sync for this */
+      }
+
+      return existing ? 'updated' : 'inserted';
+    };
+
+    const syncDirectoryByUid = async (
+      sb: SupabaseClient,
+      uid: string
+    ): Promise<'inserted' | 'updated' | 'skipped' | 'missing'> => {
+      const doc = await getFirestoreUser(uid);
+      if (!doc) return 'missing';
+      return upsertDirectoryUser(sb, doc);
+    };
+
+    app.get('/api/users/capacity', async (_req, res) => {
+      const sb = getDmSupabase();
+      if (!sb) return userDirectoryUnavailable(res, 'Supabase is not configured.');
+      try {
+        const capacity = await readUserCapacity(sb);
+        if (!capacity) return userDirectoryUnavailable(res);
+        res.json(capacity);
+      } catch (err) {
+        console.error('[users] capacity failed:', err);
+        res.status(500).json({ error: 'Could not read user capacity.' });
+      }
+    });
+
+    app.get('/api/users/lookup', async (req, res) => {
+      const callerUid = await requireDmUid(req, res);
+      if (!callerUid) return;
+      const sb = getDmSupabase();
+      if (!sb) return userDirectoryUnavailable(res, 'Supabase is not configured.');
+
+      const raw = String(req.query.q ?? '').trim().replace(/^@+/, '');
+      if (!raw) {
+        res.status(400).json({ error: 'Missing q (platform ID or username).' });
+        return;
+      }
+
+      try {
+        let row: Record<string, unknown> | null = null;
+        const { data, error } = /^\d+$/.test(raw)
+          ? await sb
+              .from('users')
+              .select('*')
+              .eq('platform_id', raw)
+              .maybeSingle()
+          : await sb
+              .from('users')
+              .select('*')
+              .eq('username', raw.toLowerCase())
+              .maybeSingle();
+        if (error) {
+          if (isMissingUsersTable(error)) return userDirectoryUnavailable(res);
+          throw error;
+        }
+        row = (data as Record<string, unknown> | null) ?? null;
+
+        // Re-read from Firestore when the replica is unknown or stale, so a
+        // freshly renamed / promoted user is found immediately.
+        const ageMs = row
+          ? Date.now() - Date.parse(String(row.firestore_updated_at ?? ''))
+          : Number.POSITIVE_INFINITY;
+        if (!row || !Number.isFinite(ageMs) || ageMs > 5 * 60 * 1000) {
+          const fresh = /^\d+$/.test(raw)
+            ? await findFirestoreUserByPlatformId(raw)
+            : await findFirestoreUserByUsername(raw);
+          if (!fresh) {
+            if (row) {
+              res.json({ user: rowToPublicProfile(row as never) });
+            } else {
+              res.status(404).json({ error: 'User not found.' });
+            }
+            return;
+          }
+          await upsertDirectoryUser(sb, fresh);
+          const { data: refreshed, error: refreshError } = await sb
+            .from('users')
+            .select('*')
+            .eq('uid', fresh.uid)
+            .maybeSingle();
+          if (refreshError) {
+            if (isMissingUsersTable(refreshError)) return userDirectoryUnavailable(res);
+            throw refreshError;
+          }
+          row = (refreshed as Record<string, unknown> | null) ?? null;
+        }
+
+        if (!row) {
+          res.status(404).json({ error: 'User not found.' });
+          return;
+        }
+        res.json({ user: rowToPublicProfile(row as never) });
+      } catch (err) {
+        if ((err as { code?: string })?.code === 'USER_DIRECTORY_NOT_READY') {
+          return userDirectoryUnavailable(res);
+        }
+        if ((err as { code?: string })?.code === 'USER_LIMIT_REACHED') {
+          res.status(409).json({
+            error: 'AddaBuzz is full (3,000 members). Please try again later.',
+          });
+          return;
+        }
+        console.error('[users] lookup failed:', err);
+        res.status(500).json({ error: 'User lookup failed.' });
+      }
+    });
+
+    app.get('/api/users/search', async (req, res) => {
+      const callerUid = await requireDmUid(req, res);
+      if (!callerUid) return;
+      const sb = getDmSupabase();
+      if (!sb) return userDirectoryUnavailable(res, 'Supabase is not configured.');
+
+      const raw = String(req.query.q ?? '').trim();
+      if (raw.length < 2) {
+        res.status(400).json({ error: 'Search needs at least 2 characters.' });
+        return;
+      }
+      const page = Math.max(0, Number(req.query.page ?? 0) || 0);
+      const pageSize = Math.min(50, Math.max(1, Number(req.query.pageSize ?? 20) || 20));
+      const term = raw.replace(/[%_,()*\\]/g, ' ').trim();
+      if (!term) {
+        res.json({ users: [], page, pageSize, hasMore: false });
+        return;
+      }
+
+      try {
+        const { data, error } = await sb
+          .from('users')
+          .select('*')
+          .eq('is_suspended', false)
+          .or(
+            `username.ilike.%${term}%,display_name.ilike.%${term}%,platform_id.ilike.%${term}%`
+          )
+          .order('account_type', { ascending: true })
+          .order('display_name', { ascending: true })
+          .range(page * pageSize, page * pageSize + pageSize - 1);
+        if (error) {
+          if (isMissingUsersTable(error)) return userDirectoryUnavailable(res);
+          throw error;
+        }
+        const rows = (data ?? []) as Record<string, unknown>[];
+        res.json({
+          users: rows.map((row) => rowToPublicProfile(row as never)),
+          page,
+          pageSize,
+          hasMore: rows.length === pageSize,
+        });
+      } catch (err) {
+        console.error('[users] search failed:', err);
+        res.status(500).json({ error: 'User search failed.' });
+      }
+    });
+
+    app.get('/api/users/me', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const sb = getDmSupabase();
+      if (!sb) return userDirectoryUnavailable(res, 'Supabase is not configured.');
+      try {
+        const action = await syncDirectoryByUid(sb, uid);
+        if (action === 'missing') {
+          res.status(404).json({ error: 'Profile not found.' });
+          return;
+        }
+        const { data, error } = await sb
+          .from('users')
+          .select('*')
+          .eq('uid', uid)
+          .maybeSingle();
+        if (error) {
+          if (isMissingUsersTable(error)) return userDirectoryUnavailable(res);
+          throw error;
+        }
+        res.json({ user: data ? rowToPublicProfile(data as never) : null });
+      } catch (err) {
+        if ((err as { code?: string })?.code === 'USER_DIRECTORY_NOT_READY') {
+          return userDirectoryUnavailable(res);
+        }
+        console.error('[users] me failed:', err);
+        res.status(500).json({ error: 'Could not load profile.' });
+      }
+    });
+
+    app.post('/api/users/sync', async (req, res) => {
+      const callerUid = await requireDmUid(req, res);
+      if (!callerUid) return;
+      const sb = getDmSupabase();
+      if (!sb) return userDirectoryUnavailable(res, 'Supabase is not configured.');
+
+      const requested = String((req.body as { uid?: unknown })?.uid ?? '').trim();
+      const targetUid = requested || callerUid;
+      if (targetUid !== callerUid) {
+        const admin = await isFirestoreAdmin(callerUid).catch(() => false);
+        if (!admin) {
+          res.status(403).json({ error: 'Only admins can sync another user.' });
+          return;
+        }
+      }
+
+      try {
+        const action = await syncDirectoryByUid(sb, targetUid);
+        if (action === 'missing') {
+          res.status(404).json({ error: 'Profile not found in Firestore.' });
+          return;
+        }
+        res.json({ ok: true, uid: targetUid, action });
+      } catch (err) {
+        if ((err as { code?: string })?.code === 'USER_DIRECTORY_NOT_READY') {
+          return userDirectoryUnavailable(res);
+        }
+        if ((err as { code?: string })?.code === 'USER_LIMIT_REACHED') {
+          res.status(409).json({
+            error: 'AddaBuzz is full (3,000 members). Please try again later.',
+          });
+          return;
+        }
+        console.error('[users] sync failed:', err);
+        res.status(500).json({ error: 'Profile sync failed.' });
+      }
+    });
+
+    if (!isUserDirectoryConfigured()) {
+      console.warn(
+        '[users] FIREBASE_SERVICE_ACCOUNT_KEY missing — directory lookup will return 503.'
+      );
+    }
 
     const broadcastDm = (event: object, uids: string[]) => {
       const data = `data: ${JSON.stringify(event)}\n\n`;

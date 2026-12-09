@@ -14,11 +14,13 @@ import {
   Award,
   ChevronRight,
   Clock,
+  Trash2,
 } from 'lucide-react';
 import { UserProfile, AgencyMemberRecord, AgencyCommissionStoryRecord } from '../../types/app';
 import { Avatar } from '../ui/Avatar';
 import {
   addAgencyMemberDoc,
+  removeAgencyMemberDoc,
   subscribeAgencyMembers,
   subscribeAgencyCommissionStories,
   fetchAgencyRewardShareStatus,
@@ -28,6 +30,10 @@ import {
   type AgencyRewardShareStatus,
   type AgencyShareRole,
 } from '../../lib/firestoreService';
+import {
+  isUserDirectoryIssue,
+  lookupUserByQuery,
+} from '../../lib/userDirectoryService';
 
 interface SuperAgencyManagementViewProps {
   type: 'AGENT' | 'HOST';
@@ -62,6 +68,31 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
   // Add Member State
   const [targetPlatformId, setTargetPlatformId] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<AgencyMemberRecord | null>(null);
+
+  const handleRemoveMember = async (member: AgencyMemberRecord) => {
+    if (!currentUser || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await removeAgencyMemberDoc(currentUser, member);
+      onShowToast(
+        'Removed',
+        `@${member.memberUsername} has been removed from your agency and can join another SP/Agent now.`,
+        'success'
+      );
+      setConfirmRemove(null);
+    } catch (err) {
+      onShowToast(
+        'Remove Failed',
+        err instanceof Error ? err.message : 'Could not remove member.',
+        'error'
+      );
+    } finally {
+      setIsSubmitting(false);
+      setRemovingId(null);
+    }
+  };
 
   // 15-day deposit qualified reward sharing
   const shareRole: AgencyShareRole | null =
@@ -172,7 +203,26 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
     const id = targetPlatformId.trim();
     if (!id || !currentUser) return;
 
-    const target = users.find((u) => u.platformId === id);
+    // The local `users` list is only the first slice of the public directory.
+    // Ask the server-side Supabase directory so any platform ID / username is
+    // found, then fall back to the slice if the API is not deployed yet.
+    let target: UserProfile | undefined = users.find(
+      (u) => u.platformId === id || u.username === id.replace(/^@+/, '').toLowerCase()
+    );
+    if (!target) {
+      try {
+        target = (await lookupUserByQuery(id)) ?? undefined;
+      } catch (err) {
+        if (!isUserDirectoryIssue(err)) {
+          onShowToast(
+            'Lookup failed',
+            err instanceof Error ? err.message : 'Could not reach the user directory.',
+            'error'
+          );
+          return;
+        }
+      }
+    }
     if (!target) {
       onShowToast('User not found', `No user found with ID ${id}`, 'error');
       return;
@@ -201,6 +251,36 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
 
   return (
     <div className="space-y-5 pb-12">
+      {/* Remove confirmation */}
+      {confirmRemove && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4">
+          <div className="w-full max-w-sm rounded-2xl border border-rose-500/25 bg-[#141821] p-5 space-y-4">
+            <h2 className="text-sm font-bold text-white">Remove {confirmRemove.memberDisplayName}?</h2>
+            <p className="text-[11px] leading-relaxed text-slate-300">
+              এই {isAgentMode ? 'Agent' : 'Host'} আপনার এজেন্সি থেকে সরিয়ে ফেলা হবে। এরপর সে অন্য
+              SP/Agent-এর কাছে যুক্ত হতে পারবে।
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmRemove(null)}
+                disabled={isSubmitting}
+                className="flex-1 h-10 rounded-xl border border-white/15 text-xs font-semibold text-slate-300 hover:bg-white/[0.06] disabled:opacity-50"
+              >
+                বাতিল
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRemoveMember(confirmRemove)}
+                disabled={isSubmitting}
+                className="flex-1 h-10 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {isSubmitting ? '…' : 'Remove'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -350,33 +430,47 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
       {activeTab === 'MEMBERS' ? (
         <>
           {/* Add Member Box */}
-          <form
-            onSubmit={handleAddMember}
-            className="p-4 rounded-2xl bg-[#111420] border border-white/[0.08] space-y-3"
-          >
-            <div className="flex items-center gap-2">
-              <UserPlus className="w-4 h-4 text-violet-400" />
-              <h2 className="text-xs font-semibold text-white">
-                Add New {isAgentMode ? 'Agent' : 'Host'}
-              </h2>
+          {isAgentMode ? (
+            <form
+              onSubmit={handleAddMember}
+              className="p-4 rounded-2xl bg-[#111420] border border-white/[0.08] space-y-3"
+            >
+              <div className="flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-violet-400" />
+                <h2 className="text-xs font-semibold text-white">Add New Agent</h2>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={targetPlatformId}
+                  onChange={(e) => setTargetPlatformId(e.target.value)}
+                  placeholder="Enter user Platform ID (e.g. 112201)"
+                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-500"
+                />
+                <button
+                  type="submit"
+                  disabled={isSubmitting || !targetPlatformId.trim() || isOffline}
+                  className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-xs font-semibold text-white transition-colors flex items-center gap-1.5 shrink-0"
+                >
+                  {isSubmitting ? 'Adding...' : 'Add Agent'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="p-4 rounded-2xl bg-[#111420] border border-amber-500/25 space-y-2">
+              <div className="flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-amber-400" />
+                <h2 className="text-xs font-semibold text-white">Host যোগ করানো</h2>
+              </div>
+              <p className="text-[11px] leading-relaxed text-slate-300">
+                SP/Agent সরাসরি কোনো User-কে Host করতে পারেন না। User কে নিজে{' '}
+                <span className="font-semibold text-amber-300">My Agent</span> পেজে গিয়ে আপনার ID (
+                <span className="font-mono">{currentUser?.platformId ?? '—'}</span>) বসিয়ে{' '}
+                <span className="font-semibold text-white">Add</span> চাপতে হবে। তাহলে সে আপনার Host
+                হয়ে যাবে।
+              </p>
             </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={targetPlatformId}
-                onChange={(e) => setTargetPlatformId(e.target.value)}
-                placeholder={`Enter user Platform ID (e.g. 112201)`}
-                className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-500"
-              />
-              <button
-                type="submit"
-                disabled={isSubmitting || !targetPlatformId.trim() || isOffline}
-                className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-xs font-semibold text-white transition-colors flex items-center gap-1.5 shrink-0"
-              >
-                {isSubmitting ? 'Adding...' : `Add ${isAgentMode ? 'Agent' : 'Host'}`}
-              </button>
-            </div>
-          </form>
+          )}
 
           {/* Search bar */}
           <div className="relative">
@@ -432,12 +526,22 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0">
+                    <div className="text-right shrink-0 flex items-center gap-2">
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-full">
                         <Gift className="w-3 h-3" />
                         <span>{commissionPercent}% Comm.</span>
                       </span>
-                      <p className="text-[10px] text-slate-500 mt-1">Joined: {m.createdAtLabel}</p>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemove(m)}
+                        disabled={isSubmitting || isOffline}
+                        title={`Remove ${m.memberDisplayName} from your agency`}
+                        aria-label={`Remove ${m.memberDisplayName}`}
+                        className="p-1.5 rounded-lg border border-rose-500/25 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 disabled:opacity-40 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                      <p className="text-[10px] text-slate-500">Joined: {m.createdAtLabel}</p>
                     </div>
                   </div>
                 );

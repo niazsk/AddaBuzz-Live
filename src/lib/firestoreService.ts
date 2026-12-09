@@ -43,6 +43,7 @@ import {
 } from './firebase';
 import { classifySyncError, listenWithRetry } from './sync';
 import { sendNotificationDoc } from './chatService';
+import { fetchUserCapacity, syncUserDirectory } from './userDirectoryService';
 import {
   AGENCY_SHARE_AGENT_DEPOSIT,
   AGENCY_SHARE_PERCENT,
@@ -130,6 +131,33 @@ export function isSuperAgentBootstrapEmail(email?: string | null): boolean {
 export const ADMIN_PLATFORM_ID = '111111';
 export const SP_PLATFORM_ID = '112200';
 export const USER_PLATFORM_ID_START = 112201;
+
+const SIGNUP_FULL_MESSAGE =
+  'AddaBuzz is full right now (3,000 members). Please try again later.';
+
+/**
+ * Pre-flight check for the Supabase user cap. Deliberately fail-open: if
+ * the directory API is not deployed/reachable, Firestore signup continues
+ * and the Postgres trigger remains the hard backstop.
+ */
+async function assertSignupCapacity(): Promise<void> {
+  const capacity = await fetchUserCapacity().catch(() => null);
+  if (capacity?.ready && capacity.full) {
+    throw new Error(SIGNUP_FULL_MESSAGE);
+  }
+}
+
+/**
+ * Mirrors a Firestore profile into the Supabase directory after a write.
+ * Fire-and-forget: the directory is a read model, so a mirror failure must
+ * never fail the original profile update.
+ */
+export function mirrorUserToDirectory(uid: string): void {
+  if (!uid) return;
+  void syncUserDirectory(uid).catch(() => {
+    /* ignore — Firestore remains the source of truth */
+  });
+}
 
 // The main BD Agent is a separate role ('BD Agent') with platform ID 111112.
 // Regular Super Agents use 'SP'. They are never conflated.
@@ -280,6 +308,7 @@ export async function registerWithEmailPassword(
   password: string,
   displayName?: string
 ): Promise<User> {
+  await assertSignupCapacity();
   const result = await createUserWithEmailAndPassword(
     auth,
     email.trim(),
@@ -478,6 +507,7 @@ export async function changeUsername(
       batch.delete(doc(db, 'usernames', current));
     }
     await batch.commit();
+    mirrorUserToDirectory(uid);
     return next;
   } catch (error) {
     if (error instanceof Error && error.message.includes('already taken')) throw error;
@@ -606,6 +636,12 @@ export async function completeUserOnboarding(
   const isAdminBoot =
     isAdminBootstrapEmail(firebaseUser.email) && firebaseUser.emailVerified;
 
+  // Bootstrap admin / BD Agent accounts may always be provisioned; normal
+  // signups stop at the 3,000-member directory cap.
+  if (!isBootstrappedSuperAgent && !isAdminBoot) {
+    await assertSignupCapacity();
+  }
+
   const platformId = isAdminBoot
     ? '111111'
     : isBootstrappedSuperAgent
@@ -706,6 +742,7 @@ export async function completeUserOnboarding(
   if (!created) {
     throw new Error('Failed to load newly created profile.');
   }
+  mirrorUserToDirectory(firebaseUser.uid);
   return created;
 }
 
@@ -830,9 +867,11 @@ export async function updateOwnProfile(
           tx.delete(memberRef);
         }
       });
+      mirrorUserToDirectory(uid);
       return;
     }
     await updateDoc(doc(db, 'users', uid), payload);
+    mirrorUserToDirectory(uid);
   } catch (error) {
     if (
       error instanceof Error &&
@@ -871,6 +910,7 @@ export async function updateUserCosmetics(
       .map((id) => clampStr(id, 48));
   try {
     await updateDoc(doc(db, 'users', uid), payload);
+    mirrorUserToDirectory(uid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
   }
@@ -3363,6 +3403,7 @@ export async function promoteUserDoc(
 
   try {
     await batch.commit();
+    mirrorUserToDirectory(target.uid);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `accountPromotions/${promoId}`);
   }
@@ -3527,6 +3568,8 @@ export async function addAgencyMemberDoc(
         });
       }
     });
+    mirrorUserToDirectory(targetUser.uid);
+    mirrorUserToDirectory(superAgent.uid);
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('This host is already')) throw error;
     if (error instanceof Error && error.message.startsWith('This user already has')) throw error;
@@ -3552,6 +3595,9 @@ export async function removeAgencyMemberDoc(
   const lockRef = doc(db, 'hostAssignments', member.memberUid);
   const memberRef = doc(db, 'agencyMembers', memberId);
 
+  // Capture target uid before the transaction scope ends —
+  // mirrorUserToDirectory is fire-and-forget and must not cause the transaction to fail.
+  let targetUserUid: string | undefined;
   try {
     await runTransaction(db, async (tx) => {
       const [userSnap, lockSnap] = await Promise.all([tx.get(userRef), tx.get(lockRef)]);
@@ -3573,6 +3619,7 @@ export async function removeAgencyMemberDoc(
         tx.delete(lockRef);
       }
       tx.delete(memberRef);
+      targetUserUid = target.uid;
     });
   } catch (error) {
     if (
@@ -3585,6 +3632,9 @@ export async function removeAgencyMemberDoc(
     }
     handleFirestoreError(error, OperationType.WRITE, `agencyMembers/${memberId}`);
   }
+  // Mirror updated profiles to the Supabase read model (fire-and-forget).
+  mirrorUserToDirectory(targetUserUid);
+  mirrorUserToDirectory(superAgent.uid);
 }
 
 export function subscribeAgencyMembers(
@@ -3820,6 +3870,7 @@ export async function adminSetSuspended(
   );
   try {
     await batch.commit();
+    mirrorUserToDirectory(target.uid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${target.uid}`);
   }
@@ -3843,6 +3894,7 @@ export async function adminDemoteToUser(
   );
   try {
     await batch.commit();
+    mirrorUserToDirectory(target.uid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${target.uid}`);
   }
@@ -3867,6 +3919,7 @@ export async function adminSetRole(
   );
   try {
     await batch.commit();
+    mirrorUserToDirectory(target.uid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${target.uid}`);
   }

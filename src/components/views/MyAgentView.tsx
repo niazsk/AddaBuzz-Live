@@ -13,6 +13,10 @@ import {
   updateOwnProfile,
   fetchUserProfile,
 } from '../../lib/firestoreService';
+import {
+  isUserDirectoryIssue,
+  lookupUserByQuery,
+} from '../../lib/userDirectoryService';
 import { Avatar } from '../ui/Avatar';
 import { RewardTrackingView } from './RewardTrackingView';
 
@@ -49,7 +53,18 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
       return;
     }
     try {
-      const profile = await fetchUserProfile(idOrUsername.trim());
+      let profile: UserProfile | null = null;
+      try {
+        // Platform ID / @username lookup from the Supabase directory, so it
+        // is not limited to the first slice of the public user list.
+        profile = await lookupUserByQuery(idOrUsername.trim());
+      } catch (err) {
+        if (!isUserDirectoryIssue(err)) throw err;
+        // Directory API not deployed yet — keep the old Firestore path.
+      }
+      if (!profile) {
+        profile = await fetchUserProfile(idOrUsername.trim());
+      }
       if (!profile) {
         setResolvedAgent(null);
         setError('Agent not found with this ID or username.');
@@ -58,10 +73,10 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
       if (
         profile.accountType !== 'AGENT' &&
         profile.accountType !== 'SP' &&
-        profile.isHost !== true
+        profile.accountType !== 'BD Agent'
       ) {
         setResolvedAgent(null);
-        setError('This user is not an Agent, Super Agent, or Host.');
+        setError('This user is not an SP, Agent, or BD Agent.');
         return;
       }
       setResolvedAgent(profile);
@@ -86,17 +101,15 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
     setIsSubmitting(true);
     setError(null);
     try {
-      const updates: Record<string, unknown> = {
+      // Entering an SP/Agent ID makes this user their Host.
+      await updateOwnProfile(currentUser.uid, {
         superAgentUid: resolvedAgent.uid,
-        updatedAt: Date.now(),
-      };
-      if (resolvedAgent.isHost) {
-        updates.hostAgencyUid = resolvedAgent.uid;
-      }
-      await updateOwnProfile(currentUser.uid, updates as any);
+        hostAgencyUid: resolvedAgent.uid,
+        isHost: true,
+      } as any);
       onToast?.(
-        'Agent Set',
-        `Your ${resolvedAgent.isHost ? 'Host' : 'Agent'} (@${resolvedAgent.username}) has been added.`,
+        'Host Added',
+        `You are now a Host under @${resolvedAgent.username}.`,
         'success'
       );
       setAgentId('');
