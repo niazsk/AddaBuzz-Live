@@ -67,6 +67,28 @@ Required API environment variables (set on the service, never baked in):
    receipt exists with `contextType: 'CONVERSATION'`, and the gift card shows
    in both threads.
 
+## Game boards rollout checklist (Fruit Manor / Golden Flower)
+
+The Fruit Manor and Golden Flower boards live in Supabase Postgres with
+strict RLS — no permissive policy anywhere, browser roles denied, every
+mutation behind a `SECURITY DEFINER` RPC callable by `service_role` only.
+
+1. Open **Supabase Dashboard → Project → SQL Editor** → **New query**.
+2. Paste & run **`supabase/migrations/20261206000000_fruit_manor.sql`**
+   (creates `fruit_manor_boards` / `fruit_manor_bets`, strict RLS, `fm_*` RPCs,
+   realtime).
+3. Paste & run **`supabase/migrations/20261207000000_golden_flower.sql`**
+   (creates `golden_flower_boards` / `golden_flower_bets` / `golden_flower_config`,
+   strict RLS, `gf_*` RPCs, realtime).
+4. Both files are idempotent (`IF NOT EXISTS` / `CREATE OR REPLACE` /
+   `DROP POLICY IF EXISTS`), so re-running is safe.
+5. Sanity check in SQL editor afterwards:
+   - `SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename LIKE '%manor%' OR tablename LIKE '%flower%';`
+   - there must be **no** policy with `USING (true)` / `WITH CHECK (true)`.
+   - `SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('fruit_manor_boards','fruit_manor_bets','golden_flower_boards','golden_flower_bets','golden_flower_config');` → all should show `relrowsecurity = t` and only `service_role` holds grants.
+6. Redeploy the Render API (the service must hold the Supabase `service_role` key —
+   see the DM troubleshooting note above).
+
 ## Messages troubleshooting
 
 Messages shows nothing / sends fail while the rest of the app works:
