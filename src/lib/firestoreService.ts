@@ -58,6 +58,7 @@ import {
   commissionRewardTermEndMs,
   computeDepositReward,
   depositTierClaim,
+  depositTermDays,
   DEPOSIT_BONUS_PERCENT,
   DEPOSIT_DAY_MS,
   DEPOSIT_MAX_AMOUNT,
@@ -736,28 +737,41 @@ export async function updateOwnProfile(
     if (updates.superAgentUid !== undefined) {
       const agentUid = updates.superAgentUid.trim();
       const lockRef = doc(db, 'hostAssignments', uid);
-      let lockMemberType = 'AGENT';
+      const memberRef = doc(db, 'agencyMembers', `${agentUid}_${uid}`);
+      let lockMemberType = 'HOST';
+      // The signed-in user's own public fields, used for the member record.
+      const [currentUserPlatformId, currentUserUsername, currentUserDisplayName] =
+        await Promise.all([
+          getDoc(doc(db, 'usernames', uid)).then((s) => (s.exists() ? String(s.data().username ?? '') : '')),
+          Promise.resolve(uid),
+          getDoc(doc(db, 'users', uid)).then((s) => String(s.data()?.displayName ?? '')),
+        ]);
       if (!agentUid) {
         payload.superAgentUid = '';
         payload.hostAgencyUid = '';
       } else {
         if (agentUid === uid) throw new Error('You cannot add yourself as your agent.');
         const agentProfile = await fetchUserProfile(agentUid);
+        // Only an SP / Agent / BD Agent can host members - never another Host,
+        // and never an ordinary USER.
         const eligible =
           agentProfile &&
           (agentProfile.accountType === 'AGENT' ||
             agentProfile.accountType === 'SP' ||
-            agentProfile.isHost === true);
+            agentProfile.accountType === 'BD Agent');
         if (!agentProfile || !eligible) {
-          throw new Error('This user is not an Agent, SP, or Host.');
+          throw new Error('This user is not an SP, Agent, or BD Agent.');
         }
+        // Entering the ID makes THIS user a Host of that agency.
         payload.superAgentUid = agentUid;
-        payload.hostAgencyUid = agentProfile.isHost ? agentUid : '';
-        lockMemberType = agentProfile.isHost ? 'HOST' : 'AGENT';
+        payload.hostAgencyUid = agentUid;
+        payload.isHost = true;
+        lockMemberType = 'HOST';
       }
 
-      // The Host <-> agency lock is written together with the profile so the
-      // rules can verify that a second agency never takes over this host.
+      // The Host <-> agency lock and the agency member record are written in
+      // the SAME transaction as the profile, so the rules can verify that a
+      // second agency never takes over this host.
       await runTransaction(db, async (tx) => {
         const [lockSnap, profileSnap] = await Promise.all([
           tx.get(lockRef),
@@ -783,7 +797,7 @@ export async function updateOwnProfile(
           }
           tx.update(doc(db, 'users', uid), payload);
           if (lockSnap.exists()) {
-            tx.update(lockRef, { updatedAt: serverTimestamp() });
+            tx.update(lockRef, { memberType: 'HOST', updatedAt: serverTimestamp() });
           } else {
             tx.set(lockRef, {
               hostUid: uid,
@@ -793,9 +807,27 @@ export async function updateOwnProfile(
               updatedAt: serverTimestamp(),
             });
           }
+          // Keep the agency roster in sync so SP/Agent tracking works.
+          tx.set(
+            memberRef,
+            {
+              id: `${agentUid}_${uid}`,
+              superAgentUid: agentUid,
+              memberUid: uid,
+              memberPlatformId: currentUserPlatformId,
+              memberUsername: currentUserUsername,
+              memberDisplayName: currentUserDisplayName,
+              memberType: 'HOST',
+              commissionRate: 0.1,
+              createdAt: serverTimestamp(),
+              createdAtMillis: Date.now(),
+            },
+            { merge: true }
+          );
         } else {
           tx.update(doc(db, 'users', uid), payload);
           if (lockSnap.exists()) tx.delete(lockRef);
+          tx.delete(memberRef);
         }
       });
       return;
@@ -3412,6 +3444,16 @@ export async function addAgencyMemberDoc(
   targetUser: UserProfile,
   memberType: 'AGENT' | 'HOST'
 ): Promise<void> {
+  // A Host can only be created by the user themselves: they must enter the
+  // SP/Agent ID in "My Agent" so the assignment is a real opt-in. An SP/Agent
+  // can never turn someone into their Host.
+  if (memberType === 'HOST') {
+    throw new Error(
+      'Host যোগ করার জন্য ইউজারকে নিজে "My Agent"-এ আপনার ID দিতে হবে। ' +
+        'SP/Agent সরাসরি কোনো User-কে Host করতে পারেন না।'
+    );
+  }
+
   const memberId = `${superAgent.uid}_${targetUser.uid}`;
   const userRef = doc(db, 'users', targetUser.uid);
   const lockRef = doc(db, 'hostAssignments', targetUser.uid);
@@ -3489,6 +3531,58 @@ export async function addAgencyMemberDoc(
     if (error instanceof Error && error.message.startsWith('This host is already')) throw error;
     if (error instanceof Error && error.message.startsWith('This user already has')) throw error;
     if (error instanceof Error && error.message.startsWith('This user no longer')) throw error;
+    handleFirestoreError(error, OperationType.WRITE, `agencyMembers/${memberId}`);
+  }
+}
+
+/**
+ * Removes a Host or Agent from this agency and releases the exclusive lock, so
+ * the member can join a different SP/Agent afterwards.
+ * Only the owning SP/Agent (or an admin) may do this.
+ */
+export async function removeAgencyMemberDoc(
+  superAgent: UserProfile,
+  member: AgencyMemberRecord
+): Promise<void> {
+  if (member.superAgentUid !== superAgent.uid) {
+    throw new Error('You can only remove members of your own agency.');
+  }
+  const memberId = `${superAgent.uid}_${member.memberUid}`;
+  const userRef = doc(db, 'users', member.memberUid);
+  const lockRef = doc(db, 'hostAssignments', member.memberUid);
+  const memberRef = doc(db, 'agencyMembers', memberId);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const [userSnap, lockSnap] = await Promise.all([tx.get(userRef), tx.get(lockRef)]);
+      if (!userSnap.exists()) throw new Error('This user no longer exists.');
+      const target = userSnap.data();
+      const owned =
+        target.superAgentUid === superAgent.uid || target.hostAgencyUid === superAgent.uid;
+      if (!owned && !target.isHost) throw new Error('This member is not in your agency.');
+
+      const patch: DocumentData = {
+        superAgentUid: '',
+        hostAgencyUid: '',
+        updatedAt: serverTimestamp(),
+      };
+      if (target.isHost === true) patch.isHost = false;
+      tx.update(userRef, patch);
+      // Release the lock only when it points at this agency.
+      if (lockSnap.exists() && String(lockSnap.data().agencyUid ?? '') === superAgent.uid) {
+        tx.delete(lockRef);
+      }
+      tx.delete(memberRef);
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.startsWith('This user no longer') ||
+        error.message.startsWith('This member is not') ||
+        error.message.startsWith('You can only remove'))
+    ) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, `agencyMembers/${memberId}`);
   }
 }
@@ -4278,6 +4372,8 @@ export interface DepositRecord {
   /** Multi-Guest Broad Reward tier claim state. */
   tierClaimed: boolean;
   tierClaimAmount: number;
+  /** Deposit term in days (15 for USER, 30 for SP / Agent / BD Agent). */
+  termDays: number;
 }
 
 function tsToMs(value: unknown): number {
@@ -4301,6 +4397,7 @@ function mapDepositRecord(d: DocumentSnapshot): DepositRecord {
     principalWithdrawn: Boolean(data.principalWithdrawn ?? false),
     tierClaimed: Boolean(data.tierClaimed ?? false),
     tierClaimAmount: Number(data.tierClaimAmount ?? 0),
+    termDays: Number(data.termDays ?? DEPOSIT_TERM_DAYS),
   };
 }
 
@@ -4329,10 +4426,17 @@ export async function createDepositRecord(
   const walletRef = doc(db, 'wallets', uid);
   const txRef = doc(db, 'wallets', uid, 'transactions', recordId);
   const now = Date.now();
-  const maturesMs = now + DEPOSIT_TERM_DAYS * DAY_MS;
   const rewardAmount = computeDepositReward(amount, DEPOSIT_BONUS_PERCENT);
 
   try {
+    // SP / Agent / BD Agent run the agency deposit term (30 days); USER runs
+    // the standard term (15 days). The term is stored on the record so the
+    // reward window, claim checks and UI all agree.
+    const userSnap = await getDoc(doc(db, 'users', uid));
+    const accountType = String(userSnap.data()?.accountType ?? 'USER');
+    const termDays = depositTermDays(accountType);
+    const maturesMs = now + termDays * DAY_MS;
+    const rewardWindowEndsMs = maturesMs + termDays * DAY_MS;
     const [walletSnap, recordSnap, ledgerSnap] = await Promise.all([
       getDoc(walletRef),
       getDoc(recordRef),
@@ -4355,10 +4459,9 @@ export async function createDepositRecord(
       bonusPercent: DEPOSIT_BONUS_PERCENT,
       rewardAmount,
       createdAt: serverTimestamp(),
+      termDays,
       maturesAt: Timestamp.fromMillis(maturesMs),
-      rewardWindowEndsAt: Timestamp.fromMillis(
-        maturesMs + DEPOSIT_REWARD_WINDOW_DAYS * DAY_MS
-      ),
+      rewardWindowEndsAt: Timestamp.fromMillis(rewardWindowEndsMs),
       rewardCredited: false,
       principalWithdrawn: false,
       updatedAt: serverTimestamp(),
@@ -4369,7 +4472,7 @@ export async function createDepositRecord(
       currency: 'COIN',
       direction: 'DEBIT',
       amount,
-      reason: `${DEPOSIT_TERM_DAYS}-Day Deposit (${DEPOSIT_TERM_DAYS} days)`,
+      reason: `${termDays}-Day Deposit (${termDays} days)`,
       idempotencyKey,
       createdAt: serverTimestamp(),
     });

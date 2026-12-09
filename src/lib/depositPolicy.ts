@@ -50,10 +50,28 @@ export const DEPOSIT_REWARD_TIERS = [
 ] as const;
 
 // Activity conditions for a tier claim.
-export const BOARD_MIN_MINUTES = 5;
+// Broad Reward tier: the member must have watched the live board for at
+// least 3 hours (180 board minutes) before the tier claim can fire.
+export const BOARD_MIN_MINUTES = 180;
 export const DAILY_ACTIVE_REQUIRED_MS = 3 * 60 * 60 * 1000;
 
 export const DEPOSIT_DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Deposit term for a member: SP / Agent / BD Agent run the agency term
+ * (30 days), everyone else (USER) runs the standard term (15 days).
+ */
+export function depositTermDays(accountType?: string | null): number {
+  const t = String(accountType ?? '');
+  return t === 'SP' || t === 'AGENT' || t === 'BD Agent'
+    ? AGENCY_DEPOSIT_TERM_DAYS
+    : DEPOSIT_TERM_DAYS;
+}
+
+/** Reward claim window follows the deposit term (legacy default: 15 days). */
+export function depositRewardWindowDays(accountType?: string | null): number {
+  return depositTermDays(accountType);
+}
 
 export type AgencyShareRole = 'SP' | 'AGENT';
 export type AgencyShareSourceRole = 'AGENT' | 'HOST';

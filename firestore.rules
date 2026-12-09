@@ -406,7 +406,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'amount', 'bonusPercent', 'rewardAmount', 'createdAt',
           'maturesAt', 'rewardWindowEndsAt', 'rewardCredited',
-          'principalWithdrawn', 'tierClaimed', 'tierClaimAmount', 'updatedAt'
+          'principalWithdrawn', 'tierClaimed', 'tierClaimAmount', 'updatedAt', 'termDays'
         ]) &&
         data.uid == uid &&
         isValidId(uid) &&
@@ -421,9 +421,20 @@ service cloud.firestore {
           (data.tierClaimAmount is int && data.tierClaimAmount in [0, 3000, 7000, 15000])) &&
         data.createdAt == request.time &&
         data.updatedAt == request.time &&
-        data.maturesAt >= request.time + duration.value(14, 'd') &&
-        data.maturesAt <= request.time + duration.value(15, 'd') + duration.value(6, 'h') &&
-        data.rewardWindowEndsAt == data.maturesAt + duration.value(15, 'd') &&
+        (
+          (
+            (!('termDays' in data) || data.termDays == 15) &&
+            data.maturesAt >= request.time + duration.value(14, 'd) &&
+            data.maturesAt <= request.time + duration.value(15, 'd) + duration.value(6, 'h) &&
+            data.rewardWindowEndsAt == data.maturesAt + duration.value(15, 'd) &&
+          ) ||
+          (
+            (('termDays' in data) && data.termDays == 30) &&
+            data.maturesAt >= request.time + duration.value(29, 'd) &&
+            data.maturesAt <= request.time + duration.value(30, 'd) + duration.value(6, 'h) &&
+            data.rewardWindowEndsAt == data.maturesAt + duration.value(30, 'd) &&
+          )
+        ) &&
         data.rewardCredited == false &&
         data.principalWithdrawn == false;
     }
@@ -1080,7 +1091,7 @@ service cloud.firestore {
               'avatarColor', 'coverGradient', 'avatarUrl', 'coverUrl',
               'isOnline', 'showPresence',
               'lastActiveLabel', 'followingCount', 'updatedAt',
-              'superAgentUid', 'hostAgencyUid', 'frameId', 'nameFrameId',
+              'superAgentUid', 'hostAgencyUid', 'isHost', 'frameId', 'nameFrameId',
               'ownedFrameIds', 'ownedNameFrameIds'
             ]) &&
             (
@@ -1110,6 +1121,17 @@ service cloud.firestore {
                 (
                   incoming().get('superAgentUid', '') != '' ||
                   assignmentLockReleased(uid)
+                ) &&
+                // A Host may only mark itself: an SP/Agent can never flip this
+                // flag on someone else's profile.
+                (
+                  !incoming().diff(existing()).affectedKeys().hasAny(['isHost']) ||
+                  (
+                    existing().get('isHost', false) == false &&
+                    incoming().isHost == true &&
+                    incoming().get('superAgentUid', '') != '' &&
+                    incoming().get('hostAgencyUid', '') == incoming().get('superAgentUid', '')
+                  )
                 )
               )
             )
@@ -1123,14 +1145,17 @@ service cloud.firestore {
             assignmentLockMatches(uid, request.auth.uid)
           ) ||
           (
+            // Host removal: the owning SP/Agent (or the host themselves) may
+            // clear the assignment. This is the only way a Host can move to
+            // another SP/Agent.
             (isSuperAgent() || isAgent()) &&
             uid != request.auth.uid &&
-            incoming().accountType == existing().accountType &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['isHost', 'hostAgencyUid', 'superAgentUid', 'updatedAt']) &&
-            incoming().isHost == true &&
-            incoming().get('superAgentUid', '') == request.auth.uid &&
-            incoming().get('hostAgencyUid', '') == request.auth.uid &&
-            assignmentLockMatches(uid, request.auth.uid)
+            (existing().get('superAgentUid', '') == request.auth.uid ||
+              existing().get('hostAgencyUid', '') == request.auth.uid) &&
+            incoming().get('superAgentUid', '') == '' &&
+            incoming().get('hostAgencyUid', '') == '' &&
+            incoming().get('isHost', false) == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['superAgentUid', 'hostAgencyUid', 'isHost', 'updatedAt'])
           ) ||
           (
             isSuperAgent() &&
@@ -2557,7 +2582,11 @@ service cloud.firestore {
         incoming().commissionRate in [0.05, 0.10] &&
         incoming().createdAtMillis is int &&
         incoming().createdAt == request.time;
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() ||
+        // The host may release themselves, and the owning agency may remove
+        // the member - the only way the host can move to another SP/Agent.
+        (isVerifiedUser() && existing().memberUid == request.auth.uid) ||
+        (isVerifiedUser() && existing().superAgentUid == request.auth.uid);
     }
 
     // Exclusive Host ↔ SP/Agent assignment lock. One host can belong to at

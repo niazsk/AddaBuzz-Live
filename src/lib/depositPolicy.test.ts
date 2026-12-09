@@ -102,12 +102,12 @@ test('tier claim requires gifts and activity conditions', () => {
   const base = {
     accumulatedDeposit: 500000,
     giftDiamondsReceived: 600,
-    boardMinutes: 5,
+    boardMinutes: 180,
     activeMsLast24h: 3 * 60 * 60 * 1000,
   };
   assert.equal(depositTierClaim(base), 7000);
   assert.equal(depositTierClaim({ ...base, giftDiamondsReceived: 599 }), 0);
-  assert.equal(depositTierClaim({ ...base, boardMinutes: 4 }), 0);
+  assert.equal(depositTierClaim({ ...base, boardMinutes: 179 }), 0);
   assert.equal(depositTierClaim({ ...base, activeMsLast24h: 2 * 60 * 60 * 1000 }), 0);
   assert.equal(depositTierClaim({ ...base, accumulatedDeposit: 199999 }), 0);
 });
