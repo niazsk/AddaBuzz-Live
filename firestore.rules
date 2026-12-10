@@ -2611,13 +2611,17 @@ service cloud.firestore {
             incoming().memberUid != request.auth.uid
           ) ||
           (
+            // User adds SP/Agent as Host (first-time assignment).
+            // Allow without requiring isHost == true or matching superAgentUid,
+            // since the user is setting up a new agency relationship.
             incoming().memberUid == request.auth.uid &&
             incoming().memberType == 'HOST' &&
             isValidId(incoming().superAgentUid) &&
             incoming().superAgentUid != request.auth.uid &&
             get(/databases/$(database)/documents/users/$(incoming().superAgentUid)).data.accountType in ['SP', 'AGENT'] &&
-            getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.superAgentUid == incoming().superAgentUid &&
-            getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.isHost == true
+            // Verify the target user exists and is an SP/Agent (not blocked by isHost check
+            // or current superAgentUid match, which would prevent first-time assignment).
+            get(/databases/$(database)/documents/users/$(incoming().superAgentUid)).data.accountType in ['SP', 'AGENT', 'BD Agent']
           )
         ) &&
         memberId == incoming().superAgentUid + '_' + incoming().memberUid &&

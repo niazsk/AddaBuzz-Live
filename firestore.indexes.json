@@ -1,0 +1,12 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "agencyMembers",
+      "queryScope": "collection",
+      "fields": [
+        {"fieldPath": "superAgentUid", "order": "ASCENDING"},
+        {"fieldPath": "memberType", "order": "ASCENDING"}
+      ]
+    }
+  ]
+}
