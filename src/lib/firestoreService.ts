@@ -434,6 +434,22 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
   }
 }
 
+export async function fetchAgencyBinding(uid: string): Promise<{
+  superAgentUid: string;
+  hostAgencyUid: string;
+  isHost: boolean;
+  agentId: string;
+}> {
+  const snap = await getDoc(doc(db, 'users', uid));
+  const d = snap.exists() ? snap.data() : {};
+  return {
+    superAgentUid: String(d.superAgentUid ?? ''),
+    hostAgencyUid: String(d.hostAgencyUid ?? ''),
+    isHost: d.isHost === true,
+    agentId: String(d.agentId ?? ''),
+  };
+}
+
 export function subscribeUserProfile(
   uid: string,
   onProfile: (profile: UserProfile) => void,
@@ -759,6 +775,7 @@ export async function updateOwnProfile(
     coverUrl?: string;
     superAgentUid?: string;
     hostAgencyUid?: string;
+    isHost?: boolean;
   }
 ): Promise<void> {
   const path = `users/${uid}`;
@@ -786,8 +803,12 @@ export async function updateOwnProfile(
       if (!agentUid) {
         payload.superAgentUid = '';
         payload.hostAgencyUid = '';
+        payload.isHost = false;
       } else {
         if (agentUid === uid) throw new Error('You cannot add yourself as your agent.');
+        if (String(selfData.accountType ?? '') !== 'USER') {
+          throw new Error('Only User accounts can bind to an agency as a Host.');
+        }
         const agentProfile = await fetchUserProfile(agentUid);
         // A User can join an SP or Agent as a Host.
         const eligible = Boolean(agentProfile && isEligibleHostAgency(agentProfile.accountType));
@@ -857,9 +878,14 @@ export async function updateOwnProfile(
             { merge: true }
           );
         } else {
+          const profile = profileSnap.data() || {};
+          const previousAgency =
+            String(profile.superAgentUid ?? '') || String(profile.hostAgencyUid ?? '');
           tx.update(doc(db, 'users', uid), payload);
           if (lockSnap.exists()) tx.delete(lockRef);
-          tx.delete(memberRef);
+          if (previousAgency) {
+            tx.delete(doc(db, 'agencyMembers', `${previousAgency}_${uid}`));
+          }
         }
       });
       mirrorUserToDirectory(uid);
@@ -872,6 +898,7 @@ export async function updateOwnProfile(
       error instanceof Error &&
       (error.message.startsWith('You cannot add yourself') ||
         error.message.startsWith('This user is not') ||
+        error.message.startsWith('Only User accounts') ||
         error.message.startsWith('This host is already'))
     ) {
       throw error;
@@ -3376,7 +3403,7 @@ export async function promoteUserDoc(
   actor: UserProfile,
   target: UserProfile,
   afterType: 'USER' | 'AGENT' | 'SP'
-): Promise<void> {
+): Promise<{ agentId?: string }> {
   const check = canActorTransitionRole({
     isBdAgent: isBdAgentProfile(actor),
     actorAccountType: actor.accountType,
@@ -3389,15 +3416,10 @@ export async function promoteUserDoc(
     throw new Error('reason' in check ? check.reason : 'Authorization failed.');
   }
 
+  const action = check.action;
   const promoId = `promo_${Date.now()}_${target.uid.slice(0, 8)}`;
-  const batch = writeBatch(db);
-
-  batch.update(doc(db, 'users', target.uid), {
-    accountType: afterType,
-    updatedAt: serverTimestamp(),
-  });
-
-  batch.set(doc(db, 'accountPromotions', promoId), {
+  const auditRef = doc(db, 'accountPromotions', promoId);
+  const auditPayload = {
     promotionId: promoId,
     actorUid: actor.uid,
     actorUsername: clampStr(actor.username, 32),
@@ -3406,14 +3428,148 @@ export async function promoteUserDoc(
     beforeType: target.accountType,
     afterType,
     createdAt: serverTimestamp(),
-  });
+  };
+
+  // SP <-> USER transitions (BD Agent only) keep the original lightweight flow.
+  if (afterType === 'SP' || (action === 'DEMOTE' && target.accountType === 'SP')) {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', target.uid), {
+      accountType: afterType,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(auditRef, auditPayload);
+    try {
+      await batch.commit();
+      mirrorUserToDirectory(target.uid);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `accountPromotions/${promoId}`);
+    }
+    return {};
+  }
+
+  // USER <-> AGENT transitions: a real Promote/Demote with an Agent ID.
+  const userRef = doc(db, 'users', target.uid);
+  const lockRef = doc(db, 'hostAssignments', target.uid);
+  const memberRef = doc(db, 'agencyMembers', `${actor.uid}_${target.uid}`);
+
+  // Allocate the Agent ID from the same atomic counter used for platform IDs,
+  // so it can never duplicate an existing ID.
+  let agentId: string | undefined;
+  if (action === 'PROMOTE') {
+    agentId = await nextUserPlatformId();
+  }
 
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      const userSnap = await tx.get(userRef);
+      if (!userSnap.exists()) throw new Error('This user no longer exists.');
+      const data = userSnap.data();
+      const currentType = String(data.accountType ?? '');
+
+      if (action === 'PROMOTE') {
+        if (currentType !== 'USER') {
+          throw new Error('This account is no longer a User and cannot be promoted.');
+        }
+        if (String(data.agentId ?? '')) {
+          throw new Error('This account already has an Agent ID.');
+        }
+        if (!agentId) throw new Error('Agent ID could not be allocated.');
+
+        // Save the original identity first so Demote can restore it exactly.
+        tx.update(userRef, {
+          accountType: 'AGENT',
+          previousAccountType: currentType,
+          userPlatformId: String(data.platformId ?? ''),
+          agentId,
+          superAgentUid: actor.uid,
+          promotedBy: actor.uid,
+          promotedAtMillis: Date.now(),
+          updatedAt: serverTimestamp(),
+        });
+
+        const lockSnap = await tx.get(lockRef);
+        if (lockSnap.exists()) {
+          const lockAgency = String(lockSnap.data().agencyUid ?? '');
+          if (lockAgency && lockAgency !== actor.uid) {
+            throw new Error('This user is already assigned to another agency.');
+          }
+          tx.update(lockRef, { memberType: 'AGENT', updatedAt: serverTimestamp() });
+        } else {
+          tx.set(lockRef, {
+            hostUid: target.uid,
+            agencyUid: actor.uid,
+            memberType: 'AGENT',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        tx.set(
+          memberRef,
+          {
+            id: memberRef.id,
+            superAgentUid: actor.uid,
+            memberUid: target.uid,
+            memberPlatformId: String(data.platformId ?? target.platformId),
+            memberUsername: clampStr(String(data.username ?? target.username), 32),
+            memberDisplayName: clampStr(String(data.displayName ?? target.displayName), 64),
+            memberType: 'AGENT',
+            commissionRate: 0.05,
+            createdAt: serverTimestamp(),
+            createdAtMillis: Date.now(),
+          },
+          { merge: true }
+        );
+      } else {
+        if (currentType !== 'AGENT') {
+          throw new Error('This account is no longer an Agent and cannot be demoted.');
+        }
+        if (String(data.superAgentUid ?? '') && data.superAgentUid !== actor.uid) {
+          throw new Error('This Agent belongs to another agency.');
+        }
+
+        const lockSnap = await tx.get(lockRef);
+        if (lockSnap.exists() && String(lockSnap.data().agencyUid ?? '') === actor.uid) {
+          tx.delete(lockRef);
+        }
+
+        // Restore the User identity saved at promotion. platformId itself was
+        // never changed, so DMs, presence and history stay intact.
+        tx.update(userRef, {
+          accountType: 'USER',
+          agentId: '',
+          previousAccountType: '',
+          userPlatformId: '',
+          superAgentUid: '',
+          hostAgencyUid: '',
+          isHost: false,
+          promotedBy: '',
+          promotedAtMillis: 0,
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.delete(memberRef);
+      }
+
+      // Use the fresh account type for the audit record so rules can verify it.
+      tx.set(auditRef, { ...auditPayload, beforeType: currentType });
+    });
     mirrorUserToDirectory(target.uid);
+    if (action === 'PROMOTE') mirrorUserToDirectory(actor.uid);
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `accountPromotions/${promoId}`);
+    if (
+      error instanceof Error &&
+      (error.message.startsWith('This user') ||
+        error.message.startsWith('This account') ||
+        error.message.startsWith('This Agent') ||
+        error.message.startsWith('Agent ID'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `users/${target.uid}`);
   }
+
+  return { agentId };
 }
 
 export function subscribeReports(
@@ -3501,6 +3657,11 @@ export async function addAgencyMemberDoc(
         'SP/Agent সরাসরি কোনো User-কে Host করতে পারেন না।'
     );
   }
+
+  // Agent যোগ করা এখন Promote ফ্লো দিয়ে হয়: Agent ID বরাদ্দ হয় এবং
+  // Demote-এর জন্য ইউজারের আসল পরিচয় সংরক্ষিত থাকে।
+  await promoteUserDoc(superAgent, targetUser, 'AGENT');
+  return;
 
   const memberId = `${superAgent.uid}_${targetUser.uid}`;
   const userRef = doc(db, 'users', targetUser.uid);

@@ -1086,7 +1086,6 @@ service cloud.firestore {
             request.auth.token.email in ['ranababu78@gmail.com']));
       allow update: if isSignedIn() && isVerifiedUser() &&
         isValidId(uid) &&
-        isValidUserPublic(incoming(), uid) &&
         incoming().uid == existing().uid &&
         (isAdmin() || incoming().platformId == existing().platformId) &&
         incoming().createdAt == existing().createdAt &&
@@ -1136,6 +1135,7 @@ service cloud.firestore {
                 (
                   !incoming().diff(existing()).affectedKeys().hasAny(['isHost']) ||
                   (
+                    existing().accountType == 'USER' &&
                     existing().get('isHost', false) == false &&
                     incoming().isHost == true &&
                     incoming().get('superAgentUid', '') != '' &&
@@ -1149,9 +1149,17 @@ service cloud.firestore {
             isSuperAgent() &&
             existing().accountType == 'USER' &&
             incoming().accountType == 'AGENT' &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['accountType', 'superAgentUid', 'updatedAt']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'accountType', 'superAgentUid', 'updatedAt',
+              'agentId', 'userPlatformId', 'previousAccountType',
+              'promotedBy', 'promotedAtMillis'
+            ]) &&
             incoming().get('superAgentUid', '') == request.auth.uid &&
-            assignmentLockMatches(uid, request.auth.uid)
+            assignmentLockMatches(uid, request.auth.uid) &&
+            incoming().agentId is string && incoming().agentId.size() >= 1 && incoming().agentId.size() <= 32 &&
+            incoming().userPlatformId == existing().platformId &&
+            incoming().previousAccountType == existing().accountType &&
+            incoming().promotedBy == request.auth.uid
           ) ||
           (
             // Host removal: the owning SP/Agent (or the host themselves) may
@@ -1191,11 +1199,33 @@ service cloud.firestore {
             assignmentLockMatches(uid, request.auth.uid)
           ) ||
           (
+            // A Host may release their own agency binding.
+            isOwner(uid) &&
+            existing().accountType == 'USER' &&
+            existing().get('isHost', false) == true &&
+            incoming().get('isHost', false) == false &&
+            incoming().get('superAgentUid', '') == '' &&
+            incoming().get('hostAgencyUid', '') == '' &&
+            incoming().accountType == existing().accountType &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['superAgentUid', 'hostAgencyUid', 'isHost', 'updatedAt']) &&
+            assignmentLockReleased(uid)
+          ) ||
+          (
             isSuperAgent() &&
             uid != request.auth.uid &&
             existing().accountType == 'AGENT' &&
             incoming().accountType == 'USER' &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['accountType', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'accountType', 'updatedAt',
+              'agentId', 'userPlatformId', 'previousAccountType',
+              'promotedBy', 'promotedAtMillis',
+              'superAgentUid', 'hostAgencyUid', 'isHost'
+            ]) &&
+            incoming().get('superAgentUid', '') == '' &&
+            incoming().get('hostAgencyUid', '') == '' &&
+            incoming().get('isHost', false) == false &&
+            incoming().get('agentId', '') == '' &&
+            assignmentLockReleased(uid)
           ) ||
           (
             isBdAgent() &&

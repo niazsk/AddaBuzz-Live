@@ -1622,12 +1622,14 @@ export default function App() {
       return;
     }
     try {
-      await promoteUserDoc(me, target, afterType);
+      const result = await promoteUserDoc(me, target, afterType);
       const roleLabel = afterType === 'SP' ? 'SP' : afterType === 'AGENT' ? 'Agent' : 'User';
       const verb = check.action === 'DEMOTE' ? 'Demoted' : 'Promoted';
       pushToast(
         `${verb} @${target.username} to ${roleLabel}`,
-        'Immutable audit record saved.',
+        result.agentId
+          ? `Agent ID ${result.agentId} allocated. Original ID saved for demote.`
+          : 'Immutable audit record saved.',
         'success'
       );
     } catch (err) {

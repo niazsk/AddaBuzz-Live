@@ -788,7 +788,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   />
                 </span>
                 <span className="text-center text-[10.5px] font-medium leading-tight text-slate-300 transition-colors group-hover:text-white">
-                  My Agent
+                  My Agency
                 </span>
               </button>
             )}

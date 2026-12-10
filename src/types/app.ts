@@ -83,6 +83,14 @@ export interface UserProfile {
   isHost?: boolean;
   superAgentUid?: string;
   hostAgencyUid?: string;
+  /** Agent ID allocated on promote (User -> Agent); cleared on demote. */
+  agentId?: string;
+  /** Platform ID snapshot taken at promotion so the user identity is never lost. */
+  userPlatformId?: string;
+  /** Account type before promotion, used to restore the user on demote. */
+  previousAccountType?: AccountType;
+  promotedBy?: string;
+  promotedAtMillis?: number;
   frameId?: string;
   nameFrameId?: string;
   ownedFrameIds?: string[];

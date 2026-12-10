@@ -19,7 +19,7 @@ import {
 import { UserProfile, AgencyMemberRecord, AgencyCommissionStoryRecord } from '../../types/app';
 import { Avatar } from '../ui/Avatar';
 import {
-  addAgencyMemberDoc,
+  promoteUserDoc,
   removeAgencyMemberDoc,
   subscribeAgencyMembers,
   subscribeAgencyCommissionStories,
@@ -68,6 +68,10 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
   // Add Member State
   const [targetPlatformId, setTargetPlatformId] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingTransition, setPendingTransition] = useState<{
+    target: UserProfile;
+    action: 'PROMOTE' | 'DEMOTE';
+  } | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<AgencyMemberRecord | null>(null);
 
@@ -197,9 +201,13 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
     );
   });
 
-  // Handle Add Agent or Host
-  const handleAddMember = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Resolve a platform ID / username, then ask for confirmation before
+  // changing a role. This is the Promote/Demote entry point for agents.
+  const handlePrepareTransition = async (
+    e: React.FormEvent | null,
+    action: 'PROMOTE' | 'DEMOTE'
+  ) => {
+    e?.preventDefault();
     const id = targetPlatformId.trim();
     if (!id || !currentUser) return;
 
@@ -229,21 +237,49 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
     }
 
     if (target.uid === currentUser.uid) {
-      onShowToast('Invalid Action', 'You cannot add yourself.', 'error');
+      onShowToast('Invalid Action', 'You cannot promote or demote yourself.', 'error');
       return;
     }
 
+    if (action === 'PROMOTE' && target.accountType !== 'USER') {
+      onShowToast('Invalid Action', 'Only a User account can be promoted to Agent.', 'error');
+      return;
+    }
+    if (action === 'DEMOTE' && target.accountType !== 'AGENT') {
+      onShowToast('Invalid Action', 'Only an Agent account can be demoted to User.', 'error');
+      return;
+    }
+
+    setPendingTransition({ target, action });
+  };
+
+  const confirmTransition = async () => {
+    if (!pendingTransition || !currentUser) return;
+    const { target, action } = pendingTransition;
     setIsSubmitting(true);
     try {
-      await addAgencyMemberDoc(currentUser, target, type);
+      const result = await promoteUserDoc(
+        currentUser,
+        target,
+        action === 'PROMOTE' ? 'AGENT' : 'USER'
+      );
       onShowToast(
-        `Added to ${title}!`,
-        `@${target.username} is now registered under your agency.`,
+        action === 'PROMOTE' ? 'Agent Promoted' : 'Agent Demoted',
+        action === 'PROMOTE'
+          ? `@${target.username} is now an Agent${
+              result.agentId ? ` (Agent ID: ${result.agentId})` : ''
+            }. Original User ID saved for demote.`
+          : `@${target.username} is back to User. Previous User ID restored.`,
         'success'
       );
+      setPendingTransition(null);
       setTargetPlatformId('');
     } catch (err: any) {
-      onShowToast('Action failed', err?.message || 'Could not add member.', 'error');
+      onShowToast(
+        'Action failed',
+        err?.message || 'Could not change the account role.',
+        'error'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -251,6 +287,49 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
 
   return (
     <div className="space-y-5 pb-12">
+      {/* Promote / Demote confirmation */}
+      {pendingTransition && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4">
+          <div className="w-full max-w-sm rounded-2xl border border-violet-500/25 bg-[#141821] p-5 space-y-4">
+            <h2 className="text-sm font-bold text-white">
+              {pendingTransition.action === 'PROMOTE' ? 'Promote' : 'Demote'}{' '}
+              {pendingTransition.target.displayName}?
+            </h2>
+            <p className="text-[11px] leading-relaxed text-slate-300">
+              {pendingTransition.action === 'PROMOTE'
+                ? `@${pendingTransition.target.username} (${pendingTransition.target.platformId}) এখন Agent হবে। একটি নতুন Agent ID বরাদ্দ হবে এবং আগের User ID Demote-এর জন্য সংরক্ষিত থাকবে।`
+                : `@${pendingTransition.target.username} (${pendingTransition.target.platformId}) আবার User হবে, আগের User ID ফিরে আসবে এবং Agent মেম্বারশিপ ক্লিনআপ হবে। ব্যালেন্স ও হিস্টরি অক্ষত থাকবে।`}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingTransition(null)}
+                disabled={isSubmitting}
+                className="flex-1 h-10 rounded-xl border border-white/15 text-xs font-semibold text-slate-300 hover:bg-white/[0.06] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmTransition}
+                disabled={isSubmitting}
+                className={`flex-1 h-10 rounded-xl text-xs font-semibold text-white disabled:opacity-50 ${
+                  pendingTransition.action === 'PROMOTE'
+                    ? 'bg-violet-600 hover:bg-violet-500'
+                    : 'bg-rose-600 hover:bg-rose-500'
+                }`}
+              >
+                {isSubmitting
+                  ? 'Working…'
+                  : pendingTransition.action === 'PROMOTE'
+                    ? 'Confirm Promote'
+                    : 'Confirm Demote'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Remove confirmation */}
       {confirmRemove && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4">
@@ -432,13 +511,17 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
           {/* Add Member Box */}
           {isAgentMode ? (
             <form
-              onSubmit={handleAddMember}
+              onSubmit={(e) => handlePrepareTransition(e, 'PROMOTE')}
               className="p-4 rounded-2xl bg-[#111420] border border-white/[0.08] space-y-3"
             >
               <div className="flex items-center gap-2">
                 <UserPlus className="w-4 h-4 text-violet-400" />
-                <h2 className="text-xs font-semibold text-white">Add New Agent</h2>
+                <h2 className="text-xs font-semibold text-white">Promote / Demote Agent</h2>
               </div>
+              <p className="text-[11px] leading-relaxed text-slate-400">
+                Promote করলে User → Agent হবে এবং একটি নতুন Agent ID বরাদ্দ হবে (আগের User ID
+                সংরক্ষিত থাকবে)। Demote করলে Agent → User হবে এবং আগের User ID ফিরে আসবে।
+              </p>
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -447,12 +530,24 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                   placeholder="Enter user Platform ID (e.g. 112201)"
                   className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-500"
                 />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="submit"
                   disabled={isSubmitting || !targetPlatformId.trim() || isOffline}
-                  className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-xs font-semibold text-white transition-colors flex items-center gap-1.5 shrink-0"
+                  className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5"
                 >
-                  {isSubmitting ? 'Adding...' : 'Add Agent'}
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>Promote</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePrepareTransition(null, 'DEMOTE')}
+                  disabled={isSubmitting || !targetPlatformId.trim() || isOffline}
+                  className="px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 disabled:opacity-50 text-xs font-semibold text-rose-300 transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Demote</span>
                 </button>
               </div>
             </form>

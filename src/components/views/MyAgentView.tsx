@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Users,
@@ -12,6 +12,7 @@ import { UserProfile } from '../../types/app';
 import {
   updateOwnProfile,
   fetchUserProfile,
+  fetchAgencyBinding,
 } from '../../lib/firestoreService';
 import {
   isUserDirectoryIssue,
@@ -33,7 +34,6 @@ interface MyAgentViewProps {
 
 export const MyAgentView: React.FC<MyAgentViewProps> = ({
   currentUser,
-  users,
   onBack,
   onToast,
 }) => {
@@ -42,18 +42,41 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Single-Binding Lock: user can only be bound to ONE SP/Agent at a time.
-  // If already bound to another SP/Agent, the "Add" must fail with a clear message.
-  const boundTo = users.find(
-    (u) => u.superAgentUid === currentUser?.uid || u.hostAgencyUid === currentUser?.uid
-  );
-  const isAlreadyBound = !!boundTo && boundTo.uid !== currentUser?.uid;
-  // currentAgent is the user who is currently bound to this user as their Agent/Host.
-  const currentAgent = boundTo;
+  // The agency this user is bound TO (their own superAgentUid/hostAgencyUid),
+  // not the users who are bound under them.
+  const [boundAgency, setBoundAgency] = useState<UserProfile | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  const alreadyBound = boundTo
-    ? `You are already bound to @${boundTo.username} (ID: ${boundTo.platformId}). ` +
-        'Remove the current binding before adding a new one.'
+  useEffect(() => {
+    if (!currentUser) {
+      setBoundAgency(null);
+      return;
+    }
+    let alive = true;
+    (async () => {
+      try {
+        const binding = await fetchAgencyBinding(currentUser.uid);
+        const agencyUid = binding.superAgentUid || binding.hostAgencyUid;
+        if (!agencyUid) {
+          if (alive) setBoundAgency(null);
+          return;
+        }
+        const profile = await lookupUserByQuery(agencyUid);
+        if (alive) setBoundAgency(profile);
+      } catch {
+        if (alive) setBoundAgency(null);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [currentUser?.uid, refreshKey]);
+
+  const currentAgent = boundAgency;
+
+  const alreadyBound = boundAgency
+    ? `You are already bound to @${boundAgency.username} (ID: ${boundAgency.platformId}). ` +
+      'Remove the current binding before adding a new one.'
     : '';
 
   const resolveAgent = async (idOrUsername: string) => {
@@ -149,15 +172,25 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
       setIsSubmitting(false);
       return;
     }
+    if (currentUser.accountType !== 'USER') {
+      onToast?.(
+        'Not Allowed',
+        'Only User accounts can add a Host agency. Agent/SP accounts are managed by Promote/Demote.',
+        'error'
+      );
+      return;
+    }
     setIsSubmitting(true);
     setError(null);
     try {
-      // Entering an SP/Agent ID makes this user their Host.
+      // Entering an SP/Agent ID makes this user their Host (accountType stays USER).
       await updateOwnProfile(currentUser.uid, {
         superAgentUid: resolvedAgent.uid,
         hostAgencyUid: resolvedAgent.uid,
         isHost: true,
-      } as any);
+      });
+      setBoundAgency(resolvedAgent);
+      setRefreshKey((k) => k + 1);
       onToast?.(
         'Host Added',
         `You are now a Host under @${resolvedAgent.username}.`,
@@ -181,14 +214,12 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
     if (!currentUser) return;
     try {
       await updateOwnProfile(currentUser.uid, {
-        displayName: currentUser.displayName,
-        bio: currentUser.bio,
-        country: currentUser.country,
-        gender: currentUser.gender,
-        showPresence: currentUser.showPresence,
         superAgentUid: '',
         hostAgencyUid: '',
-      } as any);
+        isHost: false,
+      });
+      setBoundAgency(null);
+      setRefreshKey((k) => k + 1);
       setResolvedAgent(null);
       setError(null);
       onToast?.('Agent Removed', 'Your agent/host has been removed.', 'success');
@@ -215,7 +246,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
         </button>
         <div className="flex items-center gap-2">
           <Users className="w-5 h-5 text-fuchsia-400" />
-          <h1 className="font-display text-lg font-bold text-white">My Agent</h1>
+          <h1 className="font-display text-lg font-bold text-white">My Agency</h1>
         </div>
       </div>
 
@@ -253,7 +284,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
                 ID: {currentAgent.platformId} • @{currentAgent.username}
               </p>
               <span className="text-[9px] px-2 py-0.5 rounded font-bold uppercase bg-emerald-500/20 text-emerald-300">
-                {currentAgent.isHost ? 'Host' : currentAgent.accountType === 'SP' ? 'Super Agent' : 'Agent'}
+                {currentAgent.accountType === 'SP' ? 'Super Agent' : currentAgent.accountType === 'AGENT' ? 'Agent' : 'Host'}
               </span>
             </div>
           </div>
@@ -311,7 +342,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
               </div>
             </div>
             <span className="text-[9px] px-2 py-0.5 rounded font-bold uppercase bg-fuchsia-500/20 text-fuchsia-300">
-              {resolvedAgent.isHost ? 'Host' : resolvedAgent.accountType === 'SP' ? 'Super Agent' : 'Agent'}
+              {resolvedAgent.accountType === 'SP' ? 'Super Agent' : resolvedAgent.accountType === 'AGENT' ? 'Agent' : 'Host'}
             </span>
           </div>
         )}
@@ -322,7 +353,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
           className="w-full py-3.5 rounded-xl bg-gradient-to-r from-fuchsia-500 to-rose-600 hover:from-fuchsia-400 hover:to-rose-500 disabled:opacity-50 text-sm font-bold text-white transition-all shadow-lg shadow-fuchsia-500/20 active:scale-[0.99] flex items-center justify-center gap-2"
         >
           <Send className="w-4 h-4" />
-          <span>{isSubmitting ? 'Adding Agent...' : 'Add Agent / Host'}</span>
+          <span>{isSubmitting ? 'Adding Host...' : 'Add Host'}</span>
         </button>
       </form>
 

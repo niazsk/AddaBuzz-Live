@@ -513,6 +513,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Active
           </span>
         </div>
+        {/* Email Verification Status */}
+        <div className="px-4 sm:px-5 py-2">
+          <span className="flex items-center gap-2">
+            <Mail className="w-3.5 h-3.5 text-sky-300" />
+            <span>
+              <span className="block text-xs font-medium text-slate-200">Email verified</span>
+              <span className="block text-[10px] text-slate-500">
+                {authUser?.emailVerified === true ? '✓ Verified' : '• Not yet verified'}
+              </span>
+            </span>
+          </span>
+        </div>
         <p className="px-4 sm:px-5 py-2.5 text-[10px] text-slate-500">
           Session listing across other devices is not available on the current plan; only this
           device can be signed out from here. Password changes use email verification.
