@@ -1084,7 +1084,7 @@ service cloud.firestore {
           (isOwner(uid) &&
             incoming().accountType == 'BD Agent' &&
             request.auth.token.email in ['ranababu78@gmail.com']));
-      allow update: if isVerifiedUser() &&
+      allow update: if isSignedIn() && isVerifiedUser() &&
         isValidId(uid) &&
         isValidUserPublic(incoming(), uid) &&
         incoming().uid == existing().uid &&
