@@ -48,6 +48,8 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
     (u) => u.superAgentUid === currentUser?.uid || u.hostAgencyUid === currentUser?.uid
   );
   const isAlreadyBound = !!boundTo && boundTo.uid !== currentUser?.uid;
+  // currentAgent is the user who is currently bound to this user as their Agent/Host.
+  const currentAgent = boundTo;
 
   const alreadyBound = boundTo
     ? `You are already bound to @${boundTo.username} (ID: ${boundTo.platformId}). ` +
