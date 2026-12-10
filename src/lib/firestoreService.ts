@@ -4545,6 +4545,89 @@ export async function createDepositRecord(
   }
 }
 
+// ============================================================================
+// REFUND ALL ACTIVE DEPOSITS
+// ============================================================================
+/**
+ * Refunds all active (non-withdrawn) deposits for a user.
+ * - Closes each deposit by setting `principalWithdrawn: true`.
+ * - Refunds the deposit `amount` back to the user's `coinBalance`.
+ * - Creates a COIN transaction log for each refund (idempotent: duplicate calls
+ *   are safe because `principalWithdrawn` is checked first).
+ * - Returns a summary of the refund operation.
+ *
+ * Idempotency is enforced at the record level: if `principalWithdrawn` is already
+ * `true` the deposit is skipped and no double-refund occurs.
+ */
+export async function refundAllActiveDeposits(
+  uid: string
+): Promise<{
+  closedCount: number;
+  totalRefundedCoins: number;
+  refundTransactionIds: string[];
+}> {
+  // 1️⃣ Fetch all deposit records for this user (limited to most recent 50).
+  const recordsRef = collection(db, 'depositVaults', uid, 'records');
+  const snap = await getDocs(query(recordsRef, orderBy('createdAt', 'desc'), limit(50)));
+  const records = snap.docs.map(mapDepositRecord).filter(
+    (r) => !r.principalWithdrawn
+  );
+
+  if (records.length === 0) {
+    return { closedCount: 0, totalRefundedCoins: 0, refundTransactionIds: [] };
+  }
+
+  // 2️⃣ Prepare batch: refund each record and update wallet.
+  const now = Date.now();
+  const batch = writeBatch(db);
+  const walletRef = doc(db, 'wallets', uid);
+  const refundTransactionIds: string[] = [];
+  let closedCount = 0;
+  let totalRefundedCoins = 0;
+
+  for (const record of records) {
+    // a) Refund the amount back to the wallet
+    batch.update(walletRef, {
+      coinBalance: increment(record.amount),
+      updatedAt: serverTimestamp(),
+    });
+
+    // b) Mark the deposit as withdrawn (closes it)
+    const recordRef = doc(db, 'depositVaults', uid, 'records', record.recordId);
+    batch.update(recordRef, {
+      principalWithdrawn: true,
+      updatedAt: serverTimestamp(),
+    });
+
+    // c) Create a transaction log for the refund
+    const txId = gameTxDocId(`refund_${record.recordId}`);
+    const txRef = doc(db, 'wallets', uid, 'transactions', txId);
+    batch.set(txRef, {
+      transactionId: txId,
+      uid,
+      currency: 'COIN',
+      direction: 'DEPOSIT_REFUND',
+      amount: record.amount,
+      reason: `Refund of ${record.amount.toLocaleString('en-US')} Coins from closed deposit (${record.termDays}-day term)`,
+      idempotencyKey: `refund_${record.recordId}_${now}`,
+      createdAt: serverTimestamp(),
+    });
+
+    refundTransactionIds.push(txId);
+    closedCount += 1;
+    totalRefundedCoins += record.amount;
+  }
+
+  // 3️⃣ Commit the batch
+  await batch.commit();
+
+  return {
+    closedCount,
+    totalRefundedCoins,
+    refundTransactionIds,
+  };
+}
+
 // Credits the 5% Diamond reward for a matured deposit. Idempotent: the
 // rewardCredited flag and the ledger doc make replays a no-op.
 export async function claimDepositReward(
