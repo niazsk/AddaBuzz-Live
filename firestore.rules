@@ -1023,9 +1023,18 @@ service cloud.firestore {
         data.actorUsername is string && data.actorUsername.size() >= 1 && data.actorUsername.size() <= 32 &&
         isValidId(data.targetUid) &&
         data.targetUsername is string && data.targetUsername.size() >= 1 && data.targetUsername.size() <= 32 &&
-        data.beforeType == 'USER' &&
-        data.afterType in ['AGENT', 'SP'] &&
-        (data.afterType == 'AGENT' || isBdAgent()) &&
+        (
+          (
+            isBdAgent() &&
+            ((data.beforeType == 'USER' && data.afterType == 'SP') ||
+              (data.beforeType == 'SP' && data.afterType == 'USER'))
+          ) ||
+          (
+            isSuperAgent() &&
+            ((data.beforeType == 'USER' && data.afterType == 'AGENT') ||
+              (data.beforeType == 'AGENT' && data.afterType == 'USER'))
+          )
+        ) &&
         data.createdAt == request.time;
     }
 
@@ -1167,9 +1176,34 @@ service cloud.firestore {
             assignmentLockMatches(uid, request.auth.uid)
           ) ||
           (
-            isBdAgent() &&
+            // SP/Agent adding a User as a Host under their agency
+            (isSuperAgent() || isAgent()) &&
+            uid != request.auth.uid &&
             existing().accountType == 'USER' &&
-            incoming().accountType == 'SP' &&
+            existing().get('isHost', false) == false &&
+            existing().get('superAgentUid', '') == '' &&
+            existing().get('hostAgencyUid', '') == '' &&
+            incoming().accountType == existing().accountType &&
+            incoming().isHost == true &&
+            incoming().get('superAgentUid', '') == request.auth.uid &&
+            incoming().get('hostAgencyUid', '') == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['superAgentUid', 'hostAgencyUid', 'isHost', 'updatedAt']) &&
+            assignmentLockMatches(uid, request.auth.uid)
+          ) ||
+          (
+            isSuperAgent() &&
+            uid != request.auth.uid &&
+            existing().accountType == 'AGENT' &&
+            incoming().accountType == 'USER' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['accountType', 'updatedAt'])
+          ) ||
+          (
+            isBdAgent() &&
+            uid != request.auth.uid &&
+            (
+              (existing().accountType == 'USER' && incoming().accountType == 'SP') ||
+              (existing().accountType == 'SP' && incoming().accountType == 'USER')
+            ) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['accountType', 'updatedAt'])
           ) ||
           (
@@ -2505,13 +2539,13 @@ service cloud.firestore {
       }
     }
 
-    // Super Agent Promotion Audit Trail (Super Agent only — separate from Admin)
+    // Promotion / Demotion Audit Trail (SP, BD Agent, Admin)
     match /accountPromotions/{promotionId} {
-      allow get: if isValidId(promotionId) && (isSuperAgent() || isAdmin());
-      allow list: if isSuperAgent() || isAdmin();
+      allow get: if isValidId(promotionId) && (isSuperAgent() || isBdAgent() || isAdmin());
+      allow list: if isSuperAgent() || isBdAgent() || isAdmin();
       allow create: if isVerifiedUser() &&
         isValidId(promotionId) &&
-        isSuperAgent() &&
+        (isSuperAgent() || isBdAgent()) &&
         isValidPromotion(incoming(), promotionId);
     }
 
@@ -2570,11 +2604,24 @@ service cloud.firestore {
       );
       allow create, update: if isVerifiedUser() &&
         isValidId(memberId) &&
-        (isSuperAgent() || isAgent()) &&
-        incoming().superAgentUid == request.auth.uid &&
+        (
+          (
+            (isSuperAgent() || isAgent()) &&
+            incoming().superAgentUid == request.auth.uid &&
+            incoming().memberUid != request.auth.uid
+          ) ||
+          (
+            incoming().memberUid == request.auth.uid &&
+            incoming().memberType == 'HOST' &&
+            isValidId(incoming().superAgentUid) &&
+            incoming().superAgentUid != request.auth.uid &&
+            get(/databases/$(database)/documents/users/$(incoming().superAgentUid)).data.accountType in ['SP', 'AGENT'] &&
+            getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.superAgentUid == incoming().superAgentUid &&
+            getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.isHost == true
+          )
+        ) &&
         memberId == incoming().superAgentUid + '_' + incoming().memberUid &&
         isValidId(incoming().memberUid) &&
-        incoming().memberUid != request.auth.uid &&
         incoming().memberPlatformId is string && incoming().memberPlatformId.size() >= 3 && incoming().memberPlatformId.size() <= 32 &&
         incoming().memberUsername is string && incoming().memberUsername.size() >= 1 && incoming().memberUsername.size() <= 32 &&
         incoming().memberDisplayName is string && incoming().memberDisplayName.size() >= 1 && incoming().memberDisplayName.size() <= 64 &&

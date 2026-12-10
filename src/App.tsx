@@ -95,6 +95,7 @@ import {
 } from './lib/firestoreService';
 import { flushArcadeCredits } from './games/arcade/wallet';
 import { initFCMForUser, onForegroundMessage } from './lib/fcm';
+import { canActorTransitionRole } from './lib/rolePolicy';
 import { classifySyncError, subscribeSyncStatus, type SyncStatus } from './lib/sync';
 import {
   acceptFriendRequestDoc,
@@ -1600,28 +1601,38 @@ export default function App() {
 
   const handlePromoteUser = async (
     target: UserProfile,
-    afterType: 'AGENT' | 'SP'
+    afterType: 'USER' | 'AGENT' | 'SP'
   ) => {
     const me = requireSignedIn();
     if (!me) return;
-    if (afterType === 'SP' && !isBdAgentProfile(me)) {
+    const check = canActorTransitionRole({
+      isBdAgent: isBdAgentProfile(me),
+      actorAccountType: me.accountType,
+      actorUid: me.uid,
+      targetUid: target.uid,
+      targetAccountType: target.accountType,
+      afterType,
+    });
+    if (!check.ok) {
       pushToast(
-        'Promotion rejected',
-        'Only the main BD Agent can promote a USER to Super Agent.',
+        'Action rejected',
+        'reason' in check ? check.reason : 'Authorization failed.',
         'error'
       );
       return;
     }
     try {
       await promoteUserDoc(me, target, afterType);
+      const roleLabel = afterType === 'SP' ? 'SP' : afterType === 'AGENT' ? 'Agent' : 'User';
+      const verb = check.action === 'DEMOTE' ? 'Demoted' : 'Promoted';
       pushToast(
-        `Promoted @${target.username} to ${afterType === 'SP' ? 'SP' : 'Agent'}`,
-        'Immutable promotion audit record saved.',
+        `${verb} @${target.username} to ${roleLabel}`,
+        'Immutable audit record saved.',
         'success'
       );
     } catch (err) {
       pushToast(
-        'Promotion rejected',
+        'Action rejected',
         err instanceof Error ? err.message : 'Authorization failed.',
         'error'
       );

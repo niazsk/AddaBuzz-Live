@@ -72,6 +72,7 @@ import {
   normalizeSeatCount,
   SUPPORTED_SEAT_COUNTS,
 } from './roomLifecycle';
+import { canActorTransitionRole, isEligibleHostAgency } from './rolePolicy';
 import {
   AccountPromotionRecord,
   AdminAuditRecord,
@@ -777,27 +778,21 @@ export async function updateOwnProfile(
       const memberRef = doc(db, 'agencyMembers', `${agentUid}_${uid}`);
       let lockMemberType = 'HOST';
       // The signed-in user's own public fields, used for the member record.
-      const [currentUserPlatformId, currentUserUsername, currentUserDisplayName] =
-        await Promise.all([
-          getDoc(doc(db, 'usernames', uid)).then((s) => (s.exists() ? String(s.data().username ?? '') : '')),
-          Promise.resolve(uid),
-          getDoc(doc(db, 'users', uid)).then((s) => String(s.data()?.displayName ?? '')),
-        ]);
+      const selfUserSnap = await getDoc(doc(db, 'users', uid));
+      const selfData = selfUserSnap.exists() ? selfUserSnap.data() : {};
+      const currentUserPlatformId = String(selfData.platformId ?? uid).trim() || uid;
+      const currentUserUsername = String(selfData.username ?? uid).trim() || uid;
+      const currentUserDisplayName = String(selfData.displayName ?? currentUserUsername).trim() || currentUserUsername;
       if (!agentUid) {
         payload.superAgentUid = '';
         payload.hostAgencyUid = '';
       } else {
         if (agentUid === uid) throw new Error('You cannot add yourself as your agent.');
         const agentProfile = await fetchUserProfile(agentUid);
-        // Only an SP / Agent / BD Agent can host members - never another Host,
-        // and never an ordinary USER.
-        const eligible =
-          agentProfile &&
-          (agentProfile.accountType === 'AGENT' ||
-            agentProfile.accountType === 'SP' ||
-            agentProfile.accountType === 'BD Agent');
+        // A User can join an SP or Agent as a Host.
+        const eligible = Boolean(agentProfile && isEligibleHostAgency(agentProfile.accountType));
         if (!agentProfile || !eligible) {
-          throw new Error('This user is not an SP, Agent, or BD Agent.');
+          throw new Error('This user is not an SP or Agent.');
         }
         // Entering the ID makes THIS user a Host of that agency.
         payload.superAgentUid = agentUid;
@@ -3380,8 +3375,20 @@ export function subscribePromotions(
 export async function promoteUserDoc(
   actor: UserProfile,
   target: UserProfile,
-  afterType: 'AGENT' | 'SP'
+  afterType: 'USER' | 'AGENT' | 'SP'
 ): Promise<void> {
+  const check = canActorTransitionRole({
+    isBdAgent: isBdAgentProfile(actor),
+    actorAccountType: actor.accountType,
+    actorUid: actor.uid,
+    targetUid: target.uid,
+    targetAccountType: target.accountType,
+    afterType,
+  });
+  if (!check.ok) {
+    throw new Error('reason' in check ? check.reason : 'Authorization failed.');
+  }
+
   const promoId = `promo_${Date.now()}_${target.uid.slice(0, 8)}`;
   const batch = writeBatch(db);
 
@@ -3396,7 +3403,7 @@ export async function promoteUserDoc(
     actorUsername: clampStr(actor.username, 32),
     targetUid: target.uid,
     targetUsername: clampStr(target.username, 32),
-    beforeType: 'USER',
+    beforeType: target.accountType,
     afterType,
     createdAt: serverTimestamp(),
   });

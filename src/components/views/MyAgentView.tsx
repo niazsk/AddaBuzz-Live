@@ -42,9 +42,17 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const currentAgent = users.find(
+  // Single-Binding Lock: user can only be bound to ONE SP/Agent at a time.
+  // If already bound to another SP/Agent, the "Add" must fail with a clear message.
+  const boundTo = users.find(
     (u) => u.superAgentUid === currentUser?.uid || u.hostAgencyUid === currentUser?.uid
   );
+  const isAlreadyBound = !!boundTo && boundTo.uid !== currentUser?.uid;
+
+  const alreadyBound = boundTo
+    ? `You are already bound to @${boundTo.username} (ID: ${boundTo.platformId}). ` +
+        'Remove the current binding before adding a new one.'
+    : '';
 
   const resolveAgent = async (idOrUsername: string) => {
     if (!idOrUsername.trim()) {
@@ -79,6 +87,13 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
         setError('This user is not an SP, Agent, or BD Agent.');
         return;
       }
+      // Single-Binding Lock: if user is already bound to another SP/Agent,
+      // prevent adding a new one until the current binding is removed.
+      if (alreadyBound) {
+        setResolvedAgent(null);
+        setError(alreadyBound);
+        return;
+      }
       setResolvedAgent(profile);
       setError(null);
     } catch {
@@ -98,6 +113,15 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
       return;
     }
 
+    if (alreadyBound) {
+      onToast?.(
+        'Binding Blocked',
+        alreadyBound,
+        'error'
+      );
+      setIsSubmitting(false);
+      return;
+    }
     setIsSubmitting(true);
     setError(null);
     try {

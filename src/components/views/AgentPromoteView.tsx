@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowDownRight,
   ArrowLeft,
   ArrowUpRight,
   ShieldCheck,
@@ -7,11 +8,12 @@ import {
 } from 'lucide-react';
 import { UserProfile } from '../../types/app';
 import { isBdAgentProfile, accountRoleLabel } from '../../lib/firestoreService';
+import { canActorTransitionRole } from '../../lib/rolePolicy';
 
 interface AgentPromoteViewProps {
   currentUser: UserProfile | null;
   users: UserProfile[];
-  onPromoteUser: (target: UserProfile, afterType: 'AGENT' | 'SP') => void;
+  onPromoteUser: (target: UserProfile, afterType: 'USER' | 'AGENT' | 'SP') => void;
   onBack: () => void;
   isOffline: boolean;
 }
@@ -28,10 +30,14 @@ export const AgentPromoteView: React.FC<AgentPromoteViewProps> = ({
   const [promoteId, setPromoteId] = useState('');
   const [promoteMsg, setPromoteMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const handlePromoteById = (afterType: 'AGENT' | 'SP') => {
+  const handlePromoteById = (afterType: 'USER' | 'AGENT' | 'SP') => {
     const id = promoteId.trim();
     if (!id) {
       setPromoteMsg({ ok: false, text: 'Enter a user ID first.' });
+      return;
+    }
+    if (!currentUser) {
+      setPromoteMsg({ ok: false, text: 'Sign in required.' });
       return;
     }
     const target = users.find((u) => u.platformId === id);
@@ -39,23 +45,25 @@ export const AgentPromoteView: React.FC<AgentPromoteViewProps> = ({
       setPromoteMsg({ ok: false, text: `No account found with ID ${id}.` });
       return;
     }
-    if (target.accountType !== 'USER') {
+    const check = canActorTransitionRole({
+      isBdAgent,
+      actorAccountType: currentUser.accountType,
+      actorUid: currentUser.uid,
+      targetUid: target.uid,
+      targetAccountType: target.accountType,
+      afterType,
+    });
+    if (!check.ok) {
       setPromoteMsg({
         ok: false,
-        text: `ID ${id} is already ${target.accountType}. Only USER accounts can be promoted.`,
-      });
-      return;
-    }
-    if (afterType === 'SP' && !isBdAgent) {
-      setPromoteMsg({
-        ok: false,
-        text: 'Only the main BD Agent can promote a USER to Super Agent.',
+        text: 'reason' in check ? check.reason : 'Action not allowed.',
       });
       return;
     }
     onPromoteUser(target, afterType);
-    const roleLabel = afterType === 'SP' ? 'Super Agent' : 'Agent';
-    setPromoteMsg({ ok: true, text: `ID ${id} (${target.displayName}) is now a ${roleLabel}.` });
+    const roleLabel = afterType === 'SP' ? 'SP' : afterType === 'AGENT' ? 'Agent' : 'User';
+    const verb = check.action === 'DEMOTE' ? 'demoted to' : 'promoted to';
+    setPromoteMsg({ ok: true, text: `ID ${id} (${target.displayName}) ${verb} ${roleLabel}.` });
     setPromoteId('');
   };
 
@@ -99,8 +107,8 @@ export const AgentPromoteView: React.FC<AgentPromoteViewProps> = ({
         {/* Info banner */}
         <div className="rounded-xl bg-violet-500/10 border border-violet-500/25 px-4 py-3 text-xs text-violet-200 leading-relaxed">
           {isBdAgent
-            ? 'As the main BD Agent you can promote a USER to Super Agent or Agent. Enter the user\'s platform ID below and choose the target role.'
-            : 'You can promote a USER to Agent only. Only the main BD Agent can create new Super Agents.'}
+            ? 'As the main BD Agent you can promote a USER to SP or demote an SP back to USER.'
+            : 'As an SP you can promote a USER to Agent or demote an Agent back to USER.'}
         </div>
 
         <div className="space-y-3">
@@ -124,27 +132,50 @@ export const AgentPromoteView: React.FC<AgentPromoteViewProps> = ({
           </div>
 
           {/* Action buttons */}
-          <div className={`grid gap-3 ${isBdAgent ? 'grid-cols-2' : 'grid-cols-1'}`}>
-            {isBdAgent && (
-              <button
-                type="button"
-                disabled={isOffline}
-                onClick={() => handlePromoteById('SP')}
-                className="w-full px-4 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-45 disabled:cursor-not-allowed text-sm font-semibold text-[#1A1206] inline-flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
-              >
-                <ArrowUpRight className="w-4 h-4" />
-                <span>Super Agent</span>
-              </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {isBdAgent ? (
+              <>
+                <button
+                  type="button"
+                  disabled={isOffline}
+                  onClick={() => handlePromoteById('SP')}
+                  className="w-full px-4 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-45 disabled:cursor-not-allowed text-sm font-semibold text-[#1A1206] inline-flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
+                >
+                  <ArrowUpRight className="w-4 h-4" />
+                  <span>Promote to SP</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isOffline}
+                  onClick={() => handlePromoteById('USER')}
+                  className="w-full px-4 py-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 disabled:opacity-45 disabled:cursor-not-allowed text-sm font-semibold text-rose-300 inline-flex items-center justify-center gap-2 transition-all"
+                >
+                  <ArrowDownRight className="w-4 h-4" />
+                  <span>Demote SP to User</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={!isSuperAgent || isOffline}
+                  onClick={() => handlePromoteById('AGENT')}
+                  className="w-full px-4 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:bg-white/[0.06] disabled:text-slate-500 disabled:cursor-not-allowed text-sm font-semibold text-white inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <ArrowUpRight className="w-4 h-4" />
+                  <span>Promote to Agent</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!isSuperAgent || isOffline}
+                  onClick={() => handlePromoteById('USER')}
+                  className="w-full px-4 py-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 disabled:bg-white/[0.06] disabled:border-transparent disabled:text-slate-500 disabled:cursor-not-allowed text-sm font-semibold text-rose-300 inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <ArrowDownRight className="w-4 h-4" />
+                  <span>Demote Agent to User</span>
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              disabled={!isSuperAgent || isOffline}
-              onClick={() => handlePromoteById('AGENT')}
-              className="w-full px-4 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:bg-white/[0.06] disabled:text-slate-500 disabled:cursor-not-allowed text-sm font-semibold text-white inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <ArrowUpRight className="w-4 h-4" />
-              <span>Agent</span>
-            </button>
           </div>
 
           {/* Result message */}
