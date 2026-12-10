@@ -64,16 +64,28 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
     }
     try {
       let profile: UserProfile | null = null;
+      let lookupError: Error | null = null;
       try {
         // Platform ID / @username lookup from the Supabase directory, so it
         // is not limited to the first slice of the public user list.
         profile = await lookupUserByQuery(idOrUsername.trim());
       } catch (err) {
-        if (!isUserDirectoryIssue(err)) throw err;
-        // Directory API not deployed yet — keep the old Firestore path.
+        // Only swallow "directory not yet deployed" errors; re-throw everything
+        // else so the caller can distinguish the real cause.
+        if (!isUserDirectoryIssue(err)) {
+          lookupError = err instanceof Error ? err : new Error(String(err));
+          throw lookupError;
+        }
+        // Directory API not deployed yet — fall through to Firestore path.
       }
       if (!profile) {
-        profile = await fetchUserProfile(idOrUsername.trim());
+        try {
+          profile = await fetchUserProfile(idOrUsername.trim());
+        } catch (err) {
+          // Propagate Firestore-level errors so the UI can distinguish
+          // "not found" from "permission denied" or network problems.
+          throw err;
+        }
       }
       if (!profile) {
         setResolvedAgent(null);
@@ -98,9 +110,22 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
       }
       setResolvedAgent(profile);
       setError(null);
-    } catch {
-      setResolvedAgent(null);
-      setError('Could not look up this agent.');
+    } catch (err) {
+      // Distinguish common failure modes for a clearer user message.
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('permission') || msg.includes('Permission')) {
+        setError(
+          'Permission denied to look up this agent. Verify your email is verified and you have access.'
+        );
+      } else if (msg.includes('not found') || msg.includes('Not Found')) {
+        setError('Agent not found with this ID or username.');
+      } else if (msg.includes('network') || msg.includes('Network')) {
+        setError('Network problem while looking up the agent. Please try again later.');
+      } else if (msg.includes('quota') || msg.includes('Quota')) {
+        setError('Server quota reached. Please try again in a moment.');
+      } else {
+        setError('Could not look up this agent. ' + msg);
+      }
     }
   };
 
