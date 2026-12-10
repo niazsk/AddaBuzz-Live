@@ -1070,7 +1070,7 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow get: if isValidId(uid);
+      allow get: if isSignedIn() && isValidId(uid);
       allow list: if resource.data.isSuspended == false || isAdmin();
       allow delete: if isAdmin();
       allow create: if isVerifiedUser() &&
