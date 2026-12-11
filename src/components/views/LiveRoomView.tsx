@@ -1617,60 +1617,52 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     width: 380,
     height: 420,
   });
-  const [orbitOffset, setOrbitOffset] = useState(0);
-
-  useEffect(() => {
-    if (isSolo) return;
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-    let rafId = 0;
-    let lastTime = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - lastTime) / 1000);
-      lastTime = now;
-      setOrbitOffset((prev) => (prev + dt * 0.12) % (Math.PI * 2));
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [isSolo]);
 
   // Responsive circular/elliptical placement: the host stays anchored at the
-  // center while surrounding seats orbit evenly around the host without overlapping
-  // or clipping on 8, 14, and 20-seat rooms.
-  const { ringPositions, ringSeatPx } = useMemo(() => {
+  // vertical center (cyPct) while surrounding seats distribute evenly around
+  // the host within safe top/bottom bounds so bottom seats never clip on mobile.
+  const { ringPositions, ringSeatPx, ringCyPct } = useMemo(() => {
     const count = Math.max(1, seats.length);
-    const maxSeatByMode = count >= 20 ? 62 : count >= 14 ? 74 : 90;
+    const maxSeatByMode = count >= 20 ? 60 : count >= 14 ? 72 : 88;
     const w = Math.max(240, stageSize.width);
     const h = Math.max(240, stageSize.height);
 
-    // Reserve half-seat padding so outer edges never clip the stage container.
-    const approxSeat = Math.min(maxSeatByMode, Math.floor(Math.min(w, h) * 0.2));
-    const rxPx = Math.max(70, w / 2 - approxSeat * 0.65);
-    const ryPx = Math.max(70, h / 2 - approxSeat * 0.72);
+    const topSafePx = 8;
+    const bottomSafePx = 14;
+    const usableH = Math.max(180, h - topSafePx - bottomSafePx);
+
+    const approxSeat = Math.min(maxSeatByMode, Math.floor(Math.min(w, usableH) * 0.2));
+    const rxApprox = Math.max(64, w / 2 - approxSeat * 0.6);
+    const ryApprox = Math.max(58, usableH / 2 - approxSeat * 0.68);
 
     // Ensure adjacent seats along the ellipse perimeter do not overlap.
-    const approxPerimeter = Math.PI * (rxPx + ryPx);
+    const approxPerimeter = Math.PI * (rxApprox + ryApprox);
     const maxSeatBySpacing = Math.floor((approxPerimeter / count) * 0.82);
-    const seatPx = Math.max(40, Math.min(maxSeatByMode, maxSeatBySpacing));
+    const seatPx = Math.max(38, Math.min(maxSeatByMode, maxSeatBySpacing));
 
-    const finalRxPct = Math.min(44, Math.max(24, ((w / 2 - seatPx * 0.62) / w) * 100));
-    const finalRyPct = Math.min(43, Math.max(24, ((h / 2 - seatPx * 0.72) / h) * 100));
+    const seatHalfW = seatPx * 0.56;
+    const seatHalfH = seatPx * 0.62 + 12; // includes name + gift label height
+
+    const rxPx = Math.max(60, w / 2 - seatHalfW - 6);
+    const ryPx = Math.max(56, usableH / 2 - seatHalfH);
+
+    const cyPct = ((topSafePx + usableH / 2) / h) * 100;
+    const finalRxPct = Math.min(44, Math.max(22, (rxPx / w) * 100));
+    const finalRyPct = Math.min(40, Math.max(20, (ryPx / h) * 100));
 
     const positions = seats.map((_, i) => {
-      const angle = -Math.PI / 2 + ((Math.PI * 2) / count) * i + orbitOffset;
+      const angle = -Math.PI / 2 + ((Math.PI * 2) / count) * i;
       return {
         angle,
         x: 50 + Math.cos(angle) * finalRxPct,
-        y: 50 + Math.sin(angle) * finalRyPct,
+        y: cyPct + Math.sin(angle) * finalRyPct,
         rotY: -Math.cos(angle) * 14,
-        depth: Math.sin(angle) * 32,
+        depth: Math.sin(angle) * 28,
       };
     });
 
-    return { ringPositions: positions, ringSeatPx: seatPx };
-  }, [seats, stageSize.width, stageSize.height, orbitOffset]);
+    return { ringPositions: positions, ringSeatPx: seatPx, ringCyPct: cyPct };
+  }, [seats, stageSize.width, stageSize.height]);
 
   useEffect(() => {
     if (isSolo) return;
@@ -2362,9 +2354,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           className="relative order-2 flex-1 min-h-0 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {(
-          <div className="flex min-h-full w-full items-center justify-center">
+          <div className="flex h-full w-full items-center justify-center">
             <div
-              className="relative z-10 h-full min-h-[380px] w-full [transform-style:preserve-3d]"
+              className="relative z-10 h-full w-full [transform-style:preserve-3d]"
               style={{
                 transform: `perspective(1400px) rotateX(${keyboardOpen ? 1 : 3}deg) scale(${keyboardOpen ? 0.94 : 1})`,
                 transformOrigin: 'center center',
@@ -2375,7 +2367,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               className="absolute flex min-h-0 flex-col"
               style={{
                 left: '50%',
-                top: '50%',
+                top: `${ringCyPct}%`,
                 width: `${Math.round(ringSeatPx * 1.7)}px`,
                 height: `${Math.round(ringSeatPx * 1.25)}px`,
                 transform: 'translate(-50%, -50%) perspective(1000px) translateZ(60px)',
