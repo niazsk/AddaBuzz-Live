@@ -1613,23 +1613,64 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     return { colCount, rows };
   }, [seats.length]);
 
-  // Circular placement: the host sits at the front of the ring and the guest
-  // seats are spread evenly around the golden table. Everything still uses the
-  // same seat tiles and handlers, only the outer position changes.
-  const ringPositions = useMemo(() => {
-    const ringCount = seats.length + 1;
-    return seats.map((_, i) => {
-      const angle = (90 + (360 / ringCount) * (i + 1)) * (Math.PI / 180);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
+    width: 380,
+    height: 420,
+  });
+  const [orbitOffset, setOrbitOffset] = useState(0);
+
+  useEffect(() => {
+    if (isSolo) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    let rafId = 0;
+    let lastTime = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+      setOrbitOffset((prev) => (prev + dt * 0.12) % (Math.PI * 2));
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isSolo]);
+
+  // Responsive circular/elliptical placement: the host stays anchored at the
+  // center while surrounding seats orbit evenly around the host without overlapping
+  // or clipping on 8, 14, and 20-seat rooms.
+  const { ringPositions, ringSeatPx } = useMemo(() => {
+    const count = Math.max(1, seats.length);
+    const maxSeatByMode = count >= 20 ? 62 : count >= 14 ? 74 : 90;
+    const w = Math.max(240, stageSize.width);
+    const h = Math.max(240, stageSize.height);
+
+    // Reserve half-seat padding so outer edges never clip the stage container.
+    const approxSeat = Math.min(maxSeatByMode, Math.floor(Math.min(w, h) * 0.2));
+    const rxPx = Math.max(70, w / 2 - approxSeat * 0.65);
+    const ryPx = Math.max(70, h / 2 - approxSeat * 0.72);
+
+    // Ensure adjacent seats along the ellipse perimeter do not overlap.
+    const approxPerimeter = Math.PI * (rxPx + ryPx);
+    const maxSeatBySpacing = Math.floor((approxPerimeter / count) * 0.82);
+    const seatPx = Math.max(40, Math.min(maxSeatByMode, maxSeatBySpacing));
+
+    const finalRxPct = Math.min(44, Math.max(24, ((w / 2 - seatPx * 0.62) / w) * 100));
+    const finalRyPct = Math.min(43, Math.max(24, ((h / 2 - seatPx * 0.72) / h) * 100));
+
+    const positions = seats.map((_, i) => {
+      const angle = -Math.PI / 2 + ((Math.PI * 2) / count) * i + orbitOffset;
       return {
         angle,
-        x: 50 + Math.cos(angle) * 38,
-        y: 50 + Math.sin(angle) * 32,
-        rotY: -Math.cos(angle) * 20,
-        depth: Math.sin(angle) * 40,
+        x: 50 + Math.cos(angle) * finalRxPct,
+        y: 50 + Math.sin(angle) * finalRyPct,
+        rotY: -Math.cos(angle) * 14,
+        depth: Math.sin(angle) * 32,
       };
     });
-  }, [seats.length]);
-  const ringSeatPx = seats.length >= 20 ? 62 : seats.length >= 14 ? 74 : 90;
+
+    return { ringPositions: positions, ringSeatPx: seatPx };
+  }, [seats, stageSize.width, stageSize.height, orbitOffset]);
 
   useEffect(() => {
     if (isSolo) return;
@@ -1643,6 +1684,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       const width = Math.max(0, el.clientWidth - padX - 1);
       const height = Math.max(0, el.clientHeight - padY - 1);
       if (width < 80 || height < 80) return;
+      setStageSize({ width, height });
       const rows = Math.max(1, seatPlan.rows.length);
       const gap = 8;
       // Rows stretch to fill the stage height (bounded) so no dead band is
