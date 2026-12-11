@@ -3461,7 +3461,9 @@ export async function promoteUserDoc(
 
   try {
     await runTransaction(db, async (tx) => {
-      const userSnap = await tx.get(userRef);
+      // IMPORTANT: Firestore requires every read before any write. Read both
+      // documents first, then perform all updates/sets/deletes below.
+      const [userSnap, lockSnap] = await Promise.all([tx.get(userRef), tx.get(lockRef)]);
       if (!userSnap.exists()) throw new Error('This user no longer exists.');
       const data = userSnap.data();
       const currentType = String(data.accountType ?? '');
@@ -3487,7 +3489,6 @@ export async function promoteUserDoc(
           updatedAt: serverTimestamp(),
         });
 
-        const lockSnap = await tx.get(lockRef);
         if (lockSnap.exists()) {
           const lockAgency = String(lockSnap.data().agencyUid ?? '');
           if (lockAgency && lockAgency !== actor.uid) {
@@ -3528,7 +3529,6 @@ export async function promoteUserDoc(
           throw new Error('This Agent belongs to another agency.');
         }
 
-        const lockSnap = await tx.get(lockRef);
         if (lockSnap.exists() && String(lockSnap.data().agencyUid ?? '') === actor.uid) {
           tx.delete(lockRef);
         }
