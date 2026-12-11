@@ -562,7 +562,7 @@ export default function App() {
     };
   }, [currentUser?.uid]);
 
-  // 15-day deposit qualified agency reward shares: settle completed days once
+  // 30-day deposit qualified agency reward shares: settle completed days once
   // per session for Super Agents and Agents. Deterministic per-day share docs
   // make repeated runs (or a second tab) no-ops.
   useEffect(() => {
@@ -854,6 +854,17 @@ export default function App() {
       flush();
     };
   }, [activeRoomId, activeRoomDoc?.seats?.length, currentUser?.uid, isOffline]);
+
+  // Track the running Multi-Guest session start so "Watch Live" can show the
+  // current session length and whether it has reached the 5-minute rule.
+  useEffect(() => {
+    const key = 'addabuzz_mg_session_start';
+    if (!activeRoomId) return;
+    if (!window.localStorage.getItem(key)) {
+      window.localStorage.setItem(key, String(Date.now()));
+    }
+    return () => window.localStorage.removeItem(key);
+  }, [activeRoomId]);
 
   const [freshTick, setFreshTick] = useState(0);
   useEffect(() => {
@@ -2657,6 +2668,7 @@ export default function App() {
               coinBalance={coinBalance}
               transactions={transactions}
               onBack={() => setActiveSection('profile')}
+              onOpenLive={() => setActiveSection('discover')}
               onToast={pushToast}
             />
           )}

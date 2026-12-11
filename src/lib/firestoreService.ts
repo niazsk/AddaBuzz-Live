@@ -66,6 +66,13 @@ import {
   DEPOSIT_MIN_AMOUNT,
   DEPOSIT_REWARD_WINDOW_DAYS,
   DEPOSIT_TERM_DAYS,
+  MULTI_GUEST_MIN_SESSION_MINUTES,
+  MULTI_GUEST_TERM_DAYS,
+  multiGuestDailyEligibility,
+  multiGuestMaturityDiamonds,
+  multiGuestPackLocked,
+  multiGuestRemainingDays,
+  multiGuestTier,
 } from './depositPolicy';
 import {
   endLiveRoomInTx,
@@ -4527,7 +4534,7 @@ export async function claimReward(
       });
       tx.update(rpRef, patch);
 
-      // Per-day reward total feeds the 15-day agency reward sharing ledger.
+      // Per-day reward total feeds the 30-day agency reward sharing ledger.
       const earnData = earnSnap.exists() ? earnSnap.data() : {};
       tx.set(earningsRef, {
         uid,
@@ -4721,7 +4728,8 @@ export async function createDepositRecord(
  * `true` the deposit is skipped and no double-refund occurs.
  */
 export async function refundAllActiveDeposits(
-  uid: string
+  uid: string,
+  options?: { termDays?: number; onlyExpiredWindow?: boolean }
 ): Promise<{
   closedCount: number;
   totalRefundedCoins: number;
@@ -4730,8 +4738,12 @@ export async function refundAllActiveDeposits(
   // 1️⃣ Fetch all deposit records for this user (limited to most recent 50).
   const recordsRef = collection(db, 'depositVaults', uid, 'records');
   const snap = await getDocs(query(recordsRef, orderBy('createdAt', 'desc'), limit(50)));
+  const nowMs = Date.now();
   const records = snap.docs.map(mapDepositRecord).filter(
-    (r) => !r.principalWithdrawn
+    (r) =>
+      !r.principalWithdrawn &&
+      (options?.termDays === undefined || r.termDays === options.termDays) &&
+      (!options?.onlyExpiredWindow || nowMs > r.rewardWindowEndsAt)
   );
 
   if (records.length === 0) {
@@ -5032,10 +5044,10 @@ export async function withdrawDepositPrincipal(
 }
 
 // ---------------------------------------------------------------------------
-// AGENCY DAILY REWARD SHARING — 15-day deposit qualified 10% shares
+// AGENCY DAILY REWARD SHARING — 30-day deposit qualified 10% shares
 // A Super Agent (800,000 coin deposit) earns 10% of the daily rewards of the
 // Agents and Hosts under it; an Agent (600,000 coin deposit) earns 10% of the
-// daily rewards of its Hosts. Only days fully inside the 15-day validity
+// daily rewards of its Hosts. Only days fully inside the 30-day validity
 // window of a qualifying deposit are shared. Each share is a deterministic
 // document (one per owner/day/source) so re-runs never double-pay.
 // ---------------------------------------------------------------------------
@@ -5417,12 +5429,180 @@ export async function takeMultiGuestReward(
     depositRecordId: record.recordId,
     tierAmount: Number(record.tierClaimAmount ?? 0),
     startedAt: Timestamp.fromMillis(nowMs),
-    termEndsAt: Timestamp.fromMillis(nowMs + DEPOSIT_TERM_DAYS * DAY_MS),
+    termEndsAt: Timestamp.fromMillis(nowMs + MULTI_GUEST_TERM_DAYS * DAY_MS),
     status: 'ACTIVE',
-    createdAt: Timestamp.fromMillis(nowMs),
-    updatedAt: Timestamp.fromMillis(nowMs),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   });
 }
+
+// ---------------------------------------------------------------------------
+// Multi-Guest Broad Reward: daily Diamond claim + maturity settlement
+// ---------------------------------------------------------------------------
+
+export interface MultiGuestDailyClaim {
+  claimId: string;
+  uid: string;
+  day: string;
+  tierAmount: number;
+  claimDiamonds: number;
+  boardSeconds: number;
+  giftDiamonds: number;
+  depositRecordId: string;
+  createdAt: number;
+}
+
+function mapMultiGuestDailyClaim(d: DocumentSnapshot): MultiGuestDailyClaim {
+  const data = d.data() ?? {};
+  return {
+    claimId: d.id,
+    uid: String(data.uid ?? ''),
+    day: String(data.day ?? ''),
+    tierAmount: Number(data.tierAmount ?? 0),
+    claimDiamonds: Number(data.claimDiamonds ?? 0),
+    boardSeconds: Number(data.boardSeconds ?? 0),
+    giftDiamonds: Number(data.giftDiamonds ?? 0),
+    depositRecordId: String(data.depositRecordId ?? ''),
+    createdAt: tsToMs(data.createdAt),
+  };
+}
+
+export function subscribeMultiGuestDailyClaims(
+  uid: string,
+  onData: (claims: MultiGuestDailyClaim[]) => void
+): Unsubscribe {
+  return listenWithRetry(
+    query(collection(db, 'multiGuestDailyClaims'), where('uid', '==', uid), limit(31)),
+    (snap) => onData(snap.docs.map(mapMultiGuestDailyClaim)),
+    () => onData([])
+  );
+}
+
+/**
+ * Claims today's Multi-Guest Broad Reward Diamonds.
+ * Conditions: an active 15-day pack, 3 hours on a multi-guest board today,
+ * and the tier's gift requirement. One claim per day (receipt doc).
+ */
+export async function claimMultiGuestDailyReward(
+  user: UserProfile,
+  record: DepositRecord
+): Promise<{ claimDiamonds: number }> {
+  if (record.uid !== user.uid) throw new Error('This deposit is not yours.');
+
+  const day = rewardDayKey();
+  const claimId = `${user.uid}_${day}`;
+  const claimRef = doc(db, 'multiGuestDailyClaims', claimId);
+  const walletRef = doc(db, 'wallets', user.uid);
+  const rpRef = doc(db, 'rewardProfiles', user.uid);
+  const packRef = doc(db, 'multiGuestRewards', user.uid);
+  const recordRef = doc(db, 'depositVaults', user.uid, 'records', record.recordId);
+
+  // Accumulated deposit (vault) and today's gift diamonds (wallet ledger) are
+  // read before the transaction; the transaction itself only reads its refs.
+  const [vaultSnap, giftSnap] = await Promise.all([
+    getDocs(query(collection(db, 'depositVaults', user.uid, 'records'), limit(50))),
+    getDocs(
+      query(collection(db, 'wallets', user.uid, 'transactions'), orderBy('createdAt', 'desc'), limit(200))
+    ),
+  ]);
+  const accumulatedDeposit = vaultSnap.docs
+    .map(mapDepositRecord)
+    .filter((r) => !r.principalWithdrawn)
+    .reduce((sum, r) => sum + r.amount, 0);
+  const dayStartMs = Date.parse(`${day}T00:00:00Z`) || 0;
+  let giftDiamondsReceived = 0;
+  for (const giftDoc of giftSnap.docs) {
+    const data = giftDoc.data();
+    if (data.currency !== 'DIAMOND' || data.direction !== 'CREDIT') continue;
+    if (!String(data.idempotencyKey ?? '').startsWith('gift_')) continue;
+    const created = tsToMs(data.createdAt);
+    if (dayStartMs && created && created < dayStartMs) continue;
+    giftDiamondsReceived += Number(data.amount ?? 0);
+  }
+
+  let claimDiamonds = 0;
+  await runTransaction(db, async (tx) => {
+    // ALL reads first.
+    const [claimSnap, walletSnap, rpSnap, packSnap, recordSnap] = await Promise.all([
+      tx.get(claimRef),
+      tx.get(walletRef),
+      tx.get(rpRef),
+      tx.get(packRef),
+      tx.get(recordRef),
+    ]);
+    if (claimSnap.exists()) throw new Error('আজকের Broad Reward ইতিমধ্যে ক্লেইম করা হয়েছে।');
+    if (!walletSnap.exists()) throw new Error('Wallet not initialized.');
+    if (!recordSnap.exists()) throw new Error('Deposit record not found.');
+    if (!packSnap.exists()) throw new Error('Multi-Guest Broad Reward প্যাক সক্রিয় নয়।');
+
+    const pack = packSnap.data();
+    if (!multiGuestPackLocked(tsToMs(pack.termEndsAt), Date.now())) {
+      throw new Error('Multi-Guest Broad Reward প্যাক সক্রিয় নয়।');
+    }
+    if (String(pack.depositRecordId ?? '') !== record.recordId) {
+      throw new Error('এই ডিপোজিট সক্রিয় প্যাকের নয়।');
+    }
+
+    const rp = rpSnap.exists() ? rpSnap.data() : {};
+    const boardSeconds = Number(rp.boardSeconds ?? 0);
+    const result = multiGuestDailyEligibility({
+      accumulatedDeposit,
+      boardMinutes: Math.floor(boardSeconds / 60),
+      giftDiamondsReceived,
+      // A 5-minute minimum session is proxied by at least 5 minutes on board.
+      qualifiedSessions: boardSeconds >= MULTI_GUEST_MIN_SESSION_MINUTES * 60 ? 1 : 0,
+    });
+    if (!result.eligible || !result.tier) {
+      throw new Error(`শর্ত পূরণ হয়নি: ${result.missing.join(', ')}`);
+    }
+
+    claimDiamonds = result.claimDiamonds;
+    const diamonds = Number(walletSnap.data().diamondBalance ?? 0);
+    // Writes after all reads.
+    tx.update(walletRef, {
+      diamondBalance: diamonds + claimDiamonds,
+      lastDepositEventId: claimId,
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(claimRef, {
+      uid: user.uid,
+      day,
+      tierAmount: result.tier.deposit,
+      claimDiamonds,
+      boardSeconds,
+      giftDiamonds: giftDiamondsReceived,
+      depositRecordId: record.recordId,
+      createdAt: serverTimestamp(),
+    });
+  });
+
+  return { claimDiamonds };
+}
+
+/**
+ * At the end of the 15-day pack, credits the matured 5% Diamond reward.
+ * Idempotent: claimDepositReward uses the record flag + ledger receipt.
+ */
+export async function settleMultiGuestMaturity(
+  user: UserProfile
+): Promise<{ diamonds: number }> {
+  const packSnap = await getDoc(doc(db, 'multiGuestRewards', user.uid));
+  if (!packSnap.exists()) return { diamonds: 0 };
+  const pack = packSnap.data();
+  const termEnd = tsToMs(pack.termEndsAt);
+  if (termEnd === 0 || Date.now() < termEnd) return { diamonds: 0 };
+  const recordId = String(pack.depositRecordId ?? '');
+  if (!recordId) return { diamonds: 0 };
+  try {
+    const diamonds = await claimDepositReward(user.uid, recordId);
+    return { diamonds };
+  } catch {
+    return { diamonds: 0 };
+  }
+}
+
+/** Estimated Diamonds at maturity for a deposit: principal + 5%. */
+export { multiGuestMaturityDiamonds, multiGuestRemainingDays, multiGuestTier, multiGuestPackLocked };
 
 export async function fetchAgencyRewardShareStatus(
   owner: UserProfile | null

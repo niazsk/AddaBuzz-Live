@@ -82,6 +82,7 @@ import { RoomChatMessage } from '../ui/RoomChatMessage';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { GIFT_BY_ID, giftTier, GiftTier } from '../../data/gifts';
 import { normalizeSeatCount } from '../../lib/roomLifecycle';
+import { GoldenBroadStage } from '../room/GoldenBroadStage';
 import {
   LUCKY_BY_ID,
   LUCKY_GIFTS,
@@ -1571,6 +1572,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [stageLayout, setStageLayout] = useState({ cols: 6, rowH: 110, tile: 90, gap: 8 });
   // Compact chrome only when the tiles are genuinely small.
   const compactStage = seats.length > 10 && stageLayout.tile < 118;
+  // On-screen keyboard shrinks the visual viewport: soften the 3D tilt and
+  // scale the whole stage instead of letting the seat rows collapse.
+  const keyboardOpen = Boolean(liveViewport && window.innerHeight - liveViewport.height > 140);
 
   const seatPlan = useMemo(() => {
     const guests = seats.length;
@@ -2271,19 +2275,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             ) : null}
           </>
         ) : (
-          <div className="absolute inset-0 overflow-hidden" style={{ background: room.fallbackGradient }}>
-            <div className="absolute inset-0 bg-[#07080D]/55" />
-            <div className="absolute -top-28 -left-24 h-96 w-96 rounded-full bg-violet-600/30 blur-[110px]" />
-            <div className="absolute -bottom-32 -right-20 h-[420px] w-[420px] rounded-full bg-sky-500/20 blur-[120px]" />
-            <div className="absolute left-1/2 top-1/3 h-[460px] w-[460px] -translate-x-1/2 rounded-full bg-fuchsia-600/15 blur-[130px]" />
-            <div
-              className="absolute inset-0 opacity-[0.04]"
-              style={{
-                backgroundImage:
-                  'linear-gradient(rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.6) 1px, transparent 1px)',
-                backgroundSize: '52px 52px',
-              }}
-            />
+          <div className="absolute inset-0 overflow-hidden">
+            <GoldenBroadStage seatCount={seats.length} />
           </div>
         )}
         <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent" />
@@ -2310,11 +2303,13 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           {(
           <div className="flex min-h-full w-full items-start justify-center">
             <div
-              className="grid w-full"
+              className="relative z-10 grid w-full [transform-style:preserve-3d]"
               style={{
                 gridTemplateColumns: `repeat(${stageLayout.cols}, minmax(0, 1fr))`,
                 gridAutoRows: `${stageLayout.rowH}px`,
                 gap: `${stageLayout.gap}px`,
+                transform: `perspective(1400px) rotateX(${keyboardOpen ? 1 : 3}deg) scale(${keyboardOpen ? 0.94 : 1})`,
+                transformOrigin: 'top center',
               }}
             >
             {/* Seat 1 — Host */}
@@ -2331,8 +2326,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               <div
                 className={`group relative min-h-0 flex-1 rounded-[26px] p-px transition-all duration-300 sm:rounded-[28px] ${
                   hostSpeaking
-                    ? 'bg-gradient-to-br from-fuchsia-400/80 via-violet-400/30 to-sky-400/50 shadow-[0_0_0_1px_rgba(217,70,239,0.25),0_30px_70px_-28px_rgba(217,70,239,0.55)]'
-                    : 'bg-gradient-to-br from-white/25 via-white/[0.07] to-white/15 shadow-[0_30px_70px_-36px_rgba(0,0,0,0.95)]'
+                    ? 'bg-gradient-to-br from-amber-200/90 via-yellow-400/40 to-amber-600/60 shadow-[0_0_0_1px_rgba(251,191,36,0.30),0_30px_70px_-28px_rgba(251,191,36,0.60)]'
+                    : 'bg-gradient-to-br from-amber-200/35 via-white/[0.07] to-amber-500/25 shadow-[0_30px_70px_-36px_rgba(0,0,0,0.95)]'
                 }`}
               >
                 <div className="relative h-full w-full overflow-hidden rounded-[25px] bg-[#0B0D16] sm:rounded-[27px]">
@@ -2454,22 +2449,22 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       )}
                     </div>
                     <div
-                      className={`group relative min-h-0 flex-1 rounded-[18px] backdrop-blur-md transition-all duration-300 sm:rounded-[22px] ${
+                      className={`group relative min-h-0 flex-1 rounded-[20px] backdrop-blur-md transition-all duration-300 sm:rounded-[24px] ${
                         isOccupied && !seatHasVideo ? 'overflow-visible' : 'overflow-hidden'
                       } ${
                         isOccupied
                           ? seatHasVideo
                             ? seat.isSpeaking && !seat.isMuted
-                              ? 'border border-fuchsia-400/60 bg-gradient-to-b from-violet-500/[0.18] to-white/[0.02] shadow-[0_0_0_1px_rgba(217,70,239,0.3),0_18px_36px_-22px_rgba(217,70,239,0.65)]'
-                              : 'border border-white/10 bg-gradient-to-b from-violet-400/[0.12] to-white/[0.02]'
+                              ? 'border border-amber-300/70 bg-gradient-to-b from-amber-400/[0.20] to-black/[0.15] shadow-[0_0_0_1px_rgba(251,191,36,0.35),0_18px_40px_-20px_rgba(251,191,36,0.65)]'
+                              : 'border border-amber-200/20 bg-gradient-to-b from-amber-300/[0.10] to-black/[0.12]'
                             : 'border border-transparent bg-transparent shadow-none'
                           : isLocked
                             ? compactStage
-                              ? 'border border-white/[0.07] bg-white/[0.035] opacity-90'
-                              : 'border border-white/[0.05] bg-white/[0.02] opacity-60'
+                              ? 'border border-amber-200/15 bg-amber-100/[0.03] opacity-90'
+                              : 'border border-amber-200/10 bg-amber-100/[0.02] opacity-60'
                             : isRequested
-                              ? 'border border-sky-400/40 bg-gradient-to-b from-sky-500/[0.14] to-white/[0.02]'
-                              : 'border border-white/[0.06] bg-gradient-to-b from-white/[0.04] to-white/[0.01] hover:-translate-y-0.5 hover:border-violet-300/40 hover:from-violet-500/[0.1] hover:to-white/[0.02] hover:shadow-[0_18px_38px_-24px_rgba(139,92,246,0.55)]'
+                              ? 'border border-amber-300/45 bg-gradient-to-b from-amber-400/[0.14] to-black/[0.10]'
+                              : 'border border-amber-300/20 bg-gradient-to-b from-amber-200/[0.06] to-black/[0.10] hover:-translate-y-0.5 hover:border-amber-200/50 hover:from-amber-300/[0.14] hover:shadow-[0_18px_38px_-24px_rgba(251,191,36,0.55)]'
                       } ${canControlSeat || isMySeat ? 'cursor-pointer' : ''}`}
                       role={canControlSeat || isMySeat ? 'button' : undefined}
                       tabIndex={canControlSeat || isMySeat ? 0 : undefined}
@@ -2501,8 +2496,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       }
                     >
                       {!(isOccupied && !seatHasVideo) && (
-                        <span className="pointer-events-none absolute inset-x-5 top-0 z-10 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+                        <span className="pointer-events-none absolute inset-x-5 top-0 z-10 h-px bg-gradient-to-r from-transparent via-amber-200/25 to-transparent" />
                       )}
+                      <span className="pointer-events-none absolute left-1 top-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border border-amber-300/40 bg-black/60 px-1 text-[8px] font-bold tabular-nums text-amber-200">
+                        {seat.seatNumber}
+                      </span>
                       {isOccupied ? (
                         <>
                           {seatVideoStream ? (

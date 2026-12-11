@@ -141,7 +141,7 @@ export const AgencyRewardView: React.FC<AgencyRewardViewProps> = ({
           </div>
         ) : (
           <p className="text-xs text-slate-400">
-            Only SPs and Agents with a qualifying 15-day deposit can earn agency rewards.
+            Only SPs and Agents with a qualifying 30-day deposit can earn agency rewards.
           </p>
         )}
 

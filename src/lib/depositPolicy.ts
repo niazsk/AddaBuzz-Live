@@ -252,3 +252,87 @@ export function computeAgencyShareAmounts(
     shareDiamond: Math.floor((safeDiamond * percent) / 100),
   };
 }
+
+// ===========================================================================
+// Multi-Guest Broad Reward (15-day pack)
+//
+// One pack at a time. Tier is set by the accumulated deposit:
+//   2,00,000 -> 300 gifts/day -> 3,000 Diamonds/day
+//   5,00,000 -> 600 gifts/day -> 7,000 Diamonds/day
+//   10,00,000 -> 1,000 gifts/day -> 15,000 Diamonds/day
+// Each day also needs 3 hours on a multi-guest board, counted only from
+// sessions of at least 5 minutes. At the end of the 15-day term the deposit
+// matures and 5% extra Diamonds are credited.
+// ===========================================================================
+export const MULTI_GUEST_TERM_DAYS = 15;
+export const MULTI_GUEST_MIN_SESSION_MINUTES = 5;
+export const MULTI_GUEST_DAILY_BOARD_MINUTES = 180;
+
+/** Tier for the accumulated deposit, or null below the first tier. */
+export function multiGuestTier(accumulatedDeposit: number) {
+  return depositRewardTier(accumulatedDeposit);
+}
+
+/** Counts board sessions that lasted at least `minMinutes`. */
+export function countQualifiedSessions(
+  sessionMinutes: number[],
+  minMinutes: number = MULTI_GUEST_MIN_SESSION_MINUTES
+): number {
+  return sessionMinutes.filter((m) => Number.isFinite(m) && m >= minMinutes).length;
+}
+
+export interface MultiGuestDailyInput {
+  accumulatedDeposit: number;
+  boardMinutes: number;
+  giftDiamondsReceived: number;
+  qualifiedSessions: number;
+  alreadyClaimedToday?: boolean;
+}
+
+export interface MultiGuestDailyResult {
+  tier: (typeof DEPOSIT_REWARD_TIERS)[number] | null;
+  eligible: boolean;
+  claimDiamonds: number;
+  missing: string[];
+}
+
+/** Daily claim check for the Multi-Guest Broad Reward. */
+export function multiGuestDailyEligibility(input: MultiGuestDailyInput): MultiGuestDailyResult {
+  const tier = multiGuestTier(input.accumulatedDeposit);
+  const missing: string[] = [];
+  if (!tier) {
+    return { tier: null, eligible: false, claimDiamonds: 0, missing: ['deposit tier'] };
+  }
+  if (input.qualifiedSessions < 1) missing.push(`${MULTI_GUEST_MIN_SESSION_MINUTES}-min session`);
+  if (input.boardMinutes < MULTI_GUEST_DAILY_BOARD_MINUTES) {
+    missing.push(`${MULTI_GUEST_DAILY_BOARD_MINUTES} board minutes`);
+  }
+  if (input.giftDiamondsReceived < tier.minGiftDiamonds) {
+    missing.push(`${tier.minGiftDiamonds} gifts`);
+  }
+  if (input.alreadyClaimedToday) missing.push('already claimed today');
+  const eligible = missing.length === 0;
+  return {
+    tier,
+    eligible,
+    claimDiamonds: eligible ? tier.claimDiamonds : 0,
+    missing,
+  };
+}
+
+/** Deposit plus 5% extra, credited to Diamonds at maturity. */
+export function multiGuestMaturityDiamonds(principal: number): number {
+  if (!Number.isFinite(principal) || principal <= 0) return 0;
+  return Math.floor(principal) + computeDepositReward(principal);
+}
+
+/** Whole days left in the 15-day term (0 when expired). */
+export function multiGuestRemainingDays(termEndsAtMs: number, nowMs: number): number {
+  if (!Number.isFinite(termEndsAtMs) || termEndsAtMs <= nowMs) return 0;
+  return Math.ceil((termEndsAtMs - nowMs) / DEPOSIT_DAY_MS);
+}
+
+/** True while a pack is running (one pack at a time). */
+export function multiGuestPackLocked(termEndsAtMs: number, nowMs: number): boolean {
+  return Number.isFinite(termEndsAtMs) && termEndsAtMs > nowMs;
+}

@@ -26,6 +26,7 @@ interface RewardViewProps {
   coinBalance: number;
   transactions?: WalletTransaction[];
   onBack: () => void;
+  onOpenLive?: () => void;
   onToast?: (title: string, desc?: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
 }
 
@@ -41,11 +42,20 @@ export const RewardView: React.FC<RewardViewProps> = ({
   coinBalance,
   transactions = [],
   onBack,
+  onOpenLive,
   onToast,
 }) => {
   const [profile, setProfile] = useState<RewardProfile | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [rewardTab, setRewardTab] = useState<'CENTER' | 'COMMISSION' | 'MULTIGUEST'>('CENTER');
+  // Commission / Commission Reward is only for Super Agent (SP) and Agent
+  // accounts. USER (including a Host USER) never sees it.
+  const canSeeCommission =
+    currentUser.accountType === 'SP' || currentUser.accountType === 'AGENT';
+
+  useEffect(() => {
+    if (!canSeeCommission && rewardTab === 'COMMISSION') setRewardTab('CENTER');
+  }, [canSeeCommission, rewardTab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,10 +112,10 @@ export const RewardView: React.FC<RewardViewProps> = ({
   };
 
   const rewardTabs = (
-    <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/[0.08] bg-[#111420] p-1">
+    <div className={`grid ${canSeeCommission ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 rounded-2xl border border-white/[0.08] bg-[#111420] p-1`}>
       {[
         { id: 'CENTER', label: 'Reward Center' },
-        { id: 'COMMISSION', label: 'Commission' },
+        ...(canSeeCommission ? [{ id: 'COMMISSION', label: 'Commission' }] : []),
         { id: 'MULTIGUEST', label: 'Broad Reward' },
       ].map((tabDef) => (
         <button
@@ -124,7 +134,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
     </div>
   );
 
-  if (rewardTab === 'COMMISSION') {
+  if (rewardTab === 'COMMISSION' && canSeeCommission) {
     return (
       <div className="mx-auto max-w-2xl space-y-4 pb-12">
         <button type="button" onClick={() => setRewardTab('CENTER')} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white">
@@ -143,7 +153,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
           <ArrowLeft className="h-3.5 w-3.5" /> Reward
         </button>
         {rewardTabs}
-        <MultiGuestRewardView currentUser={currentUser} onToast={onToast} />
+        <MultiGuestRewardView currentUser={currentUser} transactions={transactions} onOpenLive={onOpenLive} onToast={onToast} />
       </div>
     );
   }

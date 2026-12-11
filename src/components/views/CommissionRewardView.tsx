@@ -12,14 +12,19 @@ import {
   SP_DEPOSIT_TIERS,
 } from '../../lib/depositPolicy';
 import {
+  AgencyRewardSharePayout,
   AgencyRewardShareStatus,
   CommissionRewardDoc,
   claimCommissionRewardMaturity,
   fetchAgencyRewardShareStatus,
+  settleAgencyDailyRewardShares,
   startCommissionReward,
+  subscribeAgencyCommissionStories,
+  subscribeAgencyRewardSharePayouts,
   subscribeCommissionReward,
   subscribeDepositRecords,
 } from '../../lib/firestoreService';
+import type { AgencyCommissionStoryRecord } from '../../types/app';
 
 interface CommissionRewardViewProps {
   currentUser: UserProfile;
@@ -35,7 +40,11 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
   const [status, setStatus] = useState<AgencyRewardShareStatus | null>(null);
   const [reward, setReward] = useState<CommissionRewardDoc | null>(null);
   const [deposits, setDeposits] = useState<DepositRecord[]>([]);
+  const [hostStories, setHostStories] = useState<AgencyCommissionStoryRecord[]>([]);
+  const [agentStories, setAgentStories] = useState<AgencyCommissionStoryRecord[]>([]);
+  const [payouts, setPayouts] = useState<AgencyRewardSharePayout[]>([]);
   const [busy, setBusy] = useState(false);
+  const [settling, setSettling] = useState(false);
 
   const role =
     currentUser.accountType === 'SP'
@@ -51,19 +60,41 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
       .catch(() => setStatus(null));
   }, [currentUser.uid, role]);
 
-  useEffect(() => subscribeCommissionReward(currentUser.uid, setReward), [currentUser.uid]);
+  useEffect(() => {
+    if (!role) return;
+    return subscribeCommissionReward(currentUser.uid, setReward);
+  }, [currentUser.uid, role]);
 
   useEffect(() => {
     if (!role) return;
     return subscribeDepositRecords(currentUser.uid, setDeposits);
   }, [currentUser.uid, role]);
 
+  useEffect(() => {
+    if (!role) return;
+    const unsubPayouts = subscribeAgencyRewardSharePayouts(currentUser.uid, setPayouts);
+    const unsubHost = subscribeAgencyCommissionStories(currentUser.uid, 'HOST', setHostStories);
+    let unsubAgent = () => undefined;
+    if (role === 'SP') {
+      unsubAgent = subscribeAgencyCommissionStories(currentUser.uid, 'AGENT', setAgentStories);
+    }
+    return () => {
+      unsubPayouts();
+      unsubHost();
+      unsubAgent();
+    };
+  }, [currentUser.uid, role]);
+
+  const stories = role === 'SP' ? [...hostStories, ...agentStories] : hostStories;
+
   const nowMs = Date.now();
   const termActive = reward !== null && (reward.termEndsAt?.getTime() ?? 0) > nowMs;
   const termEnded = reward !== null && (reward.termEndsAt?.getTime() ?? 0) <= nowMs;
   const daysLeft = termActive
-    ? Math.max(0, Math.ceil(((reward?.termEndsAt?.getTime() ?? 0) - nowMs) / AGENCY_DEPOSIT_TERM_DAYS / (24 * 60 * 60 * 1000)))
+    ? Math.max(0, Math.ceil(((reward?.termEndsAt?.getTime() ?? 0) - nowMs) / (24 * 60 * 60 * 1000)))
     : 0;
+  const totalCommission = stories.reduce((sum, s) => sum + s.commissionAmount, 0);
+  const totalPayoutDiamond = payouts.reduce((sum, p) => sum + p.shareDiamond, 0);
 
   const handleStart = async () => {
     setBusy(true);
@@ -86,6 +117,29 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
       onToast?.('Claim করা গেল না', err instanceof Error ? err.message : 'আবার চেষ্টা করুন।', 'warning');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSettle = async () => {
+    if (!role) return;
+    setSettling(true);
+    try {
+      const result = await settleAgencyDailyRewardShares(currentUser);
+      if (result.payoutCount > 0) {
+        onToast?.(
+          'Commission Settled',
+          `${result.payoutCount} payout(s): +${result.paidDiamonds.toLocaleString()} 💎`,
+          'success'
+        );
+      } else {
+        onToast?.('Nothing to Settle', '৩০ দিনের সক্রিয় উইন্ডোতে নতুন কমিশন নেই।', 'info');
+      }
+      const fresh = await fetchAgencyRewardShareStatus(currentUser);
+      setStatus(fresh);
+    } catch (err) {
+      onToast?.('Settlement Failed', err instanceof Error ? err.message : 'আবার চেষ্টা করুন।', 'error');
+    } finally {
+      setSettling(false);
     }
   };
 
@@ -165,6 +219,74 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
         </div>
       </section>
 
+      {role && (
+        <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-3">
+          <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+            <Percent className="h-4 w-4 text-emerald-400" />
+            ১০% Commission Reward
+          </h3>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
+              <p className="text-[10px] uppercase tracking-wide text-slate-400">মোট অর্জিত</p>
+              <p className="font-mono text-xs font-bold text-emerald-300">
+                {totalCommission.toLocaleString()} 💎
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
+              <p className="text-[10px] uppercase tracking-wide text-slate-400">সেটেল হয়েছে</p>
+              <p className="font-mono text-xs font-bold text-amber-300">
+                {totalPayoutDiamond.toLocaleString()} 💎
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleSettle()}
+            disabled={settling || !status?.qualifies}
+            className="w-full h-11 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-sm font-bold text-[#04120D] disabled:opacity-50"
+          >
+            {settling ? '…' : 'Settle Now'}
+          </button>
+          <p className="text-[10.5px] text-slate-500">
+            ৩০ দিনের সক্রিয় উইন্ডো · একই দিনে ডুপ্লিকেট সেটেলমেন্ট ব্লক · মেয়াদ শেষে শেয়ারিং বন্ধ।
+          </p>
+
+          {stories.length > 0 && (
+            <div className="space-y-1.5 border-t border-white/[0.06] pt-2">
+              <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                অধীনস্থদের Reward থেকে ব্রেকডাউন
+              </p>
+              {stories.slice(0, 5).map((s) => (
+                <div key={s.id} className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="truncate text-slate-300">
+                    @{s.memberUsername} · {s.memberType} · {s.dateKey}
+                  </span>
+                  <span className="shrink-0 font-mono font-semibold text-emerald-400">
+                    +{s.commissionAmount.toLocaleString()} 💎
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {payouts.length > 0 && (
+            <div className="space-y-1.5 border-t border-white/[0.06] pt-2">
+              <p className="text-[10px] uppercase tracking-wider text-slate-500">Settlement History</p>
+              {payouts.slice(0, 5).map((p) => (
+                <div key={p.shareId} className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="truncate text-slate-300">
+                    @{p.sourceUsername} · {p.sourceRole} · {p.day}
+                  </span>
+                  <span className="shrink-0 font-mono font-semibold text-amber-300">
+                    +{p.shareDiamond.toLocaleString()} 💎
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-3">
         <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
           <BadgeCheck className="h-4 w-4 text-amber-400" />
@@ -204,7 +326,7 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
         )}
         <p className="inline-flex items-center gap-1.5 text-[10.5px] text-slate-500">
           <CalendarClock className="h-3.5 w-3.5" />
-          প্রতিদিনের কমিশন স্বয়ংক্রিয়ভাবে Diamond Balance-এ যোগ হয়।
+          প্রতিদিনের কমিশন স্বয়ংক্রিয়ভাবে Diamond Balance-এ যোগ হয়। একই দিনে ডুপ্লিকেট সেটেলমেন্ট ব্লক, মেয়াদ শেষে শেয়ারিং বন্ধ।
         </p>
       </section>
     </div>

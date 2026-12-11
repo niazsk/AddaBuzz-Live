@@ -98,7 +98,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
     }
   };
 
-  // 15-day deposit qualified reward sharing
+  // 30-day deposit qualified reward sharing
   const shareRole: AgencyShareRole | null =
     currentUser?.accountType === 'SP'
       ? 'SP'
@@ -149,7 +149,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
       } else {
         onShowToast(
           'Nothing to Settle',
-          'No completed day had member daily rewards inside an active 15-day deposit window.',
+          'No completed day had member daily rewards inside an active 30-day deposit window.',
           'info'
         );
       }
@@ -471,7 +471,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
             <p className="text-[11px] text-slate-400">
               Deposit {shareStatus.threshold.toLocaleString()} coins for 15 days to earn 10% of
               your {shareRole === 'SP' ? "Agents' and Hosts'" : "Hosts'"} daily rewards.
-              Sharing stops when the 15-day validity window expires.
+              Sharing stops when the 30-day validity window expires.
             </p>
           )}
 

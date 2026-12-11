@@ -474,6 +474,37 @@ service cloud.firestore {
     }
 
     // Multi-Guest Broad Reward (SP / Agent / User, 15-day term).
+    // One validated daily claim receipt for the Multi-Guest Broad Reward.
+    function isValidMultiGuestDailyClaim(data, claimId) {
+      return data.keys().hasAll([
+          'uid', 'day', 'tierAmount', 'claimDiamonds', 'boardSeconds',
+          'giftDiamonds', 'depositRecordId', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'day', 'tierAmount', 'claimDiamonds', 'boardSeconds',
+          'giftDiamonds', 'depositRecordId', 'createdAt'
+        ]) &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        data.day is string && data.day.size() == 10 &&
+        claimId == data.uid + '_' + data.day &&
+        data.tierAmount in [200000, 500000, 1000000] &&
+        data.claimDiamonds in [3000, 7000, 15000] &&
+        data.boardSeconds is int && data.boardSeconds >= 10800 &&
+        data.giftDiamonds is int && data.giftDiamonds >= 0 &&
+        (
+          (data.tierAmount == 200000 && data.claimDiamonds == 3000 && data.giftDiamonds >= 300) ||
+          (data.tierAmount == 500000 && data.claimDiamonds == 7000 && data.giftDiamonds >= 600) ||
+          (data.tierAmount == 1000000 && data.claimDiamonds == 15000 && data.giftDiamonds >= 1000)
+        ) &&
+        isValidId(data.depositRecordId) &&
+        exists(/databases/$(database)/documents/depositVaults/$(data.uid)/records/$(data.depositRecordId)) &&
+        exists(/databases/$(database)/documents/multiGuestRewards/$(data.uid)) &&
+        get(/databases/$(database)/documents/multiGuestRewards/$(data.uid)).data.depositRecordId == data.depositRecordId &&
+        get(/databases/$(database)/documents/multiGuestRewards/$(data.uid)).data.termEndsAt > request.time &&
+        data.createdAt == request.time;
+    }
+
     function isValidMultiGuestReward(data, uid) {
       return data.keys().hasAll([
           'uid', 'depositRecordId', 'tierAmount', 'startedAt', 'termEndsAt',
@@ -2086,6 +2117,22 @@ service cloud.firestore {
           after.diamondBalance - before.diamondBalance in [3000, 7000, 15000]
         ) ||
         (
+          // ===== Multi-Guest Broad Reward daily claim: bounded Diamond credit =====
+          // The validated daily-claim receipt is created in the same request.
+          changed.hasOnly(['diamondBalance', 'lastDepositEventId', 'updatedAt']) &&
+          isOwner(uid) &&
+          'lastDepositEventId' in after &&
+          after.lastDepositEventId is string &&
+          isValidId(after.lastDepositEventId) &&
+          after.diamondBalance > before.diamondBalance &&
+          !exists(/databases/$(database)/documents/multiGuestDailyClaims/$(after.lastDepositEventId)) &&
+          existsAfter(/databases/$(database)/documents/multiGuestDailyClaims/$(after.lastDepositEventId)) &&
+          getAfter(/databases/$(database)/documents/multiGuestDailyClaims/$(after.lastDepositEventId)).data.uid == uid &&
+          getAfter(/databases/$(database)/documents/multiGuestDailyClaims/$(after.lastDepositEventId)).data.claimDiamonds ==
+            after.diamondBalance - before.diamondBalance &&
+          after.diamondBalance - before.diamondBalance in [3000, 7000, 15000]
+        ) ||
+        (
           // ===== Main Coins only =====
           changed.hasOnly(['coinBalance', 'updatedAt']) && (
             (
@@ -2777,6 +2824,22 @@ service cloud.firestore {
         // The lock only opens once the current term has ended.
         request.time > existing().termEndsAt;
       allow delete: if isAdmin();
+    }
+
+    // Multi-Guest Broad Reward daily claims (one per user per day). The
+    // receipt is immutable and readable by the owner's SP/Agent for the 10%
+    // commission step.
+    match /multiGuestDailyClaims/{claimId} {
+      allow get: if isValidId(claimId) && isSignedIn() && (
+        existing().uid == request.auth.uid ||
+        isAdmin() ||
+        isAgencyOfUser(existing().uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(claimId) &&
+        isValidMultiGuestDailyClaim(incoming(), claimId);
+      allow update, delete: if false;
     }
 
     // Platform announcements (admin-published, public read)

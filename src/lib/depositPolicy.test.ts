@@ -24,6 +24,15 @@ import {
   isRewardClaimable,
   validateDepositAmount,
   WALLET_POLICY,
+  MULTI_GUEST_TERM_DAYS,
+  MULTI_GUEST_MIN_SESSION_MINUTES,
+  MULTI_GUEST_DAILY_BOARD_MINUTES,
+  multiGuestTier,
+  countQualifiedSessions,
+  multiGuestDailyEligibility,
+  multiGuestMaturityDiamonds,
+  multiGuestRemainingDays,
+  multiGuestPackLocked,
 } from './depositPolicy';
 
 test('WALLET_POLICY enforces no top-up and no real-money payments', () => {
@@ -176,4 +185,75 @@ test('Commission Reward maturity pays 5% of the accumulated deposit', () => {
   assert.equal(commissionRewardMaturityDiamonds(800000), 40000);
   assert.equal(commissionRewardMaturityDiamonds(12800000), 640000);
   assert.equal(commissionRewardMaturityDiamonds(0), 0);
+});
+
+test('Multi-Guest Broad Reward: 15-day pack and 5% maturity', () => {
+  const day = 24 * 60 * 60 * 1000;
+  assert.equal(MULTI_GUEST_TERM_DAYS, 15);
+  const start = 1_700_000_000_000;
+  const end = start + MULTI_GUEST_TERM_DAYS * day;
+  assert.equal(multiGuestPackLocked(end, start + day), true);
+  assert.equal(multiGuestPackLocked(end, end), false);
+  assert.equal(multiGuestRemainingDays(end, start), 15);
+  assert.equal(multiGuestRemainingDays(end, start + 10 * day), 5);
+  assert.equal(multiGuestRemainingDays(end, end + 1), 0);
+  // deposit + 5% extra, credited as Diamonds
+  assert.equal(multiGuestMaturityDiamonds(200000), 210000);
+  assert.equal(multiGuestMaturityDiamonds(1000), 1050);
+  assert.equal(multiGuestMaturityDiamonds(0), 0);
+});
+
+test('Multi-Guest Broad Reward: tiers and daily claim conditions', () => {
+  assert.equal(MULTI_GUEST_MIN_SESSION_MINUTES, 5);
+  assert.equal(MULTI_GUEST_DAILY_BOARD_MINUTES, 180);
+  assert.equal(multiGuestTier(199999), null);
+  assert.equal(multiGuestTier(200000)?.claimDiamonds, 3000);
+  assert.equal(multiGuestTier(500000)?.claimDiamonds, 7000);
+  assert.equal(multiGuestTier(1000000)?.claimDiamonds, 15000);
+
+  assert.equal(countQualifiedSessions([4, 5, 10]), 2);
+  assert.equal(countQualifiedSessions([1, 2, 4]), 0);
+
+  const ok = multiGuestDailyEligibility({
+    accumulatedDeposit: 500000,
+    boardMinutes: 180,
+    giftDiamondsReceived: 600,
+    qualifiedSessions: 1,
+  });
+  assert.equal(ok.eligible, true);
+  assert.equal(ok.claimDiamonds, 7000);
+
+  const shortBoard = multiGuestDailyEligibility({
+    accumulatedDeposit: 500000,
+    boardMinutes: 179,
+    giftDiamondsReceived: 600,
+    qualifiedSessions: 1,
+  });
+  assert.equal(shortBoard.eligible, false);
+
+  const noSession = multiGuestDailyEligibility({
+    accumulatedDeposit: 500000,
+    boardMinutes: 180,
+    giftDiamondsReceived: 600,
+    qualifiedSessions: 0,
+  });
+  assert.equal(noSession.eligible, false);
+
+  const fewGifts = multiGuestDailyEligibility({
+    accumulatedDeposit: 1000000,
+    boardMinutes: 180,
+    giftDiamondsReceived: 999,
+    qualifiedSessions: 1,
+  });
+  assert.equal(fewGifts.eligible, false);
+
+  const claimed = multiGuestDailyEligibility({
+    accumulatedDeposit: 500000,
+    boardMinutes: 180,
+    giftDiamondsReceived: 600,
+    qualifiedSessions: 1,
+    alreadyClaimedToday: true,
+  });
+  assert.equal(claimed.eligible, false);
+  assert.equal(claimed.claimDiamonds, 0);
 });
