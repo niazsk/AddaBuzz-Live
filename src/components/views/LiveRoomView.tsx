@@ -1613,20 +1613,23 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     return { colCount, rows };
   }, [seats.length]);
 
-  // 3D placement for each seat: seats at the edges angle inward and sit
-  // further back, rows are lifted like tiers. This turns the flat grid into a
-  // curved amphitheatre while keeping the same DOM order and handlers.
-  const seatPlacements = useMemo(() => {
-    const list: { row: number; col: number; rowCount: number; colCount: number }[] = [];
-    seatPlan.rows.forEach((row, r) => {
-      let col = 0;
-      for (const span of row) {
-        list.push({ row: r, col: col + span / 2, rowCount: seatPlan.rows.length, colCount: seatPlan.colCount });
-        col += span;
-      }
+  // Circular placement: the host sits at the front of the ring and the guest
+  // seats are spread evenly around the golden table. Everything still uses the
+  // same seat tiles and handlers, only the outer position changes.
+  const ringPositions = useMemo(() => {
+    const ringCount = seats.length + 1;
+    return seats.map((_, i) => {
+      const angle = (90 + (360 / ringCount) * (i + 1)) * (Math.PI / 180);
+      return {
+        angle,
+        x: 50 + Math.cos(angle) * 39,
+        y: 50 + Math.sin(angle) * 34,
+        rotY: -Math.cos(angle) * 20,
+        depth: Math.sin(angle) * 40,
+      };
     });
-    return list;
-  }, [seatPlan]);
+  }, [seats.length]);
+  const ringSeatPx = seats.length >= 20 ? 62 : seats.length >= 14 ? 74 : 90;
 
   useEffect(() => {
     if (isSolo) return;
@@ -2317,20 +2320,25 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           className="relative order-2 flex-1 min-h-0 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {(
-          <div className="flex min-h-full w-full items-start justify-center">
+          <div className="flex min-h-full w-full items-center justify-center">
             <div
-              className="relative z-10 grid w-full [transform-style:preserve-3d]"
+              className="relative z-10 h-full min-h-[380px] w-full [transform-style:preserve-3d]"
               style={{
-                gridTemplateColumns: `repeat(${stageLayout.cols}, minmax(0, 1fr))`,
-                gridAutoRows: `${stageLayout.rowH}px`,
-                gap: `${stageLayout.gap}px`,
                 transform: `perspective(1400px) rotateX(${keyboardOpen ? 1 : 3}deg) scale(${keyboardOpen ? 0.94 : 1})`,
-                transformOrigin: 'top center',
+                transformOrigin: 'center center',
               }}
             >
             {/* Seat 1 — Host */}
             <div
-              className="relative col-span-2 row-span-2 flex min-h-0 flex-col"
+              className="absolute flex min-h-0 flex-col"
+              style={{
+                left: '50%',
+                top: '82%',
+                width: `${Math.round(ringSeatPx * 1.7)}px`,
+                height: `${Math.round(ringSeatPx * 1.25)}px`,
+                transform: 'translate(-50%, -50%) perspective(1000px) translateZ(30px)',
+                zIndex: 60,
+              }}
               onClick={(event) => {
                 if ((event.target as HTMLElement).closest('button')) return;
                 openGiftForUid(host.uid);
@@ -2424,35 +2432,39 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               const seatHasVideo = Boolean(
                 seatVideoStream && seatVideoStream.getVideoTracks().length > 0
               );
-              const tinySeat = stageLayout.rowH < 60;
+              const tinySeat = stageLayout.rowH < 60 || ringSeatPx < 70;
               const seatLabelH = tinySeat ? 17 : 22;
               const seatGiftLabelH = tinySeat ? 15 : 18;
+              const seatTileH = Math.round(ringSeatPx * 1.18);
               const seatVisualH = Math.max(
                 18,
-                stageLayout.rowH - seatLabelH - (isOccupied ? seatGiftLabelH : 0)
+                seatTileH - seatLabelH - (isOccupied ? seatGiftLabelH : 0)
               );
               const avatarPx = Math.max(
                 18,
-                Math.min(80, (seatVisualH - 4) / 1.05, stageLayout.tile - 4)
+                Math.min(80, (seatVisualH - 4) / 1.05, ringSeatPx - 4)
               );
 
-              const placement =
-                seatPlacements[seatIdx] ?? { row: 0, col: 0, rowCount: 1, colCount: 6 };
-              const cx = placement.colCount > 0 ? placement.col / placement.colCount - 0.5 : 0;
-              const rotY = cx * -36;
-              const depth = -Math.abs(cx) * 80;
-              const tierLift = (placement.rowCount - 1 - placement.row) * 6;
-              const seatScale = 1 - Math.abs(cx) * 0.07;
+              const ring = ringPositions[seatIdx] ?? {
+                angle: 0,
+                x: 50,
+                y: 50,
+                rotY: 0,
+                depth: 0,
+              };
 
               return (
                 <div
                   key={seat.seatNumber}
-                  className="relative h-full min-w-0"
+                  className="absolute min-w-0"
                   style={{
-                    gridColumn: `span ${seatPlan.rows.flat()[seatIdx] ?? 1}`,
-                    transform: `perspective(1100px) rotateY(${rotY}deg) translateZ(${depth}px) translateY(${tierLift}px) scale(${seatScale})`,
+                    left: `${ring.x}%`,
+                    top: `${ring.y}%`,
+                    width: `${ringSeatPx}px`,
+                    height: `${seatTileH}px`,
+                    transform: `translate(-50%, -50%) perspective(900px) rotateY(${ring.rotY}deg) translateZ(${ring.depth}px)`,
                     transformStyle: 'preserve-3d',
-                    zIndex: 20 - placement.row,
+                    zIndex: 20 + Math.round(ring.y),
                   }}
                   onClick={(event) => {
                     if ((event.target as HTMLElement).closest('button')) return;
