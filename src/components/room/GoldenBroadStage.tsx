@@ -54,8 +54,8 @@ export const GoldenBroadStage: React.FC<GoldenBroadStageProps> = ({ seatCount })
       {/* Golden centre table */}
       <div className="absolute left-1/2 top-[50%] h-24 w-[48%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border border-amber-200/30 bg-[radial-gradient(ellipse_at_50%_35%,rgba(255,236,170,0.32),rgba(120,82,10,0.30)_55%,transparent_76%)] shadow-[0_0_70px_rgba(212,175,55,0.25)]" />
 
-      {/* Centre trophy pedestal */}
-      <div className="absolute left-1/2 top-[47%] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center">
+      {/* Centre trophy pedestal (raised so the Host can sit in the middle) */}
+      <div className="absolute left-1/2 top-[30%] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center">
         <div className="absolute -inset-10 rounded-full bg-amber-400/15 blur-3xl" />
         <Trophy
           className="relative h-12 w-12 text-amber-300 drop-shadow-[0_0_22px_rgba(251,191,36,0.85)]"

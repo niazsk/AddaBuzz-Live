@@ -1622,8 +1622,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       const angle = (90 + (360 / ringCount) * (i + 1)) * (Math.PI / 180);
       return {
         angle,
-        x: 50 + Math.cos(angle) * 39,
-        y: 50 + Math.sin(angle) * 34,
+        x: 50 + Math.cos(angle) * 38,
+        y: 50 + Math.sin(angle) * 32,
         rotY: -Math.cos(angle) * 20,
         depth: Math.sin(angle) * 40,
       };
@@ -2333,11 +2333,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               className="absolute flex min-h-0 flex-col"
               style={{
                 left: '50%',
-                top: '82%',
+                top: '50%',
                 width: `${Math.round(ringSeatPx * 1.7)}px`,
                 height: `${Math.round(ringSeatPx * 1.25)}px`,
-                transform: 'translate(-50%, -50%) perspective(1000px) translateZ(30px)',
-                zIndex: 60,
+                transform: 'translate(-50%, -50%) perspective(1000px) translateZ(60px)',
+                zIndex: 200,
               }}
               onClick={(event) => {
                 if ((event.target as HTMLElement).closest('button')) return;
