@@ -83,6 +83,7 @@ import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { GIFT_BY_ID, giftTier, GiftTier } from '../../data/gifts';
 import { normalizeSeatCount } from '../../lib/roomLifecycle';
 import { GoldenBroadStage } from '../room/GoldenBroadStage';
+import { LuxuryThrone, SeatNumberPlaque } from '../room/LuxurySeat';
 import {
   LUCKY_BY_ID,
   LUCKY_GIFTS,
@@ -1612,6 +1613,21 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     return { colCount, rows };
   }, [seats.length]);
 
+  // 3D placement for each seat: seats at the edges angle inward and sit
+  // further back, rows are lifted like tiers. This turns the flat grid into a
+  // curved amphitheatre while keeping the same DOM order and handlers.
+  const seatPlacements = useMemo(() => {
+    const list: { row: number; col: number; rowCount: number; colCount: number }[] = [];
+    seatPlan.rows.forEach((row, r) => {
+      let col = 0;
+      for (const span of row) {
+        list.push({ row: r, col: col + span / 2, rowCount: seatPlan.rows.length, colCount: seatPlan.colCount });
+        col += span;
+      }
+    });
+    return list;
+  }, [seatPlan]);
+
   useEffect(() => {
     if (isSolo) return;
     const el = stageRef.current;
@@ -2420,12 +2436,23 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 Math.min(80, (seatVisualH - 4) / 1.05, stageLayout.tile - 4)
               );
 
+              const placement =
+                seatPlacements[seatIdx] ?? { row: 0, col: 0, rowCount: 1, colCount: 6 };
+              const cx = placement.colCount > 0 ? placement.col / placement.colCount - 0.5 : 0;
+              const rotY = cx * -36;
+              const depth = -Math.abs(cx) * 80;
+              const tierLift = (placement.rowCount - 1 - placement.row) * 6;
+              const seatScale = 1 - Math.abs(cx) * 0.07;
+
               return (
                 <div
                   key={seat.seatNumber}
                   className="relative h-full min-w-0"
                   style={{
                     gridColumn: `span ${seatPlan.rows.flat()[seatIdx] ?? 1}`,
+                    transform: `perspective(1100px) rotateY(${rotY}deg) translateZ(${depth}px) translateY(${tierLift}px) scale(${seatScale})`,
+                    transformStyle: 'preserve-3d',
+                    zIndex: 20 - placement.row,
                   }}
                   onClick={(event) => {
                     if ((event.target as HTMLElement).closest('button')) return;
@@ -2498,9 +2525,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       {!(isOccupied && !seatHasVideo) && (
                         <span className="pointer-events-none absolute inset-x-5 top-0 z-10 h-px bg-gradient-to-r from-transparent via-amber-200/25 to-transparent" />
                       )}
-                      <span className="pointer-events-none absolute left-1 top-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border border-amber-300/40 bg-black/60 px-1 text-[8px] font-bold tabular-nums text-amber-200">
-                        {seat.seatNumber}
-                      </span>
+                      <SeatNumberPlaque n={seat.seatNumber} />
                       {isOccupied ? (
                         <>
                           {seatVideoStream ? (
@@ -2556,14 +2581,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           )}
                         </div>
                       ) : canControlSeat ? (
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          <Armchair
-                            className={`h-[78%] w-[78%] ${
-                              isLocked ? seatBadgeTone.slate.icon : seatBadgeTone.gold.icon
-                            }`}
-                            strokeWidth={1.5}
-                          />
-                        </div>
+                        <LuxuryThrone
+                          compact={compactStage}
+                          locked={isLocked}
+                          label={isLocked ? 'Locked' : '+ Invite'}
+                        />
                       ) : allowGuestRequests && !mySeat ? (
                         <button
                           type="button"
@@ -2576,25 +2598,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           title="Request seat — the host approves guests"
                           className={`absolute inset-0 h-full w-full transition-all active:scale-[0.98] disabled:opacity-40 ${seatBadgeTone.gold.glow}`}
                         >
-                          <Armchair
-                            className={`absolute left-1/2 top-1/2 h-[78%] w-[78%] -translate-x-1/2 -translate-y-1/2 ${seatBadgeTone.gold.icon}`}
-                            strokeWidth={1.5}
-                          />
-                          <span
-                            className={`pointer-events-none absolute right-1.5 top-1.5 z-10 flex items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-violet-600 font-bold text-white ring-1 ring-black/50 ${
-                              compactStage ? 'h-4 w-4 text-[9px]' : 'h-5 w-5 text-[11px]'
-                            }`}
-                          >
-                            +
-                          </span>
+                          <LuxuryThrone compact={compactStage} label="+ Join" />
                         </button>
                       ) : (
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          <Armchair
-                            className={`h-[78%] w-[78%] ${seatBadgeTone.slate.icon}`}
-                            strokeWidth={1.5}
-                          />
-                        </div>
+                        <LuxuryThrone compact={compactStage} locked />
                       )}
 
                     </div>

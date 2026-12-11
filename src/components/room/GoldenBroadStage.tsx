@@ -51,12 +51,22 @@ export const GoldenBroadStage: React.FC<GoldenBroadStageProps> = ({ seatCount })
         </>
       )}
 
+      {/* Golden centre table */}
+      <div className="absolute left-1/2 top-[50%] h-24 w-[48%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border border-amber-200/30 bg-[radial-gradient(ellipse_at_50%_35%,rgba(255,236,170,0.32),rgba(120,82,10,0.30)_55%,transparent_76%)] shadow-[0_0_70px_rgba(212,175,55,0.25)]" />
+
       {/* Centre trophy pedestal */}
       <div className="absolute left-1/2 top-[47%] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center">
-        <div className="absolute -inset-8 rounded-full bg-amber-400/10 blur-2xl" />
-        <Trophy className="relative h-9 w-9 text-amber-300/75 drop-shadow-[0_0_18px_rgba(251,191,36,0.65)]" strokeWidth={1.5} />
-        <div className="relative mt-1 h-1.5 w-16 rounded-full bg-gradient-to-r from-transparent via-amber-300/50 to-transparent" />
+        <div className="absolute -inset-10 rounded-full bg-amber-400/15 blur-3xl" />
+        <Trophy
+          className="relative h-12 w-12 text-amber-300 drop-shadow-[0_0_22px_rgba(251,191,36,0.85)]"
+          strokeWidth={1.4}
+        />
+        <div className="relative mt-0.5 h-2 w-10 rounded-sm bg-gradient-to-b from-amber-200/85 to-amber-700/75 shadow-[0_2px_8px_rgba(0,0,0,0.6)]" />
+        <div className="relative h-1.5 w-16 rounded-full bg-gradient-to-r from-transparent via-amber-300/65 to-transparent" />
       </div>
+
+      {/* Tier step light bands */}
+      <div className="absolute inset-x-0 bottom-0 h-[42%] bg-[repeating-linear-gradient(180deg,rgba(212,175,55,0.05)_0px,rgba(212,175,55,0.05)_1px,transparent_1px,transparent_26px)]" />
 
       {/* Floor vignette */}
       <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/80 to-transparent" />
