@@ -13,60 +13,84 @@ interface LuxuryThroneProps {
  * flat icon.
  */
 export const LuxuryThrone: React.FC<LuxuryThroneProps> = ({ compact, locked, label }) => {
-  const gold = locked
+  const palette = locked
     ? {
-        back: 'linear-gradient(180deg, rgba(203,213,225,0.55), rgba(71,85,105,0.55) 45%, rgba(15,23,42,0.85))',
+        frame: 'linear-gradient(145deg, rgba(203,213,225,0.6), rgba(71,85,105,0.65) 50%, rgba(15,23,42,0.9))',
         edge: 'rgba(203,213,225,0.45)',
-        cushion:
-          'radial-gradient(ellipse at 50% 35%, rgba(226,232,240,0.75), rgba(100,116,139,0.55) 55%, rgba(15,23,42,0.9))',
+        leather: 'linear-gradient(180deg, #1e293b 0%, #0f172a 65%, #020617 100%)',
+        cushion: 'radial-gradient(ellipse at 50% 30%, #334155 0%, #1e293b 58%, #0f172a 100%)',
+        arm: 'linear-gradient(180deg, rgba(148,163,184,0.8), rgba(51,65,85,0.85))',
       }
     : {
-        back: 'linear-gradient(180deg, rgba(255,236,170,0.96), rgba(212,160,23,0.62) 45%, rgba(66,40,8,0.88))',
-        edge: 'rgba(253,230,138,0.55)',
-        cushion:
-          'radial-gradient(ellipse at 50% 35%, rgba(255,240,190,0.98), rgba(212,160,23,0.66) 55%, rgba(60,36,8,0.9))',
+        frame: 'linear-gradient(145deg, #fef08a 0%, #eab308 32%, #a16207 70%, #451a03 100%)',
+        edge: 'rgba(253,224,71,0.7)',
+        leather: 'linear-gradient(180deg, #2b1d14 0%, #170f0a 62%, #0a0604 100%)',
+        cushion: 'radial-gradient(ellipse at 50% 28%, #3a271a 0%, #1f140d 60%, #0d0805 100%)',
+        arm: 'linear-gradient(180deg, #fde047 0%, #ca8a04 45%, #713f12 100%)',
       };
 
   return (
     <div className="pointer-events-none absolute inset-0 flex items-end justify-center pb-0.5">
       <div
         className={`relative [transform-style:preserve-3d] ${
-          compact ? 'h-[62%] w-[58%]' : 'h-[70%] w-[66%]'
+          compact ? 'h-[68%] w-[64%]' : 'h-[76%] w-[72%]'
         }`}
-        style={{ transform: 'perspective(520px) rotateX(14deg)' }}
+        style={{ transform: 'perspective(560px) rotateX(14deg)' }}
       >
-        {/* Halo */}
+        {/* Ambient under-chair glow */}
         <div
           className={`absolute -inset-2 rounded-[50%] blur-md ${
-            locked ? 'bg-slate-400/10' : 'bg-amber-400/15'
+            locked ? 'bg-slate-400/10' : 'bg-amber-400/18'
           }`}
         />
 
-        {/* Backrest */}
+        {/* Sculpted gold outer backrest frame */}
         <div
-          className="absolute left-1/2 top-0 h-[66%] w-[88%] -translate-x-1/2 rounded-t-[45%] border shadow-[inset_0_2px_6px_rgba(255,255,255,0.55),inset_0_-6px_12px_rgba(0,0,0,0.55),0_10px_22px_rgba(0,0,0,0.6)]"
-          style={{ background: gold.back, borderColor: gold.edge }}
-        />
-        {/* Inner back padding */}
-        <div className="absolute left-1/2 top-[8%] h-[50%] w-[64%] -translate-x-1/2 rounded-t-[42%] bg-[linear-gradient(180deg,rgba(58,38,12,0.92),rgba(18,13,6,0.92))] ring-1 ring-amber-300/25" />
-        {/* Top shine */}
-        <div className="absolute left-1/2 top-[6%] h-[42%] w-[52%] -translate-x-1/2 rounded-t-[45%] bg-gradient-to-b from-white/35 to-transparent" />
-
-        {/* Cushion */}
-        <div
-          className="absolute bottom-[20%] left-1/2 h-[34%] w-[94%] -translate-x-1/2 rounded-[50%] border shadow-[inset_0_-4px_10px_rgba(0,0,0,0.5),0_8px_16px_rgba(0,0,0,0.55)]"
-          style={{ background: gold.cushion, borderColor: gold.edge }}
+          className="absolute left-1/2 top-0 h-[66%] w-[86%] -translate-x-1/2 rounded-t-[44%] border shadow-[inset_0_2px_6px_rgba(255,255,255,0.5),0_10px_22px_rgba(0,0,0,0.7)]"
+          style={{ background: palette.frame, borderColor: palette.edge }}
         />
 
-        {/* Armrests */}
-        <div className="absolute bottom-[26%] left-[-3%] h-[22%] w-[16%] rounded-full bg-[linear-gradient(180deg,rgba(255,236,170,0.92),rgba(150,105,15,0.72))] shadow-[0_4px_8px_rgba(0,0,0,0.5)]" />
-        <div className="absolute bottom-[26%] right-[-3%] h-[22%] w-[16%] rounded-full bg-[linear-gradient(180deg,rgba(255,236,170,0.92),rgba(150,105,15,0.72))] shadow-[0_4px_8px_rgba(0,0,0,0.5)]" />
+        {/* Tufted dark leather backrest */}
+        <div
+          className="absolute left-1/2 top-[6%] h-[55%] w-[72%] -translate-x-1/2 rounded-t-[40%] border border-amber-300/25 shadow-[inset_0_4px_10px_rgba(0,0,0,0.85)]"
+          style={{ background: palette.leather }}
+        >
+          {/* Subtle tufted diamond/button highlights */}
+          <div className="absolute inset-x-[18%] top-[22%] h-[42%] bg-[radial-gradient(circle_at_30%_30%,rgba(255,236,170,0.16)_0,transparent_18%),radial-gradient(circle_at_70%_30%,rgba(255,236,170,0.16)_0,transparent_18%),radial-gradient(circle_at_50%_72%,rgba(255,236,170,0.16)_0,transparent_18%)]" />
+          {/* Center + icon for empty joinable seats */}
+          {!locked && (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="flex h-4 w-4 items-center justify-center rounded-full border border-amber-300/55 bg-black/55 text-[10px] font-bold leading-none text-amber-200 shadow-[0_0_8px_rgba(251,191,36,0.35)]">
+                +
+              </span>
+            </div>
+          )}
+        </div>
 
-        {/* Pedestal */}
-        <div className="absolute -bottom-0.5 left-1/2 h-[12%] w-[52%] -translate-x-1/2 rounded-b-md bg-gradient-to-b from-amber-300/75 to-amber-900/65" />
+        {/* Plush leather seat cushion with gold rim */}
+        <div
+          className="absolute bottom-[19%] left-1/2 h-[33%] w-[92%] -translate-x-1/2 rounded-[45%] border shadow-[inset_0_2px_6px_rgba(255,255,255,0.12),inset_0_-5px_10px_rgba(0,0,0,0.85),0_8px_16px_rgba(0,0,0,0.65)]"
+          style={{ background: palette.cushion, borderColor: palette.edge }}
+        />
+
+        {/* Left & Right sculpted gold-trimmed armrests */}
+        <div
+          className="absolute bottom-[23%] left-[-4%] h-[28%] w-[18%] rounded-full border border-amber-200/50 shadow-[0_4px_10px_rgba(0,0,0,0.65)]"
+          style={{ background: palette.arm }}
+        />
+        <div
+          className="absolute bottom-[23%] right-[-4%] h-[28%] w-[18%] rounded-full border border-amber-200/50 shadow-[0_4px_10px_rgba(0,0,0,0.65)]"
+          style={{ background: palette.arm }}
+        />
+
+        {/* Carved gold pedestal base */}
+        <div
+          className="absolute bottom-[4%] left-1/2 h-[14%] w-[56%] -translate-x-1/2 rounded-b-lg border-t border-amber-200/40 shadow-[0_4px_10px_rgba(0,0,0,0.75)]"
+          style={{ background: palette.frame }}
+        />
 
         {label && (
-          <span className="absolute -bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap text-[8.5px] font-bold tracking-wide text-amber-200/90">
+          <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-300/35 bg-black/75 px-1.5 py-px text-[8px] font-bold tracking-wide text-amber-200 shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
             {label}
           </span>
         )}

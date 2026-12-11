@@ -1618,39 +1618,86 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     height: 420,
   });
 
-  // Responsive circular/elliptical placement: the host stays anchored at the
-  // vertical center (cyPct) while surrounding seats distribute evenly around
-  // the host within safe top/bottom bounds so bottom seats never clip on mobile.
+  // Three visually distinct 3D seat presets (8-seat boardroom ring, 14-seat
+  // two-tier VIP lounge, 20-seat multi-tier amphitheater) with the Host
+  // anchored cleanly in the center and all seats kept inside safe mobile bounds.
   const { ringPositions, ringSeatPx, ringCyPct } = useMemo(() => {
     const count = Math.max(1, seats.length);
-    const maxSeatByMode = count >= 20 ? 60 : count >= 14 ? 72 : 88;
+    const maxSeatByMode = count >= 20 ? 58 : count >= 14 ? 70 : 88;
     const w = Math.max(240, stageSize.width);
     const h = Math.max(240, stageSize.height);
 
     const topSafePx = 8;
     const bottomSafePx = 14;
     const usableH = Math.max(180, h - topSafePx - bottomSafePx);
+    const cyPct = ((topSafePx + usableH / 2) / h) * 100;
 
     const approxSeat = Math.min(maxSeatByMode, Math.floor(Math.min(w, usableH) * 0.2));
     const rxApprox = Math.max(64, w / 2 - approxSeat * 0.6);
     const ryApprox = Math.max(58, usableH / 2 - approxSeat * 0.68);
-
-    // Ensure adjacent seats along the ellipse perimeter do not overlap.
     const approxPerimeter = Math.PI * (rxApprox + ryApprox);
     const maxSeatBySpacing = Math.floor((approxPerimeter / count) * 0.82);
-    const seatPx = Math.max(38, Math.min(maxSeatByMode, maxSeatBySpacing));
+
+    // For 14-seat (2 tiers of 7) and 20-seat (8 + 6 + 6), width per row also constrains seat size.
+    const maxColsInTier = count >= 20 ? 8 : count >= 14 ? 7 : 4;
+    const maxSeatByRowWidth = Math.floor((w * 0.9) / maxColsInTier - 4);
+    const seatPx = Math.max(36, Math.min(maxSeatByMode, maxSeatBySpacing, maxSeatByRowWidth));
 
     const seatHalfW = seatPx * 0.56;
-    const seatHalfH = seatPx * 0.62 + 12; // includes name + gift label height
-
+    const seatHalfH = seatPx * 0.62 + 12;
     const rxPx = Math.max(60, w / 2 - seatHalfW - 6);
     const ryPx = Math.max(56, usableH / 2 - seatHalfH);
-
-    const cyPct = ((topSafePx + usableH / 2) / h) * 100;
     const finalRxPct = Math.min(44, Math.max(22, (rxPx / w) * 100));
     const finalRyPct = Math.min(40, Math.max(20, (ryPx / h) * 100));
 
     const positions = seats.map((_, i) => {
+      // 14-Seat VIP Lounge: two-tier curved arc (upper 7, lower 7)
+      if (count === 14) {
+        const isUpper = i < 7;
+        const rowIdx = isUpper ? i : i - 7;
+        const t = (rowIdx / 6) * 2 - 1; // -1 .. +1
+        const x = 50 + t * Math.min(42, finalRxPct);
+        const arcLift = (1 - t * t) * 5;
+        const y = isUpper
+          ? cyPct - Math.min(28, finalRyPct * 0.72) - arcLift
+          : cyPct + Math.min(28, finalRyPct * 0.72) + arcLift * 0.6;
+        return {
+          angle: 0,
+          x,
+          y,
+          rotY: -t * 14,
+          depth: isUpper ? -18 : 22,
+        };
+      }
+
+      // 20-Seat Grand Amphitheater: 3 tiers (8 top, 6 middle, 6 bottom)
+      if (count === 20) {
+        let tierIdx = 0;
+        let colIdx = i;
+        let colsInTier = 8;
+        if (i >= 8 && i < 14) {
+          tierIdx = 1;
+          colIdx = i - 8;
+          colsInTier = 6;
+        } else if (i >= 14) {
+          tierIdx = 2;
+          colIdx = i - 14;
+          colsInTier = 6;
+        }
+        const t = colsInTier > 1 ? (colIdx / (colsInTier - 1)) * 2 - 1 : 0;
+        const x = 50 + t * Math.min(43, finalRxPct);
+        const yOffsets = [-Math.min(34, finalRyPct * 0.88), 0, Math.min(34, finalRyPct * 0.88)];
+        const y = cyPct + yOffsets[tierIdx] - (1 - t * t) * (tierIdx === 0 ? 4 : 0);
+        return {
+          angle: 0,
+          x,
+          y,
+          rotY: -t * 12,
+          depth: tierIdx === 0 ? -24 : tierIdx === 1 ? 0 : 24,
+        };
+      }
+
+      // 8-Seat Boardroom (and fallback): circular/elliptical ring around central table
       const angle = -Math.PI / 2 + ((Math.PI * 2) / count) * i;
       return {
         angle,
