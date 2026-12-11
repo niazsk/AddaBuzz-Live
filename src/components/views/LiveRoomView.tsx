@@ -2780,6 +2780,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             <Radio className="w-3.5 h-3.5 text-fuchsia-400" aria-hidden="true" />
             <span>{formatDuration(room.durationSeconds)}</span>
           </span>
+          <span className="inline-flex items-center rounded-full bg-emerald-500/20 px-2 py-1 text-[9px] font-bold tracking-wider text-emerald-200 ring-1 ring-emerald-300/40">
+            v-check-1
+          </span>
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[10px] font-bold tracking-wider ${statusBadge.className}`}
           >
