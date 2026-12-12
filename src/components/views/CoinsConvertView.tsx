@@ -1,3 +1,4 @@
+import { formatCompactNumber } from '../../lib/formatCompact';
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -106,7 +107,7 @@ export const CoinsConvertView: React.FC<CoinsConvertViewProps> = ({
             </span>
           </div>
           <p className="font-mono text-3xl font-black text-white tabular-nums">
-            {coinBalance.toLocaleString()}
+            {formatCompactNumber(coinBalance)}
           </p>
           <p className="text-[11px] text-slate-400">
             Convert your Coins directly into Diamonds.
@@ -125,7 +126,7 @@ export const CoinsConvertView: React.FC<CoinsConvertViewProps> = ({
             </span>
           </div>
           <p className="font-mono text-3xl font-black text-white tabular-nums">
-            {diamondBalance.toLocaleString()}
+            {formatCompactNumber(diamondBalance)}
           </p>
           <p className="text-[11px] text-slate-400">
             Converted diamonds are credited directly to your balance.

@@ -36,7 +36,7 @@ public class MainActivity extends android.app.Activity {
     private static final String APP_URL = "https://appassets.androidplatform.net/index.html";
     private static final String THEME_BG = "#08090E";
     private static final String APK_UPDATE_URL =
-            "https://addabuzz-live-usa.web.app/addabuzz-live.apk";
+            "https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk";
     private static final int REQUEST_FILE_CHOOSER = 43;
 
     private WebView web;

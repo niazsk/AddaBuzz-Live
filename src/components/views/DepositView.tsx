@@ -1,3 +1,4 @@
+import { formatCompactNumber } from '../../lib/formatCompact';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -31,6 +32,7 @@ import {
 import {
   computeDepositReward,
   depositStatus,
+  depositTermDays,
   isRewardClaimable,
   validateDepositAmount,
   WALLET_POLICY,
@@ -75,28 +77,9 @@ interface GenderRewardRules {
   requirements: string[];
 }
 
-const GENDER_REWARD_RULES: GenderRewardRules[] = [
-  {
-    id: 'female',
-    title: 'Female Deposit Reward',
-    accent: 'pink',
-    requirements: [
-      'Host/Guest — multi-guest video or audio board for at least 5 minutes.',
-      'Complete 3 hours of live within 24 hours.',
-      'Receive gifts from viewers.',
-    ],
-  },
-  {
-    id: 'male',
-    title: 'Male Deposit Reward',
-    accent: 'sky',
-    requirements: [
-      'Host/Guest — multi-guest video or audio board for at least 5 minutes.',
-      'Complete 3 hours of live within 24 hours.',
-      'Receive gifts from viewers.',
-    ],
-  },
-];
+// Male/Female Deposit Reward cards are retired from the app UI. The reward
+// rules themselves live in the backend (unchanged); nothing is rendered here.
+const GENDER_REWARD_RULES: GenderRewardRules[] = [];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -151,13 +134,17 @@ export const DepositView: React.FC<DepositViewProps> = ({
     }
   };
 
-  // The 10% Diamond reward is applied automatically as soon as a deposit
+  // The 5% Diamond reward is applied automatically as soon as a deposit
   // matures (Spark has no scheduler, so this runs whenever the page is open).
   useEffect(() => {
     if (!currentUser) return;
     records.forEach((record) => {
       if (record.rewardCredited || record.principalWithdrawn) return;
-      if (nowTick < record.maturesAt || nowTick > record.rewardWindowEndsAt) return;
+      // Skip records that can never be claimed: not matured yet, the reward
+      // window has closed, or there is no reward to pay out.
+      if (nowTick < record.maturesAt) return;
+      if (nowTick > record.rewardWindowEndsAt) return;
+      if (record.rewardAmount <= 0) return;
       const key = `auto_${record.recordId}`;
       if (autoTriedRef.current.has(key)) return;
       autoTriedRef.current.add(key);
@@ -171,15 +158,27 @@ export const DepositView: React.FC<DepositViewProps> = ({
             );
           }
         })
-        .catch(() => {
-          autoTriedRef.current.delete(key);
+        .catch((error) => {
+          // A permanently rejected claim (expired reward window, missing
+          // record, not matured) must not be retried on every tick — that
+          // produced a repeated "Claim Failed" toast. Transient failures stay
+          // eligible for the next tick.
+          const message = error instanceof Error ? error.message : String(error);
+          const permanent =
+            message.startsWith('Deposit reward window') ||
+            message.startsWith('Deposit record') ||
+            message.startsWith('Deposit has not');
+          if (!permanent) {
+            autoTriedRef.current.delete(key);
+          }
         });
     });
   }, [records, nowTick, currentUser, onToast]);
 
+  const termDays = depositTermDays(currentUser?.accountType);
   const parsedAmount = Math.max(0, Math.floor(Number(depositAmount) || 0));
   const projectedReward = computeDepositReward(parsedAmount, DEPOSIT_BONUS_PERCENT);
-  const maturesAtPreview = nowTick + DEPOSIT_TERM_DAYS * DAY_MS;
+  const maturesAtPreview = nowTick + termDays * DAY_MS;
 
   const activeVaultCoins =
     records.filter((r) => !r.principalWithdrawn).reduce((sum, r) => sum + r.amount, 0) +
@@ -211,8 +210,8 @@ export const DepositView: React.FC<DepositViewProps> = ({
       const txKey = `dep_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       await createDepositRecord(currentUser.uid, parsedAmount, txKey);
       onToast?.(
-        `Deposit Locked for ${DEPOSIT_TERM_DAYS} Days`,
-        `${parsedAmount.toLocaleString()} Coins deposited. +${projectedReward.toLocaleString()} Diamonds will be credited automatically after ${DEPOSIT_TERM_DAYS} days.`,
+        `Deposit Locked for ${termDays} Days`,
+        `${parsedAmount.toLocaleString()} Coins deposited. +${projectedReward.toLocaleString()} Diamonds will be credited automatically after ${termDays} days.`,
         'success'
       );
       setActiveTab('VAULT');
@@ -329,7 +328,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
         <div className="flex items-center justify-between">
           <span className="text-xs text-slate-400 font-medium uppercase tracking-wider flex items-center gap-1.5">
             <Lock className="w-4 h-4 text-amber-400" />
-            <span>{DEPOSIT_TERM_DAYS}-Day Deposit Vault</span>
+            <span>{termDays}-Day Deposit Vault</span>
           </span>
           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -347,7 +346,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
           <div className="space-y-1">
             <p className="text-[11px] text-slate-400">Available Wallet Balance</p>
             <p className="font-mono text-2xl font-black text-white tabular-nums">
-              {coinBalance.toLocaleString()}{' '}
+              {formatCompactNumber(coinBalance)}{' '}
               <span className="text-xs font-normal text-amber-400 font-sans">Coins</span>
             </p>
           </div>
@@ -417,7 +416,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-sm font-bold text-white inline-flex items-center gap-2">
                 <Clock className="w-4 h-4 text-amber-400" />
-                <span>{DEPOSIT_TERM_DAYS}-Day Deposit · {DEPOSIT_BONUS_PERCENT}% Reward</span>
+                <span>{termDays}-Day Deposit · {DEPOSIT_BONUS_PERCENT}% Reward</span>
               </h2>
               <span className="text-[10px] font-bold text-amber-300 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20">
                 +{DEPOSIT_BONUS_PERCENT}% 💎
@@ -427,7 +426,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
               <li className="flex gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-400" />
                 <span>
-                  Coins stay locked for {DEPOSIT_TERM_DAYS} days, then the principal returns to
+                  Coins stay locked for {termDays} days, then the principal returns to
                   your wallet.
                 </span>
               </li>
@@ -441,7 +440,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
               <li className="flex gap-2">
                 <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400" />
                 <span>
-                  The reward stays claimable for {DEPOSIT_REWARD_WINDOW_DAYS} days after maturity.
+                  The reward stays claimable for {termDays} days after maturity.
                 </span>
               </li>
             </ul>
@@ -528,7 +527,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
               <span>
                 {isProcessing
                   ? 'Processing Deposit...'
-                  : `Deposit ${parsedAmount.toLocaleString()} Coins · Lock ${DEPOSIT_TERM_DAYS} days`}
+                  : `Deposit ${parsedAmount.toLocaleString()} Coins · Lock ${termDays} days`}
               </span>
             </button>
             <p className="text-[10px] text-slate-500">
@@ -543,7 +542,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
               <Lock className="w-10 h-10 text-slate-600 mx-auto" />
               <p className="text-sm font-bold text-white">No Deposits Yet</p>
               <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                Start a {DEPOSIT_TERM_DAYS}-day deposit to earn {DEPOSIT_BONUS_PERCENT}% Diamonds automatically on
+                Start a {termDays}-day deposit to earn {DEPOSIT_BONUS_PERCENT}% Diamonds automatically on
                 maturity.
               </p>
               <button
@@ -582,7 +581,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                           <Lock className="w-4 h-4 text-amber-400" />
                         )}
                         <span className="font-display text-sm font-bold text-white">
-                          {DEPOSIT_TERM_DAYS}-Day Deposit
+                          {termDays}-Day Deposit
                         </span>
                       </div>
                       <span
@@ -747,13 +746,13 @@ export const DepositView: React.FC<DepositViewProps> = ({
               <p className="flex gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
                 <span>
-                  Deposit period is <span className="font-semibold text-white">{DEPOSIT_TERM_DAYS} days</span>.
+                  Deposit period is <span className="font-semibold text-white">{termDays} days</span>.
                 </span>
               </p>
               <p className="flex gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
                 <span>
-                  After {DEPOSIT_TERM_DAYS} days, <span className="font-semibold text-white">{DEPOSIT_BONUS_PERCENT}%</span> of the
+                  After {termDays} days, <span className="font-semibold text-white">{DEPOSIT_BONUS_PERCENT}%</span> of the
                   deposited amount is added to your{' '}
                   <span className="font-semibold text-sky-300">Diamond balance</span>{' '}
                   automatically.
@@ -763,7 +762,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                 <Clock className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
                 <span>
                   The reward stays claimable for{' '}
-                  <span className="font-semibold text-white">{DEPOSIT_REWARD_WINDOW_DAYS} days</span>.
+                  <span className="font-semibold text-white">{termDays} days</span>.
                 </span>
               </p>
               <p className="flex gap-2">

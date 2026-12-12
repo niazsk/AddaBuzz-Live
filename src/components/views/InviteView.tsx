@@ -10,7 +10,9 @@ interface InviteViewProps {
 export const InviteView: React.FC<InviteViewProps> = ({ currentUser, onBack }) => {
   const [copied, setCopied] = useState(false);
   const inviteCode = currentUser?.platformId ?? '';
-  const inviteUrl = `${window.location.origin}${window.location.pathname}?ref=${inviteCode}`;
+  // Always share the public web URL: inside the Android app window.location
+  // is the local appassets origin, which nobody else can open.
+  const inviteUrl = `https://addabuzz-live-usa.web.app/?ref=${inviteCode}&download=apk`;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(inviteUrl);

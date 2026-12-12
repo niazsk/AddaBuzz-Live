@@ -320,7 +320,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
     setFormError(null);
     setSubmitting(true);
     const effectiveTitle = title.trim() || DEFAULT_ROOM_TITLE;
-    const capacity = mode === 'MULTI_GUEST' ? seatCount : 8;
+    const capacity = mode === 'MULTI_GUEST' ? (seatCount === 8 ? 8 : 8) : 8;
     const payload: CreateLiveRoomPayload = {
       title: effectiveTitle,
       description:
@@ -628,19 +628,31 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
                     </span>
                     <div className="grid grid-cols-3 gap-1.5">
                       {SEAT_OPTIONS.map((option) => {
-                        const active = seatCount === option;
+                        const isSoon = option !== 8;
+                        const active = !isSoon && seatCount === option;
                         return (
                           <button
                             key={option}
                             type="button"
-                            onClick={() => setSeatCount(option)}
+                            disabled={isSoon}
+                            onClick={() => {
+                              if (!isSoon) setSeatCount(option);
+                            }}
                             aria-pressed={active}
-                            className={`rounded-xl border py-2 text-center transition-colors active:scale-[0.98] ${
-                              active
-                                ? 'border-violet-400/60 bg-violet-500/15 text-white'
-                                : 'border-white/[0.08] bg-white/[0.02] text-slate-400 hover:bg-white/[0.05] hover:text-white'
+                            aria-disabled={isSoon}
+                            className={`relative rounded-xl border py-2 text-center transition-colors ${
+                              isSoon
+                                ? 'cursor-not-allowed border-white/[0.06] bg-white/[0.015] text-slate-500 opacity-65'
+                                : active
+                                  ? 'border-violet-400/60 bg-violet-500/15 text-white active:scale-[0.98]'
+                                  : 'border-white/[0.08] bg-white/[0.02] text-slate-400 hover:bg-white/[0.05] hover:text-white active:scale-[0.98]'
                             }`}
                           >
+                            {isSoon && (
+                              <span className="absolute right-1.5 top-1 rounded-full bg-amber-500/20 px-1.5 py-px text-[8px] font-bold uppercase tracking-wider text-amber-300 ring-1 ring-amber-400/30">
+                                Soon
+                              </span>
+                            )}
                             <span className="block text-base font-bold leading-tight tabular-nums">
                               {option}
                             </span>

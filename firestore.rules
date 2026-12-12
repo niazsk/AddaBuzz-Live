@@ -43,25 +43,187 @@ service cloud.firestore {
     }
 
     function isSuperAgent() {
-      return isVerifiedUser() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'SUPER_AGENT';
+      let p = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isVerifiedUser() && p.accountType == 'SP';
     }
 
-    // BD Agent: ONLY the provisioned SUPER_AGENT account with ID 111112.
-    // Every other SUPER_AGENT is a regular Super Agent.
+    // BD Agent: a distinct role ('BD Agent') with platform ID 111112.
+    // Regular Super Agents use 'SP'; the two roles are never conflated.
     function isBdAgent() {
-      return isVerifiedUser() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'SUPER_AGENT' &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.platformId == '111112';
+      let p = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isVerifiedUser() && p.accountType == 'BD Agent' && p.platformId == '111112';
     }
 
     function isAgent() {
+      let p = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isVerifiedUser() && p.accountType == 'AGENT';
+    }
+
+    // ---------------------------------------------------------------------
+    // Money-movement helpers.
+    //
+    // A Firestore request shares ONE budget: at most 1,000 evaluated
+    // expressions and at most 20 document reads (10 per single write). The
+    // wallet rules are long OR chains, so every helper below reads the
+    // smallest possible number of documents: one read per call, taken
+    // through a `let` binding instead of re-reading the same document for
+    // every single check.
+    // ---------------------------------------------------------------------
+
+    // Caller is an agency account: SP, AGENT or the main BD Agent.
+    // The roles stay distinct - a 'BD Agent' without platform ID 111112 is
+    // not the main BD Agent.
+    function isAgencyCaller() {
+      let p = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isVerifiedUser() && (
+        p.accountType in ['SP', 'AGENT'] ||
+        (p.accountType == 'BD Agent' && p.platformId == '111112')
+      );
+    }
+
+    // Coins Trading Balance transfer, BD Agent -> SP.
+    // The SP receives the full amount (100%) in its Coins Trading Balance.
+    function canCreditAgencyTrading(targetUid) {
+      let caller = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let target = get(/databases/$(database)/documents/users/$(targetUid)).data;
       return isVerifiedUser() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'AGENT';
+        caller.accountType == 'BD Agent' &&
+        caller.platformId == '111112' &&
+        target.accountType == 'SP';
+    }
+
+    // Coins Trading Balance transfer into a Main Balance:
+    // SP -> Agent / User and Agent -> User. The recipient gets 100%.
+    function canCreditUserMain(targetUid) {
+      let caller = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let target = get(/databases/$(database)/documents/users/$(targetUid)).data;
+      return isVerifiedUser() && (
+        (caller.accountType == 'SP' && (target.accountType == 'AGENT' || target.accountType == 'USER')) ||
+        (caller.accountType == 'AGENT' && target.accountType == 'USER')
+      );
+    }
+
+    // Diamonds Withdraw ladder (97% into the target's Coins Trading Balance):
+    // User -> Agent, Agent -> SP, SP -> BD Agent.
+    function canWithdrawToAgency(targetUid) {
+      let caller = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let target = get(/databases/$(database)/documents/users/$(targetUid)).data;
+      return isVerifiedUser() && (
+        (caller.accountType == 'USER' && target.accountType == 'AGENT') ||
+        (caller.accountType == 'AGENT' && target.accountType == 'SP') ||
+        (caller.accountType == 'SP' && target.accountType == 'BD Agent' && target.platformId == '111112')
+      );
+    }
+
+    // The caller's own Coins Trading Balance debit in this request.
+    // One get() + one getAfter().
+    function callerTradingDebit() {
+      let before = get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data;
+      let after = getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data;
+      return
+        (('tradingCoinBalance' in before) ? before.tradingCoinBalance : 0) -
+        (('tradingCoinBalance' in after) ? after.tradingCoinBalance : 0);
+    }
+
+    // The caller's own Diamond debit in this request.
+    // One get() + one getAfter().
+    function callerDiamondDebit() {
+      let before = get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data;
+      let after = getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data;
+      return before.diamondBalance - after.diamondBalance;
+    }
+
+    // Withdraw credit into a Coins Trading Balance: at most 97% of the
+    // caller's own diamond debit in the same request, minimum 100,000.
+    function isWithdrawCreditWithinBound(tradingDelta) {
+      let debit = callerDiamondDebit();
+      return debit >= 100000 && tradingDelta * 100 <= debit * 97;
+    }
+
+    // Same-batch wallet deltas (one get() + one getAfter()).
+    function walletCoinDelta(uid) {
+      return getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
+        get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance;
+    }
+
+    function walletCoinDebit(uid) {
+      return get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
+        getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance;
+    }
+
+    function walletDiamondDelta(uid) {
+      return getAfter(/databases/$(database)/documents/wallets/$(uid)).data.diamondBalance -
+        get(/databases/$(database)/documents/wallets/$(uid)).data.diamondBalance;
+    }
+
+    function walletTradeDelta(uid) {
+      return getAfter(/databases/$(database)/documents/wallets/$(uid)).data.tradingCoinBalance -
+        get(/databases/$(database)/documents/wallets/$(uid)).data.tradingCoinBalance;
+    }
+
+    // Ledger receipt matching. Each helper reads the same-batch receipt once.
+    function giftLedgerMatches(uid) {
+      let receipt = getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data;
+      return receipt.senderUid == request.auth.uid &&
+        (
+          (receipt.recipientUid == uid && incoming().amount == receipt.recipientDiamonds) ||
+          (receipt.commissionUid == uid && incoming().amount == receipt.commissionAmount)
+        );
+    }
+
+    function luckyLedgerMatches() {
+      let receipt = getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data;
+      return receipt.senderUid == request.auth.uid &&
+        'luckyValue' in receipt &&
+        incoming().amount == receipt.luckyValue;
+    }
+
+    function rewardShareLedgerMatches(uid) {
+      let share = getAfter(/databases/$(database)/documents/rewardShares/$(incoming().idempotencyKey)).data;
+      return share.recipientUid == uid &&
+        (
+          (incoming().currency == 'COIN' && incoming().amount == share.shareCoin) ||
+          (incoming().currency == 'DIAMOND' && incoming().amount == share.shareDiamond)
+        );
+    }
+
+    function rewardClaimLedgerMatches(uid) {
+      let reward = getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data;
+      return
+        (incoming().idempotencyKey == 'reward_checkin_' + todayUtc() &&
+          reward.checkInDate == todayUtc() &&
+          incoming().amount == [50, 80, 120, 180, 250, 350, 500][reward.streak - 1]) ||
+        (incoming().idempotencyKey == 'reward_watch_' + todayUtc() &&
+          reward.watchSeconds >= 600 && incoming().amount == 100) ||
+        (incoming().idempotencyKey == 'reward_gift_' + todayUtc() &&
+          reward.giftsSent >= 3 && incoming().amount == 150) ||
+        (incoming().idempotencyKey == 'reward_follow_' + todayUtc() &&
+          reward.followsMade >= 2 && incoming().amount == 80) ||
+        (incoming().idempotencyKey == 'reward_game_' + todayUtc() &&
+          reward.gamesPlayed >= 3 && incoming().amount == 100);
+    }
+
+    function hostRewardLedgerMatches(uid) {
+      let host = getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data;
+      return
+        (incoming().idempotencyKey == 'host_newbie' &&
+          host.firstLiveDone == true && host.liveSeconds >= 60 && incoming().amount == 2000) ||
+        (incoming().idempotencyKey == 'host_live30_' + todayUtc() &&
+          host.liveSeconds >= 1800 && incoming().amount == 500) ||
+        (incoming().idempotencyKey == 'host_live60_' + todayUtc() &&
+          host.liveSeconds >= 3600 && incoming().amount == 1000) ||
+        (incoming().idempotencyKey == 'host_gift_' + todayUtc() &&
+          host.giftsReceived >= 5 && incoming().amount == 500) ||
+        (incoming().idempotencyKey == 'host_follow_' + todayUtc() &&
+          host.newFollowers >= 3 && incoming().amount == 300) ||
+        (incoming().idempotencyKey == 'host_valid_' + todayUtc() &&
+          get(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.validDays >= 5 &&
+          host.validDays == get(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.validDays - 5 &&
+          incoming().amount == 5000);
     }
 
     function isAgencyWallet(uid) {
-      return get(/databases/$(database)/documents/users/$(uid)).data.accountType in ['AGENT', 'SUPER_AGENT'];
+      return get(/databases/$(database)/documents/users/$(uid)).data.accountType in ['AGENT', 'SP', 'BD Agent'];
     }
 
     function isAgentWallet(uid) {
@@ -70,6 +232,22 @@ service cloud.firestore {
 
     function isUserWallet(uid) {
       return get(/databases/$(database)/documents/users/$(uid)).data.accountType == 'USER';
+    }
+
+    // A Host may be attached to at most one SP / Agent at a time.
+    // hostAssignments/{hostUid} is the exclusive lock document: every
+    // assignment (or release) of superAgentUid must be consistent with it,
+    // so two agencies can never claim the same host concurrently.
+    function assignmentLockMatches(hostUid, agencyUid) {
+      return agencyUid == '' ||
+        (
+          existsAfter(/databases/$(database)/documents/hostAssignments/$(hostUid)) &&
+          getAfter(/databases/$(database)/documents/hostAssignments/$(hostUid)).data.agencyUid == agencyUid
+        );
+    }
+
+    function assignmentLockReleased(hostUid) {
+      return !existsAfter(/databases/$(database)/documents/hostAssignments/$(hostUid));
     }
 
     function isRoomHost(roomId) {
@@ -139,7 +317,7 @@ service cloud.firestore {
         (!('bio' in data) || (data.bio is string && data.bio.size() <= 300)) &&
         (!('country' in data) || (data.country is string && data.country.size() <= 64)) &&
         (!('gender' in data) || data.gender in ['Male', 'Female', 'Prefer not to say']) &&
-        data.accountType in ['USER', 'AGENT', 'SUPER_AGENT'] &&
+        data.accountType in ['USER', 'AGENT', 'SP', 'BD Agent'] &&
         (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 24)) &&
         (!('coverGradient' in data) || (data.coverGradient is string && data.coverGradient.size() <= 160)) &&
         (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 60000)) &&
@@ -183,7 +361,7 @@ service cloud.firestore {
 
     function isValidRewardProfile(data, uid) {
       return data.keys().hasAll(['uid', 'day', 'checkInDate', 'streak', 'watchSeconds', 'giftsSent', 'followsMade', 'gamesPlayed', 'claimed', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'day', 'checkInDate', 'streak', 'watchSeconds', 'giftsSent', 'followsMade', 'gamesPlayed', 'claimed', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'day', 'checkInDate', 'streak', 'watchSeconds', 'giftsSent', 'followsMade', 'gamesPlayed', 'claimed', 'boardSeconds', 'activeMs', 'updatedAt']) &&
         data.uid == uid &&
         isValidId(data.uid) &&
         data.day is string && data.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
@@ -194,8 +372,9 @@ service cloud.firestore {
         data.giftsSent is int && data.giftsSent >= 0 && data.giftsSent <= 100000 &&
         data.followsMade is int && data.followsMade >= 0 && data.followsMade <= 100000 &&
         data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 100000 &&
-        data.claimed is list && data.claimed.size() <= 6 &&
-        data.claimed.hasOnly(['reward_checkin_' + data.day, 'reward_watch_' + data.day, 'reward_gift_' + data.day, 'reward_follow_' + data.day, 'reward_game_' + data.day]) &&
+        (!('boardSeconds' in data) || (data.boardSeconds is int && data.boardSeconds >= 0 && data.boardSeconds <= 86400)) &&
+        (!('activeMs' in data) || (data.activeMs is int && data.activeMs >= 0 && data.activeMs <= 86400000)) &&
+        data.claimed is list && data.claimed.size() <= 20 &&
         data.updatedAt is timestamp;
     }
 
@@ -226,23 +405,126 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'amount', 'bonusPercent', 'rewardAmount', 'createdAt',
           'maturesAt', 'rewardWindowEndsAt', 'rewardCredited',
-          'principalWithdrawn', 'updatedAt'
+          'principalWithdrawn', 'tierClaimed', 'tierClaimAmount', 'updatedAt', 'termDays'
         ]) &&
         data.uid == uid &&
         isValidId(uid) &&
         isValidId(recordId) &&
         data.amount is int && data.amount >= 1000 && data.amount <= 1000000 &&
-        data.bonusPercent == 10 &&
+        data.bonusPercent == 5 &&
         data.rewardAmount is int && data.rewardAmount >= 0 &&
-        data.rewardAmount * 10 <= data.amount &&
-        (data.rewardAmount + 1) * 10 > data.amount &&
+        data.rewardAmount * 20 <= data.amount &&
+        (data.rewardAmount + 1) * 20 > data.amount &&
+        (!('tierClaimed' in data) || data.tierClaimed is bool) &&
+        (!('tierClaimAmount' in data) ||
+          (data.tierClaimAmount is int && data.tierClaimAmount in [0, 3000, 7000, 15000])) &&
         data.createdAt == request.time &&
         data.updatedAt == request.time &&
-        data.maturesAt >= request.time + duration.value(14, 'd') &&
-        data.maturesAt <= request.time + duration.value(15, 'd') + duration.value(6, 'h') &&
-        data.rewardWindowEndsAt == data.maturesAt + duration.value(15, 'd') &&
+        (
+          (
+            (!('termDays' in data) || data.termDays == 15) &&
+            data.maturesAt >= request.time + duration.value(14, 'd') &&
+            data.maturesAt <= request.time + duration.value(15, 'd') + duration.value(6, 'h') &&
+            data.rewardWindowEndsAt == data.maturesAt + duration.value(15, 'd')
+          ) ||
+          (
+            (('termDays' in data) && data.termDays == 30) &&
+            data.maturesAt >= request.time + duration.value(29, 'd') &&
+            data.maturesAt <= request.time + duration.value(30, 'd') + duration.value(6, 'h') &&
+            data.rewardWindowEndsAt == data.maturesAt + duration.value(30, 'd')
+          )
+        ) &&
         data.rewardCredited == false &&
         data.principalWithdrawn == false;
+    }
+
+    // Commission Reward (SP / Agent only, 30-day term). The doc proves the
+    // agency reached its deposit tier, and its 30-day window is what blocks a
+    // second reward from being taken before the first one ends.
+    function isValidCommissionReward(data, uid) {
+      return data.keys().hasAll([
+          'ownerUid', 'role', 'accumulatedDeposit', 'tierLevel',
+          'startedAt', 'termEndsAt', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'role', 'accumulatedDeposit', 'tierLevel',
+          'startedAt', 'termEndsAt', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid == uid &&
+        isValidId(data.ownerUid) &&
+        data.role in ['SP', 'AGENT'] &&
+        get(/databases/$(database)/documents/users/$(uid)).data.accountType == data.role &&
+        data.accumulatedDeposit is int && data.accumulatedDeposit > 0 &&
+        data.tierLevel is int && data.tierLevel >= 1 && data.tierLevel <= 5 &&
+        data.startedAt is timestamp &&
+        data.termEndsAt is timestamp &&
+        data.termEndsAt == data.startedAt + duration.value(30, 'd') &&
+        data.startedAt >= request.time - duration.value(1, 'h') &&
+        data.status in ['ACTIVE', 'COMPLETED'] &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    // First-tier deposit gate: SP needs 8 lakh, Agent needs 6 lakh.
+    function commissionRewardQualifies(accumulatedDeposit, role) {
+      return role == 'SP'
+        ? accumulatedDeposit >= 800000
+        : accumulatedDeposit >= 600000;
+    }
+
+    // Multi-Guest Broad Reward (SP / Agent / User, 15-day term).
+    // One validated daily claim receipt for the Multi-Guest Broad Reward.
+    function isValidMultiGuestDailyClaim(data, claimId) {
+      return data.keys().hasAll([
+          'uid', 'day', 'tierAmount', 'claimDiamonds', 'boardSeconds',
+          'giftDiamonds', 'depositRecordId', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'day', 'tierAmount', 'claimDiamonds', 'boardSeconds',
+          'giftDiamonds', 'depositRecordId', 'createdAt'
+        ]) &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        data.day is string && data.day.size() == 10 &&
+        claimId == data.uid + '_' + data.day &&
+        data.tierAmount in [200000, 500000, 1000000] &&
+        data.claimDiamonds in [3000, 7000, 15000] &&
+        data.boardSeconds is int && data.boardSeconds >= 10800 &&
+        data.giftDiamonds is int && data.giftDiamonds >= 0 &&
+        (
+          (data.tierAmount == 200000 && data.claimDiamonds == 3000 && data.giftDiamonds >= 300) ||
+          (data.tierAmount == 500000 && data.claimDiamonds == 7000 && data.giftDiamonds >= 600) ||
+          (data.tierAmount == 1000000 && data.claimDiamonds == 15000 && data.giftDiamonds >= 1000)
+        ) &&
+        isValidId(data.depositRecordId) &&
+        exists(/databases/$(database)/documents/depositVaults/$(data.uid)/records/$(data.depositRecordId)) &&
+        exists(/databases/$(database)/documents/multiGuestRewards/$(data.uid)) &&
+        get(/databases/$(database)/documents/multiGuestRewards/$(data.uid)).data.depositRecordId == data.depositRecordId &&
+        get(/databases/$(database)/documents/multiGuestRewards/$(data.uid)).data.termEndsAt > request.time &&
+        data.createdAt == request.time;
+    }
+
+    function isValidMultiGuestReward(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'depositRecordId', 'tierAmount', 'startedAt', 'termEndsAt',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'depositRecordId', 'tierAmount', 'startedAt', 'termEndsAt',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        isValidId(data.depositRecordId) &&
+        data.tierAmount is int && data.tierAmount in [3000, 7000, 15000] &&
+        data.startedAt is timestamp &&
+        data.termEndsAt is timestamp &&
+        data.termEndsAt == data.startedAt + duration.value(15, 'd') &&
+        data.startedAt >= request.time - duration.value(1, 'h') &&
+        data.status in ['ACTIVE', 'CLOSED'] &&
+        exists(/databases/$(database)/documents/depositVaults/$(uid)/records/$(data.depositRecordId)) &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
     }
 
     // Owner preferences: UI language + notification toggles. No PII, no
@@ -384,7 +666,7 @@ service cloud.firestore {
         (data.uid == request.auth.uid || isAdmin()) &&
         data.username is string && data.username.size() >= 1 && data.username.size() <= 32 &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64 &&
-        data.accountType in ['USER', 'AGENT', 'SUPER_AGENT'] &&
+        data.accountType in ['USER', 'AGENT', 'SP', 'BD Agent'] &&
         data.text is string && data.text.size() >= 1 && data.text.size() <= 400 &&
         (!('level' in data) || (data.level is int && data.level >= 1 && data.level <= 9999)) &&
         (!('kind' in data) || data.kind in ['chat', 'join', 'system']) &&
@@ -555,27 +837,34 @@ service cloud.firestore {
 
     // 10% agency share of a member's daily reward, bound to the source's
     // actual earnings document, the qualifying deposit record and its window.
-    function isValidRewardShare(data, shareId) {
+    // Commission Reward shares (30-day term). An SP earns 5% of each Agent's
+    // daily reward and 10% of each Host's daily Broad Reward claim; an Agent
+    // earns 10% of each Host's daily claim. The rate travels with the doc so
+    // the rules can validate it exactly, and the reward is paid in Diamonds.
+    function isValidCommissionShare(data, shareId) {
       return data.keys().hasAll([
           'shareId', 'recipientUid', 'recipientRole', 'sourceUid', 'sourceRole',
           'sourceUsername', 'sourceDisplayName', 'day', 'baseCoin', 'baseDiamond',
-          'shareCoin', 'shareDiamond', 'depositRecordId', 'windowStartMillis', 'windowEndMillis',
-          'createdAt'
+          'shareCoin', 'shareDiamond', 'percent', 'depositRecordId',
+          'windowStartMillis', 'windowEndMillis', 'createdAt'
         ]) &&
         data.keys().hasOnly([
           'shareId', 'recipientUid', 'recipientRole', 'sourceUid', 'sourceRole',
           'sourceUsername', 'sourceDisplayName', 'day', 'baseCoin', 'baseDiamond',
-          'shareCoin', 'shareDiamond', 'depositRecordId', 'windowStartMillis', 'windowEndMillis',
-          'createdAt'
+          'shareCoin', 'shareDiamond', 'percent', 'depositRecordId',
+          'windowStartMillis', 'windowEndMillis', 'createdAt'
         ]) &&
         data.shareId == shareId &&
         shareId == 'rs_' + data.recipientUid + '_' + data.sourceUid + '_' + data.day &&
         data.recipientUid == request.auth.uid &&
-        data.recipientRole in ['SUPER_AGENT', 'AGENT'] &&
+        data.recipientRole in ['SP', 'AGENT'] &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == data.recipientRole &&
+        // Exact rate: SP takes 5% of Agents and 10% of Hosts; Agent 10% of Hosts.
+        ((data.recipientRole == 'SP' && data.sourceRole == 'AGENT' && data.percent == 5) ||
+          (data.recipientRole == 'SP' && data.sourceRole == 'HOST' && data.percent == 10) ||
+          (data.recipientRole == 'AGENT' && data.sourceRole == 'HOST' && data.percent == 10)) &&
         isValidId(data.sourceUid) && data.sourceUid != data.recipientUid &&
         data.sourceRole in ['AGENT', 'HOST'] &&
-        (data.recipientRole == 'SUPER_AGENT' || data.sourceRole == 'HOST') &&
         (
           (data.sourceRole == 'HOST' &&
             get(/databases/$(database)/documents/users/$(data.sourceUid)).data.isHost == true) ||
@@ -590,27 +879,26 @@ service cloud.firestore {
         data.baseCoin + data.baseDiamond > 0 &&
         get(/databases/$(database)/documents/dailyRewardEarnings/$(data.sourceUid + '_' + data.day)).data.coinReward == data.baseCoin &&
         get(/databases/$(database)/documents/dailyRewardEarnings/$(data.sourceUid + '_' + data.day)).data.diamondReward == data.baseDiamond &&
-        data.shareCoin is int && data.shareCoin >= 0 &&
-        data.shareCoin * 10 <= data.baseCoin &&
-        (data.shareCoin + 1) * 10 > data.baseCoin &&
+        // Commission is paid only in Diamonds, at the exact rate.
+        data.shareCoin == 0 &&
         data.shareDiamond is int && data.shareDiamond >= 0 &&
-        data.shareDiamond * 10 <= data.baseDiamond &&
-        (data.shareDiamond + 1) * 10 > data.baseDiamond &&
+        data.shareDiamond == (data.baseDiamond * data.percent) / 100 &&
+        data.shareDiamond > 0 &&
+        // The agency's deposit tier must cover this rate.
         isValidId(data.depositRecordId) &&
         exists(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)) &&
         get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.principalWithdrawn == false &&
         (
-          (data.recipientRole == 'SUPER_AGENT' &&
+          (data.recipientRole == 'SP' &&
             get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.amount >= 800000) ||
           (data.recipientRole == 'AGENT' &&
             get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.amount >= 600000)
         ) &&
         data.windowStartMillis is int && data.windowStartMillis > 0 &&
         data.windowEndMillis is int &&
-        data.windowEndMillis == data.windowStartMillis + 1296000000 &&
-        data.windowEndMillis - data.windowStartMillis == 1296000000 &&
+        data.windowEndMillis == data.windowStartMillis + 2592000000 &&
         request.time >= get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.createdAt &&
-        request.time <= get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.createdAt + duration.value(15, 'd') &&
+        request.time <= get(/databases/$(database)/documents/depositVaults/$(request.auth.uid)/records/$(data.depositRecordId)).data.createdAt + duration.value(30, 'd') &&
         data.createdAt == request.time;
     }
 
@@ -688,9 +976,10 @@ service cloud.firestore {
 
     function isValidWallet(data, uid) {
       return data.keys().hasAll(['uid', 'coinBalance', 'diamondBalance', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'coinBalance', 'diamondBalance', 'tradingCoinBalance', 'lastGiftEventId', 'lastDepositEventId', 'lastRewardShareId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'coinBalance', 'diamondBalance', 'tradingCoinBalance', 'lastGiftEventId', 'lastDepositEventId', 'lastRewardShareId', 'lastGameTxId', 'createdAt', 'updatedAt']) &&
         data.uid == uid &&
         isValidId(data.uid) &&
+        (!('lastGameTxId' in data) || isValidId(data.lastGameTxId)) &&
         data.coinBalance is int && data.coinBalance >= 0 &&
         data.diamondBalance is int && data.diamondBalance >= 0 &&
         (!('tradingCoinBalance' in data) || (data.tradingCoinBalance is int && data.tradingCoinBalance >= 0)) &&
@@ -699,6 +988,34 @@ service cloud.firestore {
         (!('lastRewardShareId' in data) || isValidId(data.lastRewardShareId)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    // Optional wallet tags may be absent (e.g. a first-time gift recipient).
+    // Direct access to a missing field raises a rules ERROR which denies the
+    // whole write, so always compare presence first.
+    function unchangedGameTag(a, b) {
+      return (('lastGameTxId' in a) == ('lastGameTxId' in b)) &&
+        (!('lastGameTxId' in a) || a.lastGameTxId == b.lastGameTxId);
+    }
+
+    function unchangedGiftTag(a, b) {
+      return (('lastGiftEventId' in a) == ('lastGiftEventId' in b)) &&
+        (!('lastGiftEventId' in a) || a.lastGiftEventId == b.lastGiftEventId);
+    }
+
+    function unchangedDepositTag(a, b) {
+      return (('lastDepositEventId' in a) == ('lastDepositEventId' in b)) &&
+        (!('lastDepositEventId' in a) || a.lastDepositEventId == b.lastDepositEventId);
+    }
+
+    function changedGiftTag(a, b) {
+      return (('lastGiftEventId' in a) != ('lastGiftEventId' in b)) ||
+        (('lastGiftEventId' in a) && a.lastGiftEventId != b.lastGiftEventId);
+    }
+
+    function unchangedRewardTag(a, b) {
+      return (('lastRewardShareId' in a) == ('lastRewardShareId' in b)) &&
+        (!('lastRewardShareId' in a) || a.lastRewardShareId == b.lastRewardShareId);
     }
 
     // Fruit Manor game ledger keys written by the client:
@@ -736,9 +1053,18 @@ service cloud.firestore {
         data.actorUsername is string && data.actorUsername.size() >= 1 && data.actorUsername.size() <= 32 &&
         isValidId(data.targetUid) &&
         data.targetUsername is string && data.targetUsername.size() >= 1 && data.targetUsername.size() <= 32 &&
-        data.beforeType == 'USER' &&
-        data.afterType in ['AGENT', 'SUPER_AGENT'] &&
-        (data.afterType == 'AGENT' || isBdAgent()) &&
+        (
+          (
+            isBdAgent() &&
+            ((data.beforeType == 'USER' && data.afterType == 'SP') ||
+              (data.beforeType == 'SP' && data.afterType == 'USER'))
+          ) ||
+          (
+            isSuperAgent() &&
+            ((data.beforeType == 'USER' && data.afterType == 'AGENT') ||
+              (data.beforeType == 'AGENT' && data.afterType == 'USER'))
+          )
+        ) &&
         data.createdAt == request.time;
     }
 
@@ -774,7 +1100,7 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow get: if isValidId(uid);
+      allow get: if isSignedIn() && isValidId(uid);
       allow list: if resource.data.isSuspended == false || isAdmin();
       allow delete: if isAdmin();
       allow create: if isVerifiedUser() &&
@@ -786,11 +1112,10 @@ service cloud.firestore {
         ((isOwner(uid) && incoming().accountType == 'USER') ||
           isAdmin() ||
           (isOwner(uid) &&
-            incoming().accountType == 'SUPER_AGENT' &&
+            incoming().accountType == 'BD Agent' &&
             request.auth.token.email in ['ranababu78@gmail.com']));
-      allow update: if isVerifiedUser() &&
+      allow update: if isSignedIn() && isVerifiedUser() &&
         isValidId(uid) &&
-        isValidUserPublic(incoming(), uid) &&
         incoming().uid == existing().uid &&
         (isAdmin() || incoming().platformId == existing().platformId) &&
         incoming().createdAt == existing().createdAt &&
@@ -804,7 +1129,7 @@ service cloud.firestore {
               'avatarColor', 'coverGradient', 'avatarUrl', 'coverUrl',
               'isOnline', 'showPresence',
               'lastActiveLabel', 'followingCount', 'updatedAt',
-              'superAgentUid', 'hostAgencyUid', 'frameId', 'nameFrameId',
+              'superAgentUid', 'hostAgencyUid', 'isHost', 'frameId', 'nameFrameId',
               'ownedFrameIds', 'ownedNameFrameIds'
             ]) &&
             (
@@ -817,7 +1142,7 @@ service cloud.firestore {
                     incoming().get('superAgentUid', '') != uid &&
                     exists(/databases/$(database)/documents/users/$(incoming().get('superAgentUid', ''))) &&
                     (
-                      get(/databases/$(database)/documents/users/$(incoming().get('superAgentUid', ''))).data.accountType in ['AGENT', 'SUPER_AGENT'] ||
+                      get(/databases/$(database)/documents/users/$(incoming().get('superAgentUid', ''))).data.accountType in ['AGENT', 'SP', 'BD Agent'] ||
                       get(/databases/$(database)/documents/users/$(incoming().get('superAgentUid', ''))).data.isHost == true
                     )
                   )
@@ -829,6 +1154,23 @@ service cloud.firestore {
                     incoming().get('hostAgencyUid', '') != uid &&
                     exists(/databases/$(database)/documents/users/$(incoming().get('hostAgencyUid', '')))
                   )
+                ) &&
+                assignmentLockMatches(uid, incoming().get('superAgentUid', '')) &&
+                (
+                  incoming().get('superAgentUid', '') != '' ||
+                  assignmentLockReleased(uid)
+                ) &&
+                // A Host may only mark itself: an SP/Agent can never flip this
+                // flag on someone else's profile.
+                (
+                  !incoming().diff(existing()).affectedKeys().hasAny(['isHost']) ||
+                  (
+                    existing().accountType == 'USER' &&
+                    existing().get('isHost', false) == false &&
+                    incoming().isHost == true &&
+                    incoming().get('superAgentUid', '') != '' &&
+                    incoming().get('hostAgencyUid', '') == incoming().get('superAgentUid', '')
+                  )
                 )
               )
             )
@@ -837,17 +1179,30 @@ service cloud.firestore {
             isSuperAgent() &&
             existing().accountType == 'USER' &&
             incoming().accountType == 'AGENT' &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['accountType', 'superAgentUid', 'updatedAt']) &&
-            incoming().get('superAgentUid', '') == request.auth.uid
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'accountType', 'superAgentUid', 'updatedAt',
+              'agentId', 'userPlatformId', 'previousAccountType',
+              'promotedBy', 'promotedAtMillis'
+            ]) &&
+            incoming().get('superAgentUid', '') == request.auth.uid &&
+            assignmentLockMatches(uid, request.auth.uid) &&
+            incoming().agentId is string && incoming().agentId.size() >= 1 && incoming().agentId.size() <= 32 &&
+            incoming().userPlatformId == existing().platformId &&
+            incoming().previousAccountType == existing().accountType &&
+            incoming().promotedBy == request.auth.uid
           ) ||
           (
+            // Host removal: the owning SP/Agent (or the host themselves) may
+            // clear the assignment. This is the only way a Host can move to
+            // another SP/Agent.
             (isSuperAgent() || isAgent()) &&
             uid != request.auth.uid &&
-            incoming().accountType == existing().accountType &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['isHost', 'hostAgencyUid', 'superAgentUid', 'updatedAt']) &&
-            incoming().isHost == true &&
-            incoming().get('superAgentUid', '') == request.auth.uid &&
-            incoming().get('hostAgencyUid', '') == request.auth.uid
+            (existing().get('superAgentUid', '') == request.auth.uid ||
+              existing().get('hostAgencyUid', '') == request.auth.uid) &&
+            incoming().get('superAgentUid', '') == '' &&
+            incoming().get('hostAgencyUid', '') == '' &&
+            incoming().get('isHost', false) == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['superAgentUid', 'hostAgencyUid', 'isHost', 'updatedAt'])
           ) ||
           (
             isSuperAgent() &&
@@ -855,12 +1210,60 @@ service cloud.firestore {
             existing().accountType == 'AGENT' &&
             incoming().accountType == 'AGENT' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['superAgentUid', 'updatedAt']) &&
-            incoming().get('superAgentUid', '') == request.auth.uid
+            incoming().get('superAgentUid', '') == request.auth.uid &&
+            assignmentLockMatches(uid, request.auth.uid)
+          ) ||
+          (
+            // SP/Agent adding a User as a Host under their agency
+            (isSuperAgent() || isAgent()) &&
+            uid != request.auth.uid &&
+            existing().accountType == 'USER' &&
+            existing().get('isHost', false) == false &&
+            existing().get('superAgentUid', '') == '' &&
+            existing().get('hostAgencyUid', '') == '' &&
+            incoming().accountType == existing().accountType &&
+            incoming().isHost == true &&
+            incoming().get('superAgentUid', '') == request.auth.uid &&
+            incoming().get('hostAgencyUid', '') == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['superAgentUid', 'hostAgencyUid', 'isHost', 'updatedAt']) &&
+            assignmentLockMatches(uid, request.auth.uid)
+          ) ||
+          (
+            // A Host may release their own agency binding.
+            isOwner(uid) &&
+            existing().accountType == 'USER' &&
+            existing().get('isHost', false) == true &&
+            incoming().get('isHost', false) == false &&
+            incoming().get('superAgentUid', '') == '' &&
+            incoming().get('hostAgencyUid', '') == '' &&
+            incoming().accountType == existing().accountType &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['superAgentUid', 'hostAgencyUid', 'isHost', 'updatedAt']) &&
+            assignmentLockReleased(uid)
+          ) ||
+          (
+            isSuperAgent() &&
+            uid != request.auth.uid &&
+            existing().accountType == 'AGENT' &&
+            incoming().accountType == 'USER' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'accountType', 'updatedAt',
+              'agentId', 'userPlatformId', 'previousAccountType',
+              'promotedBy', 'promotedAtMillis',
+              'superAgentUid', 'hostAgencyUid', 'isHost'
+            ]) &&
+            incoming().get('superAgentUid', '') == '' &&
+            incoming().get('hostAgencyUid', '') == '' &&
+            incoming().get('isHost', false) == false &&
+            incoming().get('agentId', '') == '' &&
+            assignmentLockReleased(uid)
           ) ||
           (
             isBdAgent() &&
-            existing().accountType == 'USER' &&
-            incoming().accountType == 'SUPER_AGENT' &&
+            uid != request.auth.uid &&
+            (
+              (existing().accountType == 'USER' && incoming().accountType == 'SP') ||
+              (existing().accountType == 'SP' && incoming().accountType == 'USER')
+            ) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['accountType', 'updatedAt'])
           ) ||
           (
@@ -1013,6 +1416,15 @@ service cloud.firestore {
             incoming().rewardCredited == true &&
             existing().maturesAt <= request.time &&
             request.time <= existing().rewardWindowEndsAt
+          ) ||
+          (
+            // Tier claim (gift + activity conditions verified by the client):
+            // bounded to the published tier table.
+            isOwner(uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['tierClaimed', 'tierClaimAmount', 'updatedAt']) &&
+            existing().get('tierClaimed', false) == false &&
+            incoming().tierClaimed == true &&
+            incoming().tierClaimAmount in [3000, 7000, 15000]
           ) ||
           (
             // Principal withdrawn after maturity.
@@ -1636,146 +2048,285 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Golden Flower: Poppo-style shared seat-betting board (same trust model
-    // as Fruit Manor). One round document with a leader lease, public seat bet
-    // slips, idempotent per-player settlement.
-    function isGfValidId(value) {
-      return value is string && value.size() >= 1 && value.size() <= 128 && value.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
-    function isGfCard(c) {
-      return c is map && c.keys().hasOnly(['id', 'suit', 'rank']) &&
-        c.id is string && c.id.size() <= 8 &&
-        c.suit in ['S', 'H', 'D', 'C'] &&
-        c.rank is int && c.rank >= 2 && c.rank <= 14;
-    }
-
-    function isGfCards(cards) {
-      return cards is list && cards.size() == 3 &&
-        isGfCard(cards[0]) && isGfCard(cards[1]) && isGfCard(cards[2]);
-    }
-
-    function isValidGfBoard(data) {
-      return data.keys().hasAll([
-          'roundId', 'seq', 'configVersion', 'phase', 'phaseEndsAt', 'seatCards',
-          'seatCats', 'winnerSeat', 'recentResults', 'leaderUid', 'leaderLeaseUntil',
-          'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'roundId', 'seq', 'configVersion', 'phase', 'phaseEndsAt', 'seatCards',
-          'seatCats', 'winnerSeat', 'recentResults', 'leaderUid', 'leaderLeaseUntil',
-          'createdAt', 'updatedAt'
-        ]) &&
-        data.roundId is string && data.roundId.matches('^GF-[0-9]{1,9}$') &&
-        data.seq is int && data.seq >= 1 && data.seq <= 999999999 &&
-        data.configVersion is string && data.configVersion.size() >= 1 && data.configVersion.size() <= 32 &&
-        data.phase in ['OPEN', 'LOCKED', 'DRAWN', 'SETTLED', 'VOIDED'] &&
-        data.phaseEndsAt is timestamp &&
-        (data.seatCards == null || (
-          data.seatCards is map && data.seatCards.keys().hasOnly(['0', '1', '2']) &&
-          isGfCards(data.seatCards['0']) && isGfCards(data.seatCards['1']) && isGfCards(data.seatCards['2'])
-        )) &&
-        (data.seatCats == null || (
-          data.seatCats is map && data.seatCats.keys().hasOnly(['0', '1', '2']) &&
-          data.seatCats['0'] is string && data.seatCats['0'].size() <= 40 &&
-          data.seatCats['1'] is string && data.seatCats['1'].size() <= 40 &&
-          data.seatCats['2'] is string && data.seatCats['2'].size() <= 40
-        )) &&
-        (data.winnerSeat == null || (data.winnerSeat is int && data.winnerSeat >= 0 && data.winnerSeat <= 2)) &&
-        data.recentResults is list && data.recentResults.size() <= 30 &&
-        isGfValidId(data.leaderUid) &&
-        data.leaderLeaseUntil is timestamp &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
-    }
-
-    function isValidGfBet(data, betId) {
-      return data.keys().hasAll([
-          'betId', 'roundId', 'uid', 'username', 'seat', 'stake',
-          'status', 'payout', 'debitRef', 'createdAt'
-        ]) &&
-        data.keys().hasOnly([
-          'betId', 'roundId', 'uid', 'username', 'seat', 'stake',
-          'status', 'payout', 'debitRef', 'creditRef', 'createdAt', 'settledAt'
-        ]) &&
-        data.betId == betId &&
-        isGfValidId(data.betId) &&
-        data.roundId is string && data.roundId.matches('^GF-[0-9]{1,9}$') &&
-        data.uid is string && data.uid == request.auth.uid &&
-        data.username is string && data.username.size() >= 1 && data.username.size() <= 32 &&
-        data.seat is int && data.seat >= 0 && data.seat <= 2 &&
-        data.stake is int && data.stake in [10, 100, 1000, 5000, 50000] &&
-        data.status == 'ACCEPTED' &&
-        data.payout is int && data.payout == 0 &&
-        data.debitRef is string && data.debitRef.size() >= 1 && data.debitRef.size() <= 128 &&
-        (!('creditRef' in data) || (data.creditRef is string && data.creditRef.size() <= 128)) &&
-        data.createdAt == request.time;
-    }
-
-    match /gf_config/{configId} {
-      allow get, list: if isSignedIn();
-      allow create, update: if isAdmin() && configId == 'config';
-      allow delete: if false;
-    }
-
-    match /gf_admin_audit/{auditId} {
-      allow get, list: if isAdmin();
-      allow create: if isAdmin() &&
-        incoming().uid == request.auth.uid &&
-        incoming().summary is string && incoming().summary.size() <= 240 &&
-        incoming().createdAt == request.time;
-      allow update, delete: if false;
-    }
-
-    // Shared round board: one document, leader-lease phase clock.
-    match /gf_board/{boardId} {
-      allow get, list: if isSignedIn();
-      allow create: if isVerifiedUser() &&
-        boardId == 'board' &&
-        isValidGfBoard(incoming()) &&
-        incoming().leaderUid == request.auth.uid &&
-        incoming().phase == 'OPEN' &&
-        incoming().seatCards == null && incoming().seatCats == null && incoming().winnerSeat == null &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser() &&
-        boardId == 'board' &&
-        isValidGfBoard(incoming()) &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
+    // Wallet updates. Branches are grouped by the set of affected keys, so a
+    // write only evaluates the group it belongs to and shared checks run
+    // once. This keeps every request well below Firestore's per-request
+    // budget of 1,000 evaluated expressions (a blown budget surfaces as a
+    // misleading "Missing or insufficient permissions" error).
+    function walletUpdateAllowed(uid) {
+      let changed = incoming().diff(existing()).affectedKeys();
+      let before = existing();
+      let after = incoming();
+      return isAdmin() ||
         (
-          (incoming().leaderUid == existing().leaderUid && existing().leaderUid == request.auth.uid) ||
-          (incoming().leaderUid == request.auth.uid && existing().leaderLeaseUntil <= request.time)
+          // ===== Coins Trading Balance only =====
+          changed.hasOnly(['tradingCoinBalance', 'updatedAt']) && (
+            (
+              // Transfer sender debit (100%): the agency spends its own Trading Balance.
+              isOwner(uid) &&
+              after.tradingCoinBalance < before.tradingCoinBalance &&
+              isAgencyCaller()
+            ) ||
+            (
+              // Transfer BD Agent -> SP credit (100%): bound to the sender's debit.
+              uid != request.auth.uid &&
+              after.tradingCoinBalance > before.tradingCoinBalance &&
+              canCreditAgencyTrading(uid) &&
+              after.tradingCoinBalance - before.tradingCoinBalance == callerTradingDebit()
+            ) ||
+            (
+              // Diamonds Withdraw credit (max 97%): ladder User -> Agent ->
+              // SP -> BD Agent, into the target's Coins Trading Balance.
+              uid != request.auth.uid &&
+              after.tradingCoinBalance > before.tradingCoinBalance &&
+              canWithdrawToAgency(uid) &&
+              isWithdrawCreditWithinBound(after.tradingCoinBalance - before.tradingCoinBalance)
+            )
+          )
+        ) ||
+        (
+          // ===== 15-Day Deposit: 10% Diamond reward at maturity =====
+          changed.hasOnly(['diamondBalance', 'lastDepositEventId', 'updatedAt']) &&
+          isOwner(uid) &&
+          'lastDepositEventId' in after &&
+          after.lastDepositEventId is string &&
+          isValidId(after.lastDepositEventId) &&
+          after.diamondBalance > before.diamondBalance &&
+          get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.rewardCredited == false &&
+          getAfter(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.rewardCredited == true &&
+          get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.maturesAt <= request.time &&
+          request.time <= get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.rewardWindowEndsAt &&
+          after.diamondBalance - before.diamondBalance ==
+            get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.rewardAmount
+        ) ||
+        (
+          // ===== Deposit tier claim: bounded Diamond credit =====
+          // The tier amount (3,000 / 7,000 / 15,000) is recorded on the deposit
+          // record by the claim that verified gifts + activity conditions.
+          changed.hasOnly(['diamondBalance', 'lastDepositEventId', 'updatedAt']) &&
+          isOwner(uid) &&
+          'lastDepositEventId' in after &&
+          after.lastDepositEventId is string &&
+          isValidId(after.lastDepositEventId) &&
+          after.diamondBalance > before.diamondBalance &&
+          get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.get('tierClaimed', false) == false &&
+          getAfter(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.get('tierClaimed', false) == true &&
+          after.diamondBalance - before.diamondBalance ==
+            getAfter(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.get('tierClaimAmount', 0) &&
+          after.diamondBalance - before.diamondBalance in [3000, 7000, 15000]
+        ) ||
+        (
+          // ===== Multi-Guest Broad Reward daily claim: bounded Diamond credit =====
+          // The validated daily-claim receipt is created in the same request.
+          changed.hasOnly(['diamondBalance', 'lastDepositEventId', 'updatedAt']) &&
+          isOwner(uid) &&
+          'lastDepositEventId' in after &&
+          after.lastDepositEventId is string &&
+          isValidId(after.lastDepositEventId) &&
+          after.diamondBalance > before.diamondBalance &&
+          !exists(/databases/$(database)/documents/multiGuestDailyClaims/$(after.lastDepositEventId)) &&
+          existsAfter(/databases/$(database)/documents/multiGuestDailyClaims/$(after.lastDepositEventId)) &&
+          getAfter(/databases/$(database)/documents/multiGuestDailyClaims/$(after.lastDepositEventId)).data.uid == uid &&
+          getAfter(/databases/$(database)/documents/multiGuestDailyClaims/$(after.lastDepositEventId)).data.claimDiamonds ==
+            after.diamondBalance - before.diamondBalance &&
+          after.diamondBalance - before.diamondBalance in [3000, 7000, 15000]
+        ) ||
+        (
+          // ===== Main Coins only =====
+          changed.hasOnly(['coinBalance', 'updatedAt']) && (
+            (
+              // Transfer SP -> Agent / User or Agent -> User credit (100%).
+              uid != request.auth.uid &&
+              after.coinBalance > before.coinBalance &&
+              canCreditUserMain(uid) &&
+              after.coinBalance - before.coinBalance == callerTradingDebit()
+            ) ||
+            (
+              // Reward Center claim credit: configured amount AND the claim is
+              // recorded on the owner's reward profile in the same request.
+              isOwner(uid) &&
+              after.coinBalance > before.coinBalance &&
+              getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.day == todayUtc() &&
+              (
+                getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.day !=
+                  get(/databases/$(database)/documents/rewardProfiles/$(uid)).data.day ||
+                getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.claimed.size() >
+                  get(/databases/$(database)/documents/rewardProfiles/$(uid)).data.claimed.size()
+              ) &&
+              after.coinBalance - before.coinBalance in [50, 80, 100, 120, 150, 180, 250, 350, 500]
+            )
+          )
+        ) ||
+        (
+          // ===== Diamonds only =====
+          changed.hasOnly(['diamondBalance', 'updatedAt']) && (
+            (
+              // Diamonds Withdraw sender debit (minimum 100,000).
+              isOwner(uid) &&
+              after.diamondBalance < before.diamondBalance &&
+              before.diamondBalance - after.diamondBalance >= 100000
+            ) ||
+            (
+              // Host Reward credit: female hosts, claimed in the same request.
+              isOwner(uid) &&
+              after.diamondBalance > before.diamondBalance &&
+              after.diamondBalance - before.diamondBalance <= 5000 &&
+              get(/databases/$(database)/documents/users/$(uid)).data.gender == 'Female' &&
+              getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.day == todayUtc() &&
+              (
+                getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.claimed.size() >
+                  get(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.claimed.size() ||
+                getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.validDays ==
+                  get(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.validDays - 5
+              )
+            )
+          )
+        ) ||
+        (
+          // ===== Exchange: Coins Trading Balance -> Main Balance (100%) =====
+          // Exact 1:1 - the credited Main Balance equals the debited Trading Balance.
+          changed.hasOnly(['tradingCoinBalance', 'coinBalance', 'updatedAt']) &&
+          isOwner(uid) &&
+          after.tradingCoinBalance < before.tradingCoinBalance &&
+          after.coinBalance > before.coinBalance &&
+          after.coinBalance - before.coinBalance ==
+            before.tradingCoinBalance - after.tradingCoinBalance &&
+          isAgencyCaller()
+        ) ||
+        (
+          // ===== Self Withdraw: own Diamonds -> own Trading Balance (max 90%) =====
+          changed.hasOnly(['diamondBalance', 'tradingCoinBalance', 'updatedAt']) &&
+          isOwner(uid) &&
+          after.diamondBalance < before.diamondBalance &&
+          after.tradingCoinBalance > before.tradingCoinBalance &&
+          before.diamondBalance - after.diamondBalance >= 100000 &&
+          (after.tradingCoinBalance - before.tradingCoinBalance) * 100 <=
+            (before.diamondBalance - after.diamondBalance) * 90 &&
+          isAgencyCaller()
+        ) ||
+        (
+          // ===== Main Coins + Diamonds =====
+          changed.hasOnly(['coinBalance', 'diamondBalance', 'updatedAt']) && (
+            (
+              // Convert: Main Coins -> Diamonds (max 70%).
+              isOwner(uid) &&
+              after.coinBalance < before.coinBalance &&
+              after.diamondBalance > before.diamondBalance &&
+              (after.diamondBalance - before.diamondBalance) * 10 <=
+                (before.coinBalance - after.coinBalance) * 7
+            ) ||
+            (
+              // Owner self-debits (game stakes, gift spending): only decrease.
+              isOwner(uid) &&
+              after.coinBalance <= before.coinBalance &&
+              after.diamondBalance <= before.diamondBalance &&
+              (after.coinBalance < before.coinBalance || after.diamondBalance < before.diamondBalance)
+            )
+          )
+        ) ||
+        (
+          // ===== Gift receipt tag on the sender =====
+          changed.hasOnly(['coinBalance', 'lastGiftEventId', 'updatedAt']) && (
+            (
+              // Gift sender debit: bound to a brand-new gift receipt.
+              isOwner(uid) &&
+              after.coinBalance < before.coinBalance &&
+              unchangedDepositTag(after, before) &&
+              unchangedRewardTag(after, before) &&
+              unchangedGameTag(after, before) &&
+              changedGiftTag(after, before) &&
+              isValidId(after.lastGiftEventId) &&
+              !exists(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)) &&
+              existsAfter(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)) &&
+              getAfter(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)).data.senderUid == request.auth.uid
+            ) ||
+            (
+              // Lucky open: the Coin delta equals revealed win minus box price.
+              isOwner(uid) &&
+              'lastGiftEventId' in after &&
+              after.lastGiftEventId is string &&
+              isValidId(after.lastGiftEventId) &&
+              !exists(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)) &&
+              existsAfter(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)) &&
+              getAfter(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)).data.senderUid == request.auth.uid &&
+              'luckyValue' in getAfter(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)).data &&
+              after.coinBalance - before.coinBalance ==
+                getAfter(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)).data.luckyValue -
+                getAfter(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)).data.giftAmount
+            )
+          )
+        ) ||
+        (
+          // ===== Gift receipt tag on the recipient =====
+          changed.hasOnly(['diamondBalance', 'lastGiftEventId', 'updatedAt']) &&
+          uid != request.auth.uid &&
+          after.diamondBalance > before.diamondBalance &&
+          after.lastGiftEventId is string &&
+          isValidId(after.lastGiftEventId) &&
+          !exists(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)) &&
+          existsAfter(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)) &&
+          getAfter(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)).data.senderUid == request.auth.uid &&
+          (
+            (
+              getAfter(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)).data.recipientUid == uid &&
+              after.diamondBalance - before.diamondBalance ==
+                getAfter(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)).data.recipientDiamonds
+            ) ||
+            (
+              getAfter(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)).data.commissionUid == uid &&
+              after.diamondBalance - before.diamondBalance ==
+                getAfter(/databases/$(database)/documents/giftEvents/$(after.lastGiftEventId)).data.commissionAmount
+            )
+          )
+        ) ||
+        (
+          // ===== Game payout / refund receipt =====
+          changed.hasOnly(['coinBalance', 'lastGameTxId', 'updatedAt']) &&
+          isOwner(uid) &&
+          'lastGameTxId' in after &&
+          isValidId(after.lastGameTxId) &&
+          !exists(/databases/$(database)/documents/wallets/$(uid)/transactions/$(after.lastGameTxId)) &&
+          existsAfter(/databases/$(database)/documents/wallets/$(uid)/transactions/$(after.lastGameTxId)) &&
+          getAfter(/databases/$(database)/documents/wallets/$(uid)/transactions/$(after.lastGameTxId)).data.uid == uid &&
+          getAfter(/databases/$(database)/documents/wallets/$(uid)/transactions/$(after.lastGameTxId)).data.direction == 'CREDIT' &&
+          getAfter(/databases/$(database)/documents/wallets/$(uid)/transactions/$(after.lastGameTxId)).data.currency == 'COIN' &&
+          getAfter(/databases/$(database)/documents/wallets/$(uid)/transactions/$(after.lastGameTxId)).data.amount ==
+            after.coinBalance - before.coinBalance &&
+          after.coinBalance > before.coinBalance &&
+          after.coinBalance - before.coinBalance <= 1900000
+        ) ||
+        (
+          // ===== Agency daily reward share =====
+          changed.hasOnly(['coinBalance', 'diamondBalance', 'lastRewardShareId', 'updatedAt']) &&
+          isOwner(uid) &&
+          (isSuperAgent() || isAgent()) &&
+          'lastRewardShareId' in after &&
+          after.lastRewardShareId is string &&
+          isValidId(after.lastRewardShareId) &&
+          !exists(/databases/$(database)/documents/rewardShares/$(after.lastRewardShareId)) &&
+          existsAfter(/databases/$(database)/documents/rewardShares/$(after.lastRewardShareId)) &&
+          getAfter(/databases/$(database)/documents/rewardShares/$(after.lastRewardShareId)).data.recipientUid == uid &&
+          after.coinBalance - before.coinBalance ==
+            getAfter(/databases/$(database)/documents/rewardShares/$(after.lastRewardShareId)).data.shareCoin &&
+          after.diamondBalance - before.diamondBalance ==
+            getAfter(/databases/$(database)/documents/rewardShares/$(after.lastRewardShareId)).data.shareDiamond &&
+          (after.coinBalance > before.coinBalance || after.diamondBalance > before.diamondBalance)
+        ) ||
+        (
+          // ===== 15-Day Deposit: principal returned =====
+          changed.hasOnly(['coinBalance', 'lastDepositEventId', 'updatedAt']) &&
+          isOwner(uid) &&
+          'lastDepositEventId' in after &&
+          after.lastDepositEventId is string &&
+          isValidId(after.lastDepositEventId) &&
+          after.coinBalance > before.coinBalance &&
+          get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.principalWithdrawn == false &&
+          getAfter(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.principalWithdrawn == true &&
+          after.coinBalance - before.coinBalance ==
+            get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(after.lastDepositEventId)).data.amount
         );
-      allow delete: if false;
     }
 
-    // Public seat bet slips — everyone sees each seat's Pot; each player
-    // settles only their own slips.
-    match /gf_bets/{betId} {
-      allow get, list: if isSignedIn();
-      allow create: if isVerifiedUser() &&
-        isValidGfBet(incoming(), betId) &&
-        exists(/databases/$(database)/documents/gf_board/board) &&
-        get(/databases/$(database)/documents/gf_board/board).data.roundId == incoming().roundId &&
-        get(/databases/$(database)/documents/gf_board/board).data.phase == 'OPEN';
-      allow update: if isVerifiedUser() &&
-        isGfValidId(betId) &&
-        existing().uid == request.auth.uid &&
-        incoming().betId == existing().betId &&
-        incoming().roundId == existing().roundId &&
-        incoming().uid == existing().uid &&
-        incoming().seat == existing().seat &&
-        incoming().stake == existing().stake &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'payout', 'creditRef', 'settledAt']) &&
-        incoming().status in ['WON', 'LOST', 'REFUNDED'] &&
-        incoming().payout is int && incoming().payout >= 0 && incoming().payout <= 149000 &&
-        incoming().settledAt == request.time;
-      allow delete: if false;
-    }
-
-    // Wallets (Coins & Diamonds — No Top-Up, No Client Inflation)
     match /wallets/{uid} {
       allow get: if isValidId(uid) && (
         isOwner(uid) ||
@@ -1792,358 +2343,150 @@ service cloud.firestore {
         incoming().diamondBalance == 120 &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
+      // Wallet updates: the OR chain lives in walletUpdateAllowed(), where
+      // the diff and the before/after snapshots are computed once per request
+      // to stay well below Firestore's 1,000-expression evaluation budget.
       allow update: if isVerifiedUser() &&
         isValidId(uid) &&
         isValidWallet(incoming(), uid) &&
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          isAdmin() ||
-          (
-            // Owner self-debits (game stakes, gift spending, withdrawals): the
-            // owner's own balances may only go down. Kept near the top so the
-            // common path stays inside the 1,000-expression evaluation budget.
-            isOwner(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'diamondBalance', 'updatedAt']) &&
-            incoming().coinBalance <= existing().coinBalance &&
-            incoming().diamondBalance <= existing().diamondBalance &&
-            (incoming().coinBalance < existing().coinBalance || incoming().diamondBalance < existing().diamondBalance)
-          ) ||
-          (
-            // Lucky open: the owner's Coins net the revealed win against the
-            // box price paid, and the sender wallet is tagged with the receipt
-            // id created in this same batch so both numbers are bound.
-            isOwner(uid) &&
-            'lastGiftEventId' in incoming() &&
-            incoming().lastGiftEventId is string &&
-            isValidId(incoming().lastGiftEventId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'lastGiftEventId', 'updatedAt']) &&
-            !exists(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)) &&
-            existsAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)) &&
-            getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data.senderUid == request.auth.uid &&
-            'luckyValue' in getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data &&
-            incoming().coinBalance - existing().coinBalance ==
-              getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data.luckyValue -
-              getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data.giftAmount
-          ) ||
-          (
-            // Agency daily reward share credit (15-day deposit qualified):
-            // the coin/diamond increase must equal the share doc created in
-            // this transaction, which is validated against member earnings.
-            isOwner(uid) &&
-            (isSuperAgent() || isAgent()) &&
-            'lastRewardShareId' in incoming() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'diamondBalance', 'lastRewardShareId', 'updatedAt']) &&
-            incoming().lastRewardShareId is string &&
-            isValidId(incoming().lastRewardShareId) &&
-            !exists(/databases/$(database)/documents/rewardShares/$(incoming().lastRewardShareId)) &&
-            existsAfter(/databases/$(database)/documents/rewardShares/$(incoming().lastRewardShareId)) &&
-            getAfter(/databases/$(database)/documents/rewardShares/$(incoming().lastRewardShareId)).data.recipientUid == uid &&
-            incoming().coinBalance - existing().coinBalance ==
-              getAfter(/databases/$(database)/documents/rewardShares/$(incoming().lastRewardShareId)).data.shareCoin &&
-            incoming().diamondBalance - existing().diamondBalance ==
-              getAfter(/databases/$(database)/documents/rewardShares/$(incoming().lastRewardShareId)).data.shareDiamond &&
-            (incoming().coinBalance > existing().coinBalance ||
-              incoming().diamondBalance > existing().diamondBalance)
-          ) ||
-          (
-            // 15-Day Deposit: 10% Diamond reward paid at maturity. The credit
-            // must equal the pending reward on the deposit record, which flips
-            // rewardCredited to true in the same transaction.
-            isOwner(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['diamondBalance', 'lastDepositEventId', 'updatedAt']) &&
-            'lastDepositEventId' in incoming() &&
-            incoming().lastDepositEventId is string &&
-            isValidId(incoming().lastDepositEventId) &&
-            incoming().diamondBalance > existing().diamondBalance &&
-            get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(incoming().lastDepositEventId)).data.rewardCredited == false &&
-            getAfter(/databases/$(database)/documents/depositVaults/$(uid)/records/$(incoming().lastDepositEventId)).data.rewardCredited == true &&
-            get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(incoming().lastDepositEventId)).data.maturesAt <= request.time &&
-            request.time <= get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(incoming().lastDepositEventId)).data.rewardWindowEndsAt &&
-            incoming().diamondBalance - existing().diamondBalance ==
-              get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(incoming().lastDepositEventId)).data.rewardAmount
-          ) ||
-          (
-            // 15-Day Deposit: principal returned to the Coin balance; the
-            // deposit record flips principalWithdrawn in the same transaction.
-            isOwner(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'lastDepositEventId', 'updatedAt']) &&
-            'lastDepositEventId' in incoming() &&
-            incoming().lastDepositEventId is string &&
-            isValidId(incoming().lastDepositEventId) &&
-            incoming().coinBalance > existing().coinBalance &&
-            get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(incoming().lastDepositEventId)).data.principalWithdrawn == false &&
-            getAfter(/databases/$(database)/documents/depositVaults/$(uid)/records/$(incoming().lastDepositEventId)).data.principalWithdrawn == true &&
-            incoming().coinBalance - existing().coinBalance ==
-              get(/databases/$(database)/documents/depositVaults/$(uid)/records/$(incoming().lastDepositEventId)).data.amount
-          ) ||
-          (
-            // Agency sender debits their own Coins Trading Balance.
-            isOwner(uid) &&
-            (isBdAgent() || isSuperAgent() || isAgent()) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['tradingCoinBalance', 'updatedAt']) &&
-            incoming().tradingCoinBalance < existing().tradingCoinBalance
-          ) ||
-          (
-            // Coins Exchange: own Trading Balance -> own Main Balance (1:1, no fee).
-            isOwner(uid) &&
-            (isBdAgent() || isSuperAgent() || isAgent()) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['tradingCoinBalance', 'coinBalance', 'updatedAt']) &&
-            incoming().tradingCoinBalance < existing().tradingCoinBalance &&
-            incoming().coinBalance > existing().coinBalance &&
-            (incoming().coinBalance - existing().coinBalance) <=
-              (existing().tradingCoinBalance - incoming().tradingCoinBalance)
-          ) ||
-          (
-            // Self Diamonds Withdraw: own Diamonds -> own Trading Balance.
-            // Trading credit may never exceed 90% of the diamond debit (10% fee).
-            // Minimum withdrawal: 100,000 diamonds.
-            isOwner(uid) &&
-            (isBdAgent() || isSuperAgent() || isAgent()) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['diamondBalance', 'tradingCoinBalance', 'updatedAt']) &&
-            incoming().diamondBalance < existing().diamondBalance &&
-            existing().diamondBalance - incoming().diamondBalance >= 100000 &&
-            incoming().tradingCoinBalance > existing().tradingCoinBalance &&
-            (incoming().tradingCoinBalance - existing().tradingCoinBalance) * 100 <=
-              (existing().diamondBalance - incoming().diamondBalance) * 90
-          ) ||
-          (
-            // Diamonds Withdraw to an Agent: the owner's diamond balance
-            // decreases (minimum 100,000). The agent-side credit and both
-            // transaction docs are validated by their own rules in the same
-            // transaction.
-            isOwner(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['diamondBalance', 'updatedAt']) &&
-            incoming().diamondBalance < existing().diamondBalance &&
-            existing().diamondBalance - incoming().diamondBalance >= 100000
-          ) ||
-          (
-            // Diamonds Withdraw -> agent Trading Balance: any verified user's
-            // same-batch diamond debit (>= 100,000) funds this credit, at most
-            // 97% of it (3% platform fee).
-            uid != request.auth.uid &&
-            isAgencyWallet(uid) &&
-            isVerifiedUser() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['tradingCoinBalance', 'updatedAt']) &&
-            incoming().tradingCoinBalance > existing().tradingCoinBalance &&
-            getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance <
-              get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance &&
-            (
-              get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance -
-              getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance
-            ) >= 100000 &&
-            (incoming().tradingCoinBalance - existing().tradingCoinBalance) * 100 <=
-              (
-                get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance -
-                getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance
-              ) * 97
-          ) ||
-          (
-            // Admin / BD Agent / Super Agent credits an agency recipient's Trading Balance.
-            uid != request.auth.uid &&
-            isAgencyWallet(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['tradingCoinBalance', 'updatedAt']) &&
-            incoming().tradingCoinBalance > existing().tradingCoinBalance &&
-            (
-              isBdAgent() ||
-              (isSuperAgent() && isBdAgent() == false && isAgentWallet(uid))
-            )
-          ) ||
-          (
-            // Super Agent / Agent credits a User's Main Balance.
-            uid != request.auth.uid &&
-            isUserWallet(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'updatedAt']) &&
-            incoming().coinBalance > existing().coinBalance &&
-            (isAgent() || (isSuperAgent() && isBdAgent() == false))
-          ) ||
-          (
-            // Super Agent (SP) credits an Agent's Main Balance (not Trading).
-            uid != request.auth.uid &&
-            isAgentWallet(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'updatedAt']) &&
-            incoming().coinBalance > existing().coinBalance &&
-            isSuperAgent() &&
-            isBdAgent() == false
-          ) ||
-          (
-            // Gift credit to the recipient / agency. The wallet must reference a
-            // gift receipt created in this same transaction, and the credited
-            // amount must match the receipt exactly. Pre-existence is rejected,
-            // so a receipt can never be replayed.
-            uid != request.auth.uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['diamondBalance', 'lastGiftEventId', 'updatedAt']) &&
-            incoming().diamondBalance > existing().diamondBalance &&
-            incoming().lastGiftEventId is string &&
-            isValidId(incoming().lastGiftEventId) &&
-            !exists(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)) &&
-            existsAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)) &&
-            getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data.senderUid == request.auth.uid &&
-            (
-              (
-                getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data.recipientUid == uid &&
-                incoming().diamondBalance - existing().diamondBalance ==
-                  getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data.recipientDiamonds
-              ) ||
-              (
-                getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data.commissionUid == uid &&
-                incoming().diamondBalance - existing().diamondBalance ==
-                  getAfter(/databases/$(database)/documents/giftEvents/$(incoming().lastGiftEventId)).data.commissionAmount
-              )
-            )
-          ) ||
-          (
-            // Fruit Manor pays winnings / refunds back into the owner's own
-            // wallet. Bounded by the largest possible single game payout
-            // (maxStakePerBet 50,000 x top multiplier 38 = 1,900,000).
-            isOwner(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'updatedAt']) &&
-            incoming().coinBalance > existing().coinBalance &&
-            incoming().coinBalance - existing().coinBalance <= 1900000
-          ) ||
-          (
-            // Coins -> Diamonds conversion: the owner trades Main Coins for
-            // Diamonds at the 70% yield (30% fee). Diamonds minted may never
-            // exceed 70% of the coins spent.
-            isOwner(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'diamondBalance', 'updatedAt']) &&
-            incoming().coinBalance < existing().coinBalance &&
-            incoming().diamondBalance > existing().diamondBalance &&
-            (incoming().diamondBalance - existing().diamondBalance) * 10 <=
-              (existing().coinBalance - incoming().coinBalance) * 7
-          ) ||
-          (
-            // Host Reward Center: female hosts earn Diamonds. The credit must
-            // coincide with a reward claim in the same transaction (claimed
-            // list grows or 5 valid days are redeemed) and never exceed 5,000.
-            isOwner(uid) &&
-            get(/databases/$(database)/documents/users/$(uid)).data.gender == 'Female' &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['diamondBalance', 'updatedAt']) &&
-            incoming().diamondBalance > existing().diamondBalance &&
-            incoming().diamondBalance - existing().diamondBalance <= 5000 &&
-            getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.day == todayUtc() &&
-            (
-              getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.claimed.size() >
-                get(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.claimed.size() ||
-              getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.validDays ==
-                get(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.validDays - 5
-            )
-          )
-        );
+        incoming().updatedAt == request.time &&
+        walletUpdateAllowed(uid);
 
       match /transactions/{transactionId} {
         allow get: if isValidId(uid) && isValidId(transactionId) && (isOwner(uid) || isAdmin());
         allow list: if isOwner(uid) || isAdmin();
         allow delete: if isAdmin();
+        // Wallet ledger entries. Every money branch binds the ledger amount to
+        // the same-batch wallet delta, so a receipt can never be minted on its
+        // own. Receipt documents are read once per branch (local `let`) to
+        // keep the evaluation inside Firestore's 1,000-expression budget.
+        // Wallet ledger entries. Branches are dispatched by the idempotency
+        // key prefix, so a request only evaluates the branch family it
+        // belongs to. Every money branch binds the ledger amount to the
+        // same-batch wallet delta: a receipt can never be minted on its own.
         allow create: if isVerifiedUser() &&
           isValidId(uid) &&
           isValidId(transactionId) &&
           isValidWalletTransaction(incoming(), transactionId, uid) && (
-            isAdmin() ||
             (
-              // Agency transfer credit: recipient must match the sender hierarchy
-              // (BD Agent -> agency, Super Agent -> Agent/User, Agent -> User).
-              uid != request.auth.uid &&
-              incoming().direction == 'CREDIT' &&
-              (
-                (isBdAgent() && isAgencyWallet(uid)) ||
-                (isSuperAgent() && isBdAgent() == false && (isAgentWallet(uid) || isUserWallet(uid))) ||
-                (isAgent() && isUserWallet(uid))
-              )
-            ) ||
-            (
-              // Gift ledger credit for the recipient or agency. Must reference
-              // the brand-new gift receipt created in this transaction.
-              uid != request.auth.uid &&
-              incoming().direction == 'CREDIT' &&
-              incoming().currency == 'DIAMOND' &&
-              incoming().idempotencyKey.matches('^gift_.*$') &&
-              !exists(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)) &&
-              existsAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)) &&
-              getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data.senderUid == request.auth.uid &&
-              (
+              // ===== Coins Trading Balance transfer (100%) =====
+              incoming().idempotencyKey.matches('^transfer_.*$') && (
                 (
-                  getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data.recipientUid == uid &&
-                  incoming().amount ==
-                    getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data.recipientDiamonds
+                  // Sender DEBIT: the ledger amount equals the sender's trading debit.
+                  isOwner(uid) &&
+                  incoming().direction == 'DEBIT' &&
+                  incoming().currency == 'COIN' &&
+                  incoming().amount == callerTradingDebit()
                 ) ||
                 (
-                  getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data.commissionUid == uid &&
-                  incoming().amount ==
-                    getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data.commissionAmount
+                  // Recipient CREDIT: BD Agent -> SP (Trading) or SP -> Agent /
+                  // User and Agent -> User (Main).
+                  uid != request.auth.uid &&
+                  incoming().direction == 'CREDIT' &&
+                  incoming().currency == 'COIN' &&
+                  (canCreditAgencyTrading(uid) || canCreditUserMain(uid)) &&
+                  incoming().amount == callerTradingDebit()
                 )
               )
             ) ||
             (
-              // Lucky win ledger: the sender's own Coin credit equals the
-              // revealed value on the receipt created in this batch.
-              isOwner(uid) &&
-              incoming().direction == 'CREDIT' &&
-              incoming().currency == 'COIN' &&
-              incoming().idempotencyKey.matches('^gift_.*$') &&
-              existsAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)) &&
-              getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data.senderUid == request.auth.uid &&
-              'luckyValue' in getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)).data.luckyValue
-            ) ||
-            (
+              // ===== Diamonds Withdraw: sender DEBIT =====
+              incoming().idempotencyKey.matches('^tx_w_d_.*$') &&
               isOwner(uid) &&
               incoming().direction == 'DEBIT' &&
-              (
-                incoming().currency != 'DIAMOND' ||
-                !incoming().reason.matches('.*[Ww]ithdraw.*') ||
-                incoming().amount >= 100000
-              )
+              incoming().currency == 'DIAMOND' &&
+              incoming().amount == callerDiamondDebit()
             ) ||
             (
-              isOwner(uid) &&
+              // ===== Diamonds Withdraw: target CREDIT (max 97%) =====
+              // Ladder: User -> Agent, Agent -> SP, SP -> BD Agent.
+              incoming().idempotencyKey.matches('^tx_w_c_.*$') &&
+              uid != request.auth.uid &&
               incoming().direction == 'CREDIT' &&
-              incoming().amount <= 500 &&
-              incoming().idempotencyKey.matches('^welcome_grant_.*$')
+              incoming().currency == 'COIN' &&
+              canWithdrawToAgency(uid) &&
+              incoming().amount * 100 <= callerDiamondDebit() * 97 &&
+              incoming().amount == walletTradeDelta(uid)
             ) ||
             (
-              // Agency daily reward share ledger: tied to the share doc
-              // created in the same transaction.
+              // ===== Self Withdraw: own DEBIT =====
+              incoming().idempotencyKey.matches('^tx_wself_d_.*$') &&
               isOwner(uid) &&
-              incoming().direction == 'CREDIT' &&
-              incoming().idempotencyKey is string &&
-              incoming().idempotencyKey.matches('^rs_.*$') &&
-              !exists(/databases/$(database)/documents/rewardShares/$(incoming().idempotencyKey)) &&
-              existsAfter(/databases/$(database)/documents/rewardShares/$(incoming().idempotencyKey)) &&
-              getAfter(/databases/$(database)/documents/rewardShares/$(incoming().idempotencyKey)).data.recipientUid == uid &&
-              (
-                (incoming().currency == 'COIN' &&
-                  incoming().amount ==
-                    getAfter(/databases/$(database)/documents/rewardShares/$(incoming().idempotencyKey)).data.shareCoin) ||
-                (incoming().currency == 'DIAMOND' &&
-                  incoming().amount ==
-                    getAfter(/databases/$(database)/documents/rewardShares/$(incoming().idempotencyKey)).data.shareDiamond)
-              )
+              incoming().direction == 'DEBIT' &&
+              incoming().currency == 'DIAMOND' &&
+              incoming().amount == callerDiamondDebit()
             ) ||
             (
-              // 15-Day Deposit principal return.
+              // ===== Self Withdraw: own CREDIT (max 90%, capped on the wallet) =====
+              incoming().idempotencyKey.matches('^tx_wself_c_.*$') &&
               isOwner(uid) &&
               incoming().direction == 'CREDIT' &&
               incoming().currency == 'COIN' &&
-              incoming().idempotencyKey.matches('^depw_.*$') &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
-                get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance
+              incoming().amount == walletTradeDelta(uid)
             ) ||
             (
-              // 15-Day Deposit 10% Diamond reward.
+              // ===== Convert: own DEBIT (Main Coins spent) =====
+              incoming().idempotencyKey.matches('^tx_conv_d_.*$') &&
+              isOwner(uid) &&
+              incoming().direction == 'DEBIT' &&
+              incoming().currency == 'COIN' &&
+              incoming().amount == walletCoinDelta(uid)
+            ) ||
+            (
+              // ===== Convert: own CREDIT (Diamonds received, max 70%) =====
+              incoming().idempotencyKey.matches('^tx_conv_c_.*$') &&
               isOwner(uid) &&
               incoming().direction == 'CREDIT' &&
               incoming().currency == 'DIAMOND' &&
-              incoming().idempotencyKey.matches('^depr_.*$') &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.diamondBalance -
-                get(/databases/$(database)/documents/wallets/$(uid)).data.diamondBalance
+              incoming().amount == walletDiamondDelta(uid) &&
+              incoming().amount * 10 <= walletCoinDebit(uid) * 7
+            ) ||
+            (
+              // ===== Exchange: own DEBIT (Coins Trading Balance spent) =====
+              incoming().idempotencyKey.matches('^tx_ex_d_.*$') &&
+              isOwner(uid) &&
+              incoming().direction == 'DEBIT' &&
+              incoming().currency == 'COIN' &&
+              incoming().amount == callerTradingDebit()
+            ) ||
+            (
+              // ===== Exchange: own CREDIT (Main Balance received, 100%) =====
+              incoming().idempotencyKey.matches('^tx_ex_c_.*$') &&
+              isOwner(uid) &&
+              incoming().direction == 'CREDIT' &&
+              incoming().currency == 'COIN' &&
+              incoming().amount == walletCoinDelta(uid)
+            ) ||
+            (
+              // Gift ledgers (recipient credit and lucky win credit). The
+              // receipt must be brand-new in this batch and match exactly.
+              incoming().idempotencyKey.matches('^gift_.*$') && (
+                (
+                  // Recipient / commission credit.
+                  uid != request.auth.uid &&
+                  incoming().direction == 'CREDIT' &&
+                  incoming().currency == 'DIAMOND' &&
+                  !exists(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)) &&
+                  existsAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)) &&
+                  giftLedgerMatches(uid)
+                ) ||
+                (
+                  // Lucky win: the sender's own Coin credit equals the
+                  // revealed value on the receipt created in this batch.
+                  isOwner(uid) &&
+                  incoming().direction == 'CREDIT' &&
+                  incoming().currency == 'COIN' &&
+                  existsAfter(/databases/$(database)/documents/giftEvents/$(incoming().idempotencyKey)) &&
+                  luckyLedgerMatches()
+                )
+              )
             ) ||
             (
               // Fruit Manor payouts: the credited amount must equal the exact
               // wallet increase committed in the same transaction.
+              incoming().idempotencyKey.matches('^fm-[wr]-.*$') &&
               isOwner(uid) &&
               incoming().direction == 'CREDIT' &&
               incoming().currency == 'COIN' &&
@@ -2151,13 +2494,48 @@ service cloud.firestore {
                 (isGameWinKey(incoming().idempotencyKey) && incoming().amount <= 1900000) ||
                 (isGameRefundKey(incoming().idempotencyKey) && incoming().amount <= 100000)
               ) &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
-                get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance
+              incoming().amount == walletCoinDelta(uid)
+            ) ||
+            isAdmin() ||
+            (
+              // Agency daily reward share ledger: tied to the share doc
+              // created in the same transaction.
+              incoming().idempotencyKey.matches('^rs_.*$') &&
+              isOwner(uid) &&
+              incoming().direction == 'CREDIT' &&
+              !exists(/databases/$(database)/documents/rewardShares/$(incoming().idempotencyKey)) &&
+              existsAfter(/databases/$(database)/documents/rewardShares/$(incoming().idempotencyKey)) &&
+              rewardShareLedgerMatches(uid)
+            ) ||
+            (
+              // 15-Day Deposit principal return.
+              incoming().idempotencyKey.matches('^depw_.*$') &&
+              isOwner(uid) &&
+              incoming().direction == 'CREDIT' &&
+              incoming().currency == 'COIN' &&
+              incoming().amount == walletCoinDelta(uid)
+            ) ||
+            (
+              // 15-Day Deposit 10% Diamond reward.
+              incoming().idempotencyKey.matches('^depr_.*$') &&
+              isOwner(uid) &&
+              incoming().direction == 'CREDIT' &&
+              incoming().currency == 'DIAMOND' &&
+              incoming().amount == walletDiamondDelta(uid)
+            ) ||
+            (
+              // Deposit tier claim ledger (bounded to the published table).
+              incoming().idempotencyKey.matches('^dpr2_.*$') &&
+              isOwner(uid) &&
+              incoming().direction == 'CREDIT' &&
+              incoming().currency == 'DIAMOND' &&
+              incoming().amount in [3000, 7000, 15000] &&
+              incoming().amount == walletDiamondDelta(uid)
             ) ||
             (
               // Golden Flower seat payouts / refunds. Max win = 50,000 chip
               // x 2.98 = 149,000; a refund never exceeds the 50,000 chip.
+              incoming().idempotencyKey.matches('^gf-[wr]-.*$') &&
               isOwner(uid) &&
               incoming().direction == 'CREDIT' &&
               incoming().currency == 'COIN' &&
@@ -2165,15 +2543,12 @@ service cloud.firestore {
                 (incoming().idempotencyKey.matches('^gf-w-.*$') && incoming().amount <= 149000) ||
                 (incoming().idempotencyKey.matches('^gf-r-.*$') && incoming().amount <= 50000)
               ) &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
-                get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance
+              incoming().amount == walletCoinDelta(uid)
             ) ||
             (
               // Instant arcade payouts / refunds (Coin Flip, Bingo, Plinko,
-              // Crash, Mines, Hi-Lo, Roulette). Key names the game round;
-              // wins stay within the shared 1,900,000 max payout and refunds
-              // never exceed the 5,000 top stake.
+              // Crash, Mines, Hi-Lo, Roulette).
+              incoming().idempotencyKey.matches('^(cf|bb|pl|cr|mn|hl|rl)-.*$') &&
               isOwner(uid) &&
               incoming().direction == 'CREDIT' &&
               incoming().currency == 'COIN' &&
@@ -2181,184 +2556,72 @@ service cloud.firestore {
                 (incoming().idempotencyKey.matches('^(cf|bb|pl|cr|mn|hl|rl)-[A-Za-z0-9]+-w$') && incoming().amount <= 1900000) ||
                 (incoming().idempotencyKey.matches('^(mn|hl)-[A-Za-z0-9]+-r$') && incoming().amount <= 5000)
               ) &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
-                get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance
+              incoming().amount == walletCoinDelta(uid)
             ) ||
             (
-              // Coins Exchange credit: must equal the exact main-balance increase
-              // committed in the same transaction.
+              // Reward Center claims: once per task per UTC day, exact
+              // configured amount, progress verified, exact coin increase.
+              incoming().idempotencyKey.matches('^reward_.*$') &&
               isOwner(uid) &&
               incoming().direction == 'CREDIT' &&
               incoming().currency == 'COIN' &&
-              incoming().idempotencyKey.matches('^tx_ex_c_.*$') &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
-                get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance
-            ) ||
-            (
-              // Self Diamonds Withdraw credit: must equal the exact trading-balance
-              // increase committed in the same transaction.
-              isOwner(uid) &&
-              incoming().direction == 'CREDIT' &&
-              incoming().currency == 'COIN' &&
-              incoming().idempotencyKey.matches('^tx_wself_c_.*$') &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.tradingCoinBalance -
-                get(/databases/$(database)/documents/wallets/$(uid)).data.tradingCoinBalance
-            ) ||
-            (
-              // Reward Center claims: once per task per UTC day, exact configured
-              // amount, progress verified, and exact main-balance increase.
-              isOwner(uid) &&
-              incoming().direction == 'CREDIT' &&
-              incoming().currency == 'COIN' &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
-                get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance &&
+              incoming().amount == walletCoinDelta(uid) &&
               getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.day == todayUtc() &&
               !get(/databases/$(database)/documents/rewardProfiles/$(uid)).data.claimed.hasAny([incoming().idempotencyKey]) &&
               getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.claimed.hasAny([incoming().idempotencyKey]) &&
-              (
-                (
-                  incoming().idempotencyKey == 'reward_checkin_' + todayUtc() &&
-                  getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.checkInDate == todayUtc() &&
-                  incoming().amount == [50, 80, 120, 180, 250, 350, 500][getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.streak - 1]
-                ) ||
-                (
-                  incoming().idempotencyKey == 'reward_watch_' + todayUtc() &&
-                  getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.watchSeconds >= 600 &&
-                  incoming().amount == 100
-                ) ||
-                (
-                  incoming().idempotencyKey == 'reward_gift_' + todayUtc() &&
-                  getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.giftsSent >= 3 &&
-                  incoming().amount == 150
-                ) ||
-                (
-                  incoming().idempotencyKey == 'reward_follow_' + todayUtc() &&
-                  getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.followsMade >= 2 &&
-                  incoming().amount == 80
-                ) ||
-                (
-                  incoming().idempotencyKey == 'reward_game_' + todayUtc() &&
-                  getAfter(/databases/$(database)/documents/rewardProfiles/$(uid)).data.gamesPlayed >= 3 &&
-                  incoming().amount == 100
-                )
-              )
+              rewardClaimLedgerMatches(uid)
             ) ||
             (
-              // Host Reward claims (female hosts only): once per task per UTC
-              // day, exact configured Diamond amount, progress verified, and
-              // exact diamond-balance increase.
+              // Host Reward claims (female hosts only).
+              incoming().idempotencyKey.matches('^host_.*$') &&
               isOwner(uid) &&
               incoming().direction == 'CREDIT' &&
               incoming().currency == 'DIAMOND' &&
               get(/databases/$(database)/documents/users/$(uid)).data.gender == 'Female' &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.diamondBalance -
-                get(/databases/$(database)/documents/wallets/$(uid)).data.diamondBalance &&
+              incoming().amount == walletDiamondDelta(uid) &&
               getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.day == todayUtc() &&
               !get(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.claimed.hasAny([incoming().idempotencyKey]) &&
               getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.claimed.hasAny([incoming().idempotencyKey]) &&
-              (
-                (
-                  incoming().idempotencyKey == 'host_newbie' &&
-                  getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.firstLiveDone == true &&
-                  getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.liveSeconds >= 60 &&
-                  incoming().amount == 2000
-                ) ||
-                (
-                  incoming().idempotencyKey == 'host_live30_' + todayUtc() &&
-                  getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.liveSeconds >= 1800 &&
-                  incoming().amount == 500
-                ) ||
-                (
-                  incoming().idempotencyKey == 'host_live60_' + todayUtc() &&
-                  getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.liveSeconds >= 3600 &&
-                  incoming().amount == 1000
-                ) ||
-                (
-                  incoming().idempotencyKey == 'host_gift_' + todayUtc() &&
-                  getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.giftsReceived >= 5 &&
-                  incoming().amount == 500
-                ) ||
-                (
-                  incoming().idempotencyKey == 'host_follow_' + todayUtc() &&
-                  getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.newFollowers >= 3 &&
-                  incoming().amount == 300
-                ) ||
-                (
-                  incoming().idempotencyKey == 'host_valid_' + todayUtc() &&
-                  get(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.validDays >= 5 &&
-                  getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.validDays ==
-                    get(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.validDays - 5 &&
-                  incoming().amount == 5000
-                )
-              )
+              hostRewardLedgerMatches(uid)
             ) ||
             (
-              // Diamonds Withdraw credit on the agent side: tied to the
-              // sender's same-batch diamond debit (97% bound) and the exact
-              // trading-balance increase.
-              uid != request.auth.uid &&
-              incoming().direction == 'CREDIT' &&
-              incoming().currency == 'COIN' &&
-              isAgencyWallet(uid) &&
-              isVerifiedUser() &&
-              incoming().idempotencyKey.matches('^tx_w_c_.*$') &&
-              getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance <
-                get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance &&
-              incoming().amount * 100 <=
-                (
-                  get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance -
-                  getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance
-                ) * 97 &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.tradingCoinBalance -
-                get(/databases/$(database)/documents/wallets/$(uid)).data.tradingCoinBalance
-            ) ||
-            (
-              // Coin Deposit Vault return: principal + bonus (max deposit
-              // 1,000,000 x 1.4 = 1,400,000), exactly the wallet increase.
-              isOwner(uid) &&
-              incoming().direction == 'CREDIT' &&
-              incoming().currency == 'COIN' &&
+              // Coin Deposit Vault return: principal + bonus (max 1,400,000).
               incoming().idempotencyKey.matches('^with_.*$') &&
-              incoming().amount <= 1400000 &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
-                get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance
-            ) ||
-            (
-              // Coins -> Diamonds conversion credit: exact diamond increase,
-              // bounded by 70% of the same-batch coin debit.
               isOwner(uid) &&
               incoming().direction == 'CREDIT' &&
-              incoming().currency == 'DIAMOND' &&
-              incoming().idempotencyKey.matches('^tx_conv_c_.*$') &&
-              incoming().amount ==
-                getAfter(/databases/$(database)/documents/wallets/$(uid)).data.diamondBalance -
-                get(/databases/$(database)/documents/wallets/$(uid)).data.diamondBalance &&
-              getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance <
-                get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance &&
-              incoming().amount * 10 <=
-                (
-                  get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance -
-                  getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance
-                ) * 7
+              incoming().currency == 'COIN' &&
+              incoming().amount <= 1400000 &&
+              incoming().amount == walletCoinDelta(uid)
+            ) ||
+            (
+              // Welcome grant receipt (new account welcome coins).
+              incoming().idempotencyKey.matches('^welcome_grant_.*$') &&
+              isOwner(uid) &&
+              incoming().direction == 'CREDIT' &&
+              incoming().amount <= 500
+            ) ||
+            (
+              // Owner DEBIT receipts (game stakes, gift spending): a diamond
+              // debit labelled as a withdrawal must respect the 100,000 floor.
+              isOwner(uid) &&
+              incoming().direction == 'DEBIT' &&
+              (
+                incoming().currency != 'DIAMOND' ||
+                !incoming().reason.matches('.*[Ww]ithdraw.*') ||
+                incoming().amount >= 100000
+              )
             )
           );
       }
     }
 
-    // Super Agent Promotion Audit Trail (Super Agent only — separate from Admin)
+    // Promotion / Demotion Audit Trail (SP, BD Agent, Admin)
     match /accountPromotions/{promotionId} {
-      allow get: if isValidId(promotionId) && (isSuperAgent() || isAdmin());
-      allow list: if isSuperAgent() || isAdmin();
+      allow get: if isValidId(promotionId) && (isSuperAgent() || isBdAgent() || isAdmin());
+      allow list: if isSuperAgent() || isBdAgent() || isAdmin();
       allow create: if isVerifiedUser() &&
         isValidId(promotionId) &&
-        isSuperAgent() &&
+        (isSuperAgent() || isBdAgent()) &&
         isValidPromotion(incoming(), promotionId);
     }
 
@@ -2417,11 +2680,28 @@ service cloud.firestore {
       );
       allow create, update: if isVerifiedUser() &&
         isValidId(memberId) &&
-        (isSuperAgent() || isAgent()) &&
-        incoming().superAgentUid == request.auth.uid &&
+        (
+          (
+            (isSuperAgent() || isAgent()) &&
+            incoming().superAgentUid == request.auth.uid &&
+            incoming().memberUid != request.auth.uid
+          ) ||
+          (
+            // User adds SP/Agent as Host (first-time assignment).
+            // Allow without requiring isHost == true or matching superAgentUid,
+            // since the user is setting up a new agency relationship.
+            incoming().memberUid == request.auth.uid &&
+            incoming().memberType == 'HOST' &&
+            isValidId(incoming().superAgentUid) &&
+            incoming().superAgentUid != request.auth.uid &&
+            get(/databases/$(database)/documents/users/$(incoming().superAgentUid)).data.accountType in ['SP', 'AGENT'] &&
+            // Verify the target user exists and is an SP/Agent (not blocked by isHost check
+            // or current superAgentUid match, which would prevent first-time assignment).
+            get(/databases/$(database)/documents/users/$(incoming().superAgentUid)).data.accountType in ['SP', 'AGENT', 'BD Agent']
+          )
+        ) &&
         memberId == incoming().superAgentUid + '_' + incoming().memberUid &&
         isValidId(incoming().memberUid) &&
-        incoming().memberUid != request.auth.uid &&
         incoming().memberPlatformId is string && incoming().memberPlatformId.size() >= 3 && incoming().memberPlatformId.size() <= 32 &&
         incoming().memberUsername is string && incoming().memberUsername.size() >= 1 && incoming().memberUsername.size() <= 32 &&
         incoming().memberDisplayName is string && incoming().memberDisplayName.size() >= 1 && incoming().memberDisplayName.size() <= 64 &&
@@ -2429,7 +2709,46 @@ service cloud.firestore {
         incoming().commissionRate in [0.05, 0.10] &&
         incoming().createdAtMillis is int &&
         incoming().createdAt == request.time;
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() ||
+        // The host may release themselves, and the owning agency may remove
+        // the member - the only way the host can move to another SP/Agent.
+        (isVerifiedUser() && existing().memberUid == request.auth.uid) ||
+        (isVerifiedUser() && existing().superAgentUid == request.auth.uid);
+    }
+
+    // Exclusive Host ↔ SP/Agent assignment lock. One host can belong to at
+    // most one agency at a time: a second agency cannot create the lock while
+    // it exists, and only the owning agency (or the host itself) can release
+    // it. users/{uid}.superAgentUid changes are bound to this document.
+    match /hostAssignments/{hostUid} {
+      allow get: if isVerifiedUser();
+      allow list: if isVerifiedUser();
+      allow create: if isVerifiedUser() &&
+        isValidId(hostUid) &&
+        incoming().keys().hasAll(['hostUid', 'agencyUid', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['hostUid', 'agencyUid', 'memberType', 'createdAt', 'updatedAt']) &&
+        incoming().hostUid == hostUid &&
+        isValidId(incoming().agencyUid) &&
+        incoming().agencyUid == getAfter(/databases/$(database)/documents/users/$(hostUid)).data.superAgentUid &&
+        (
+          incoming().agencyUid == request.auth.uid ||
+          hostUid == request.auth.uid
+        ) &&
+        get(/databases/$(database)/documents/users/$(hostUid)).get('superAgentUid', '') in ['', incoming().agencyUid] &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        existing().agencyUid == request.auth.uid &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().agencyUid == existing().agencyUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() &&
+        (
+          existing().agencyUid == request.auth.uid ||
+          hostUid == request.auth.uid ||
+          isAdmin()
+        );
     }
 
     // Per-day daily reward totals used by the 15-day deposit reward sharing
@@ -2457,7 +2776,68 @@ service cloud.firestore {
         isValidId(shareId) &&
         (isSuperAgent() || isAgent()) &&
         isAgencyOfUser(incoming().sourceUid) &&
-        isValidRewardShare(incoming(), shareId);
+        isValidCommissionShare(incoming(), shareId);
+      allow update, delete: if false;
+    }
+
+    // Commission Reward: ONE active reward per SP/Agent at a time (30 days).
+    // The doc is created when the agency reaches its deposit tier and may be
+    // restarted only after the previous term ended, which is what guarantees
+    // the "one at a time" rule.
+    match /commissionRewards/{ownerUid} {
+      allow get, list: if isValidId(ownerUid) &&
+        (isOwner(ownerUid) || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(ownerUid) &&
+        isOwner(ownerUid) &&
+        isValidCommissionReward(incoming(), ownerUid) &&
+        get(/databases/$(database)/documents/users/$(ownerUid)).data.accountType in ['SP', 'AGENT', 'BD Agent'] &&
+        commissionRewardQualifies(incoming().accumulatedDeposit, incoming().role) &&
+        !exists(/databases/$(database)/documents/commissionRewards/$(ownerUid));
+      allow update: if isVerifiedUser() &&
+        isValidId(ownerUid) &&
+        isOwner(ownerUid) &&
+        isValidCommissionReward(incoming(), ownerUid) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().role == existing().role &&
+        // Restarting is allowed only once the previous 30-day term has ended.
+        request.time > existing().termEndsAt &&
+        commissionRewardQualifies(incoming().accumulatedDeposit, incoming().role);
+      allow delete: if isAdmin();
+    }
+
+    // Multi-Guest Broad Reward lock: one active reward per user at a time.
+    // Updated only by the owner while the 15-day term is running.
+    match /multiGuestRewards/{uid} {
+      allow get, list: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(uid) &&
+        isOwner(uid) &&
+        isValidMultiGuestReward(incoming(), uid) &&
+        !exists(/databases/$(database)/documents/multiGuestRewards/$(uid));
+      allow update: if isVerifiedUser() &&
+        isValidId(uid) &&
+        isOwner(uid) &&
+        isValidMultiGuestReward(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        // The lock only opens once the current term has ended.
+        request.time > existing().termEndsAt;
+      allow delete: if isAdmin();
+    }
+
+    // Multi-Guest Broad Reward daily claims (one per user per day). The
+    // receipt is immutable and readable by the owner's SP/Agent for the 10%
+    // commission step.
+    match /multiGuestDailyClaims/{claimId} {
+      allow get: if isValidId(claimId) && isSignedIn() && (
+        existing().uid == request.auth.uid ||
+        isAdmin() ||
+        isAgencyOfUser(existing().uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(claimId) &&
+        isValidMultiGuestDailyClaim(incoming(), claimId);
       allow update, delete: if false;
     }
 

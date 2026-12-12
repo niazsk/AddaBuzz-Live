@@ -44,7 +44,8 @@ import {
 import { Avatar } from '../ui/Avatar';
 import { GiftArtwork } from '../ui/GiftArtwork';
 import { giftTier, GiftTier, GIFT_BY_ID } from '../../data/gifts';
-import { formatRelativeMs, isPresenceOnline, markConversationReadDoc } from '../../lib/chatService';
+import { formatRelativeMs, isPresenceOnline } from '../../lib/chatService';
+import { markConversationAsRead } from '../../services/messagesService';
 
 interface MessagesViewProps {
   conversations: Conversation[];
@@ -140,7 +141,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
   const markConversationRead = useCallback((conversationId: string) => {
     if (!currentUser) return;
-    void markConversationReadDoc(conversationId, currentUser.uid);
+    void markConversationAsRead(conversationId, currentUser.uid);
   }, [currentUser]);
   const [showNewChat, setShowNewChat] = useState(false);
   const [peopleSearch, setPeopleSearch] = useState('');

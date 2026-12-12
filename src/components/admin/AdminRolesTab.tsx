@@ -92,7 +92,7 @@ export const AdminRolesTab: React.FC<AdminSharedProps> = ({
               className={`${t.input} w-36`}
             >
               <option value="AGENT">AGENT</option>
-              <option value="SUPER_AGENT">SUPER_AGENT</option>
+              <option value="SP">SP</option>
               <option value="USER">USER</option>
             </select>
           </div>

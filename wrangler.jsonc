@@ -1,0 +1,11 @@
+{
+  // Cloudflare Workers static-assets deploy of the built SPA (`npx wrangler deploy`).
+  // The build step (`bun run build`) produces ./dist; Workers serves it with SPA
+  // fallback so client-side routes resolve to index.html.
+  "name": "addabuzz-live",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}

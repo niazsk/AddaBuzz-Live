@@ -16,15 +16,15 @@ export const AdminAgentsTab: React.FC<AdminSharedProps> = ({
 }) => {
   const t = getThemeClasses(theme);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'ALL' | 'AGENT' | 'SUPER_AGENT' | 'BD_AGENT'>('ALL');
+  const [filter, setFilter] = useState<'ALL' | 'AGENT' | 'SP' | 'BD_AGENT'>('ALL');
 
   const agents = useMemo(() => {
     return users
       .filter((u) => {
-        const isAgency = u.accountType === 'AGENT' || u.accountType === 'SUPER_AGENT';
+        const isAgency = u.accountType === 'AGENT' || u.accountType === 'SP';
         if (!isAgency) return false;
         if (filter === 'AGENT' && u.accountType !== 'AGENT') return false;
-        if (filter === 'SUPER_AGENT' && (u.accountType !== 'SUPER_AGENT' || isBdAgentProfile(u))) return false;
+        if (filter === 'SP' && (u.accountType !== 'SP' || isBdAgentProfile(u))) return false;
         if (filter === 'BD_AGENT' && !isBdAgentProfile(u)) return false;
         if (search.trim()) {
           const q = search.trim().toLowerCase();
@@ -58,7 +58,7 @@ export const AdminAgentsTab: React.FC<AdminSharedProps> = ({
           />
         </div>
         <div className="flex items-center gap-1.5">
-          {(['ALL', 'AGENT', 'SUPER_AGENT', 'BD_AGENT'] as const).map((f) => (
+          {(['ALL', 'AGENT', 'SP', 'BD_AGENT'] as const).map((f) => (
             <button
               key={f}
               onClick={() => setFilter(f)}
@@ -135,10 +135,10 @@ export const AdminAgentsTab: React.FC<AdminSharedProps> = ({
                     onClick={() =>
                       onConfirm({
                         title: 'Promote to Super Agent',
-                        body: `Promote @${u.username} to SUPER_AGENT?`,
+                        body: `Promote @${u.username} to SP?`,
                         confirmLabel: 'Promote',
                         run: async () => {
-                          await adminSetRole(currentUser!, u, 'SUPER_AGENT');
+                          await adminSetRole(currentUser!, u, 'SP');
                           onToast('Promoted to Super Agent', `@${u.username}`, 'success');
                         },
                       })

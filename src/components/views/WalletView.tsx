@@ -1,3 +1,4 @@
+import { formatCompactNumber } from '../../lib/formatCompact';
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -63,7 +64,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
   const isAgencyUser =
     currentUser?.accountType === 'AGENT' ||
-    currentUser?.accountType === 'SUPER_AGENT';
+    currentUser?.accountType === 'SP';
 
   const handleConvertSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,7 +124,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
               {coinsOnly
                 ? 'Convert Coins to Diamonds.'
                 : diamondsOnly
-                  ? 'Withdraw Diamonds to the BD Agent & Agents.'
+                  ? 'Withdraw Diamonds to your Agent, Super Agent or the BD Agent.'
                   : 'Balances, gifts and balance changes, audited server-side.'}
             </p>
           </div>
@@ -150,7 +151,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
               </span>
             </div>
             <p className="font-mono text-3xl font-black text-white tabular-nums">
-              {coinBalance.toLocaleString()}
+              {formatCompactNumber(coinBalance)}
             </p>
             <p className="text-[11px] text-slate-400 leading-snug">
               Used for live room gifts, games, deposits, and in-app activities.
@@ -183,10 +184,10 @@ export const WalletView: React.FC<WalletViewProps> = ({
               </span>
             </div>
             <p className="font-mono text-3xl font-black text-white tabular-nums">
-              {diamondBalance.toLocaleString()}
+              {formatCompactNumber(diamondBalance)}
             </p>
             <p className="text-[11px] text-slate-400 leading-snug">
-              Earned from live gifts. Withdrawable to the BD Agent &amp; Agents.
+              Earned from live gifts. Withdrawable to your Agent, Super Agent or the BD Agent.
             </p>
           </div>
 
@@ -256,7 +257,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
             <div>
               <p className="text-xs font-bold text-white">Agency Coins Trading Balance</p>
               <p className="font-mono text-base font-bold text-violet-400">
-                {tradingCoinBalance.toLocaleString()} <span className="text-xs font-sans text-slate-400">Coins</span>
+                {formatCompactNumber(tradingCoinBalance)} <span className="text-xs font-sans text-slate-400">Coins</span>
               </p>
             </div>
           </div>

@@ -1,4 +1,4 @@
-export type AccountType = 'USER' | 'AGENT' | 'SUPER_AGENT';
+export type AccountType = 'USER' | 'AGENT' | 'SP' | 'BD Agent';
 
 export type GenderOption = 'Male' | 'Female' | 'Prefer not to say';
 
@@ -83,6 +83,14 @@ export interface UserProfile {
   isHost?: boolean;
   superAgentUid?: string;
   hostAgencyUid?: string;
+  /** Agent ID allocated on promote (User -> Agent); cleared on demote. */
+  agentId?: string;
+  /** Platform ID snapshot taken at promotion so the user identity is never lost. */
+  userPlatformId?: string;
+  /** Account type before promotion, used to restore the user on demote. */
+  previousAccountType?: AccountType;
+  promotedBy?: string;
+  promotedAtMillis?: number;
   frameId?: string;
   nameFrameId?: string;
   ownedFrameIds?: string[];
@@ -229,7 +237,7 @@ export interface AccountPromotionRecord {
   timestampLabel: string;
 }
 
-export type MessageKind = 'TEXT' | 'IMAGE' | 'VOICE' | 'FILE';
+export type MessageKind = 'TEXT' | 'IMAGE' | 'VOICE' | 'FILE' | 'GIFT';
 
 export interface MessageReplyPreview {
   id: string;
@@ -370,6 +378,9 @@ export interface RewardProfile {
   followsMade: number;
   gamesPlayed: number;
   claimed: string[];
+  // Deposit tier activity tracking (same daily bucket as the other counters).
+  boardSeconds?: number;
+  activeMs?: number;
 }
 
 export interface HostRewardProfile {

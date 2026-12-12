@@ -1,277 +1,412 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { auth } from '../lib/firebase';
+import { apiUrl } from '../lib/apiBase';
+import type {
+  Conversation,
+  DirectMessage,
+  MessageKind,
+} from '../types/app';
 
-// Initialize Supabase client using environment variables
-// (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY in .env)
-const supabaseUrl =
-  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ??
-  'https://your-project.supabase.co';
-const supabaseAnonKey =
-  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? 'your-anon-key';
+// ─────────────────────────────────────────────────────────────
+// DM transport: Express proxy → Supabase (service role)
+//
+// This Supabase project signs tokens with asymmetric ES256 keys, so a
+// self-minted HS256 JWT is rejected by GoTrue. The API verifies the
+// Firebase ID token and performs all DM reads/writes server-side; this
+// module only talks to /api/dm/* and listens to its SSE event stream.
+// ─────────────────────────────────────────────────────────────
 
-export const supabase: SupabaseClient = createClient(supabaseUrl, supabaseAnonKey);
-
-/**
- * Conversation row shape (matches the Supabase `conversations` table).
- * user_one_id < user_two_id is enforced by a CHECK constraint.
- */
-export interface Conversation {
+// Row shapes (match supabase/migrations/20261204000000_init_dm.sql)
+interface ConversationRow {
   id: string;
   user_one_id: string;
   user_two_id: string;
-  last_message_text?: string | null;
-  last_message_at?: string | null; // ISO timestamp
-  last_sender_id?: string | null;
+  last_message_text: string | null;
+  last_message_at: string | null;
+  last_sender_id: string | null;
   unread_count_one: number;
   unread_count_two: number;
   created_at: string;
   updated_at: string;
 }
 
-/**
- * Message row shape (matches the Supabase `messages` table).
- */
-export interface Message {
+interface MessageRow {
   id: string;
   conversation_id: string;
   sender_id: string;
   receiver_id: string;
   content: string;
-  message_type: 'text' | 'image' | 'system';
-  media_url?: string | null;
+  message_type: string;
+  media_url: string | null;
+  // Gift announcements (message_type = 'gift'). These columns are optional and
+  // only exist after the `dm_gift_messages` migration has been applied.
+  gift_id?: string | null;
+  gift_name?: string | null;
+  gift_currency?: string | null;
+  gift_amount?: number | null;
+  gift_recipient_uid?: string | null;
+  gift_recipient_name?: string | null;
+  gift_recipient_diamonds?: number | null;
   is_read: boolean;
-  read_at?: string | null;
+  read_at: string | null;
   created_at: string;
 }
 
-/**
- * Canonicalize a user pair so (a, b) and (b, a) map to the same conversation.
- * Guarantees the CHECK constraint (user_one_id < user_two_id) is satisfied.
- */
+type StreamEvent =
+  | { type: 'message'; row: MessageRow }
+  | { type: 'conversation'; row: ConversationRow }
+  | { type: 'message_deleted'; id: string }
+  | { type: 'typing'; conversationId: string; uid: string };
+
+// ─────────────────────────────────────────────────────────────
+// Transport helpers
+// ─────────────────────────────────────────────────────────────
+
+async function dmFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const idToken = await auth.currentUser?.getIdToken();
+  if (!idToken) throw new Error('Sign in required.');
+  const res = await fetch(apiUrl(path), {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+      ...(init.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error || `DM request failed (${res.status}).`);
+  }
+  return (await res.json()) as T;
+}
+
+type StreamState = {
+  listeners: Set<(event: StreamEvent) => void>;
+  controller: AbortController;
+};
+const streams = new Map<string, StreamState>();
+
+function getStream(): StreamState {
+  let state = streams.get('dm');
+  if (state) return state;
+
+  const created: StreamState = {
+    listeners: new Set(),
+    controller: new AbortController(),
+  };
+  streams.set('dm', created);
+
+  void (async () => {
+    const idToken = await auth.currentUser?.getIdToken();
+    if (!idToken) return;
+    const res = await fetch(apiUrl('/api/dm/events'), {
+      headers: { Authorization: `Bearer ${idToken}` },
+      signal: created.controller.signal,
+    });
+    if (!res.ok || !res.body) return;
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const chunks = buffer.split('\n\n');
+      buffer = chunks.pop() ?? '';
+      for (const chunk of chunks) {
+        const line = chunk.split('\n').find((l) => l.startsWith('data:'));
+        if (!line) continue;
+        try {
+          const event = JSON.parse(line.slice(5).trim()) as StreamEvent;
+          for (const listener of created.listeners) listener(event);
+        } catch {
+          /* ignore malformed / heartbeat frames */
+        }
+      }
+    }
+  })().catch(() => undefined);
+
+  return created;
+}
+
+function releaseStream(state: StreamState): void {
+  if (state.listeners.size === 0) {
+    state.controller.abort();
+    streams.delete('dm');
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────────────────────
+
+/** Canonical pair ordering — satisfies CHECK (user_one_id < user_two_id). */
 export function normalizeUserPair(uid1: string, uid2: string): [string, string] {
   return uid1 < uid2 ? [uid1, uid2] : [uid2, uid1];
 }
 
-/**
- * Get or create a 1-on-1 conversation between two users.
- * The unique pair constraint keeps duplicate conversations out.
- */
+function otherUid(row: ConversationRow, uid: string): string {
+  return row.user_one_id === uid ? row.user_two_id : row.user_one_id;
+}
+
+function kindFromType(t: string): MessageKind {
+  const up = t.toUpperCase();
+  if (up === 'IMAGE' || up === 'VOICE' || up === 'FILE' || up === 'GIFT') {
+    return up as MessageKind;
+  }
+  return 'TEXT';
+}
+
+function rowToAppMessage(row: MessageRow): DirectMessage {
+  const giftEvent = row.message_type === 'gift' || Boolean(row.gift_id);
+  const giftCurrency =
+    row.gift_currency === 'DIAMOND' || row.gift_currency === 'COIN'
+      ? row.gift_currency
+      : undefined;
+  return {
+    id: row.id,
+    senderUid: row.sender_id,
+    text: row.content,
+    timestampLabel: new Date(row.created_at).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+    createdAtMs: new Date(row.created_at).getTime(),
+    kind: kindFromType(row.message_type),
+    mediaUrl: row.media_url ?? undefined,
+    ...(giftEvent
+      ? {
+          isGiftEvent: true,
+          giftId: row.gift_id ?? undefined,
+          giftName: row.gift_name ?? undefined,
+          giftCurrency,
+          giftAmount:
+            typeof row.gift_amount === 'number' ? row.gift_amount : undefined,
+          giftRecipientUid: row.gift_recipient_uid ?? undefined,
+          giftRecipientName: row.gift_recipient_name ?? undefined,
+          giftRecipientDiamonds:
+            typeof row.gift_recipient_diamonds === 'number'
+              ? row.gift_recipient_diamonds
+              : undefined,
+        }
+      : {}),
+  };
+}
+
+function rowToAppConversation(
+  row: ConversationRow,
+  uid: string
+): Conversation {
+  return {
+    conversationId: row.id,
+    participantUid: otherUid(row, uid),
+    unreadCount:
+      row.user_one_id === uid ? row.unread_count_one : row.unread_count_two,
+    lastSenderUid: row.last_sender_id ?? undefined,
+    lastMessageAtMs: row.last_message_at
+      ? new Date(row.last_message_at).getTime()
+      : undefined,
+    readAt: {},
+    messages: row.last_message_text
+      ? [
+          {
+            id: 'preview',
+            senderUid: row.last_sender_id ?? uid,
+            text: row.last_message_text,
+            timestampLabel: row.last_message_at
+              ? new Date(row.last_message_at).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : '',
+          },
+        ]
+      : [],
+  };
+}
+
+// ─────────────────────────────────────────────────────────────
+// Conversations
+// ─────────────────────────────────────────────────────────────
+
 export async function getOrCreateConversation(
   currentUserId: string,
   otherUserId: string
 ): Promise<Conversation> {
-  const [userOne, userTwo] = normalizeUserPair(currentUserId, otherUserId);
-
-  const { data, error } = await supabase
-    .from('conversations')
-    .upsert(
-      { user_one_id: userOne, user_two_id: userTwo },
-      { onConflict: 'user_one_id,user_two_id' }
-    )
-    .select()
-    .single();
-
-  if (error) {
-    console.error('Error getting/creating conversation:', error);
-    throw error;
-  }
-
-  return data as Conversation;
+  const { conversation } = await dmFetch<{ conversation: ConversationRow }>(
+    '/api/dm/conversations',
+    { method: 'POST', body: JSON.stringify({ otherUid: otherUserId }) }
+  );
+  return rowToAppConversation(conversation, currentUserId);
 }
 
-/**
- * List all conversations for the current user, newest first.
- */
 export async function listConversations(
   currentUserId: string
 ): Promise<Conversation[]> {
-  const { data, error } = await supabase
-    .from('conversations')
-    .select('*')
-    .or(`user_one_id.eq.${currentUserId},user_two_id.eq.${currentUserId}`)
-    .order('last_message_at', { ascending: false, nullsFirst: false });
-
-  if (error) {
-    console.error('Error listing conversations:', error);
-    throw error;
-  }
-
-  return (data as Conversation[]) ?? [];
+  const { conversations } = await dmFetch<{ conversations: ConversationRow[] }>(
+    '/api/dm/conversations'
+  );
+  return (conversations ?? []).map((row) =>
+    rowToAppConversation(row, currentUserId)
+  );
 }
 
-/**
- * Fetch messages for a conversation, oldest first.
- * Supports pagination with a `before` ISO-timestamp cursor.
- */
+// ─────────────────────────────────────────────────────────────
+// Messages
+// ─────────────────────────────────────────────────────────────
+
 export async function fetchMessages(
   conversationId: string,
   options?: { limit?: number; before?: string }
-): Promise<Message[]> {
-  let builder = supabase
-    .from('messages')
-    .select('*')
-    .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true });
-
-  if (options?.before) {
-    builder = builder.lt('created_at', options.before);
-  }
-  if (options?.limit) {
-    builder = builder.limit(options.limit);
-  }
-
-  const { data, error } = await builder;
-
-  if (error) {
-    console.error('Error fetching messages:', error);
-    throw error;
-  }
-
-  return (data as Message[]) ?? [];
+): Promise<DirectMessage[]> {
+  const params = new URLSearchParams();
+  if (options?.limit) params.set('limit', String(options.limit));
+  if (options?.before) params.set('before', options.before);
+  const query = params.toString() ? `?${params.toString()}` : '';
+  const { messages } = await dmFetch<{ messages: MessageRow[] }>(
+    `/api/dm/conversations/${encodeURIComponent(conversationId)}/messages${query}`
+  );
+  return (messages ?? []).map(rowToAppMessage);
 }
 
-/**
- * Send a message into a conversation.
- * The DB trigger updates last_message_* and the receiver's unread count.
- */
+/** Gift metadata carried by a `gift` DM message. */
+export interface DmGiftPayload {
+  giftId: string;
+  giftName: string;
+  giftCurrency: 'COIN' | 'DIAMOND';
+  giftAmount: number;
+  giftRecipientUid: string;
+  giftRecipientName: string;
+  giftRecipientDiamonds: number;
+}
+
 export async function sendMessage(params: {
   conversationId: string;
   receiverId: string;
+  senderId: string;
   content: string;
-  messageType?: 'text' | 'image' | 'system';
+  messageType?: 'text' | 'image' | 'voice' | 'file' | 'gift' | 'system';
   mediaUrl?: string;
-}): Promise<Message> {
-  const {
-    conversationId,
-    receiverId,
-    content,
-    messageType = 'text',
-    mediaUrl,
-  } = params;
-
-  const senderId = (await supabase.auth.getUser()).data.user?.id ?? '';
-
-  const { data, error } = await supabase
-    .from('messages')
-    .insert({
-      conversation_id: conversationId,
-      sender_id: senderId,
-      receiver_id: receiverId,
-      content,
-      message_type: messageType,
-      media_url: mediaUrl ?? null,
-    })
-    .select()
-    .single();
-
-  if (error) {
-    console.error('Error sending message:', error);
-    throw error;
-  }
-
-  return data as Message;
+  gift?: DmGiftPayload;
+}): Promise<DirectMessage> {
+  const { message } = await dmFetch<{ message: MessageRow }>(
+    `/api/dm/conversations/${encodeURIComponent(params.conversationId)}/messages`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        receiverId: params.receiverId,
+        content: params.content,
+        messageType: params.messageType ?? 'text',
+        mediaUrl: params.mediaUrl ?? null,
+        ...(params.gift ? { gift: params.gift } : {}),
+      }),
+    }
+  );
+  return rowToAppMessage(message);
 }
 
-/**
- * Mark all messages sent to `currentUserId` in this conversation as read
- * and reset that user's unread count on the conversation row.
- */
+export async function deleteMessage(messageId: string): Promise<void> {
+  await dmFetch(`/api/dm/messages/${encodeURIComponent(messageId)}/delete`, {
+    method: 'POST',
+    body: '{}',
+  });
+}
+
 export async function markConversationAsRead(
   conversationId: string,
-  currentUserId: string
+  _currentUserId: string
 ): Promise<void> {
-  const { error: msgError } = await supabase
-    .from('messages')
-    .update({ is_read: true, read_at: new Date().toISOString() })
-    .eq('conversation_id', conversationId)
-    .eq('receiver_id', currentUserId)
-    .eq('is_read', false);
-
-  if (msgError) {
-    console.error('Error marking messages read:', msgError);
-    throw msgError;
-  }
-
-  // Reset the reader's own unread counter (column depends on seat in the pair).
-  const { data: conv, error: convError } = await supabase
-    .from('conversations')
-    .select('user_one_id, user_two_id')
-    .eq('id', conversationId)
-    .single();
-
-  if (convError) {
-    console.error('Error fetching conversation for read reset:', convError);
-    return;
-  }
-
-  if (conv) {
-    const isUserOne = conv.user_one_id === currentUserId;
-    const { error: resetError } = await supabase
-      .from('conversations')
-      .update(isUserOne ? { unread_count_one: 0 } : { unread_count_two: 0 })
-      .eq('id', conversationId);
-
-    if (resetError) {
-      console.error('Error resetting unread count:', resetError);
-    }
-  }
+  // The server derives the reader from the verified Firebase token.
+  await dmFetch(
+    `/api/dm/conversations/${encodeURIComponent(conversationId)}/read`,
+    { method: 'POST', body: '{}' }
+  );
 }
 
-/**
- * Realtime: subscribe to INSERTs on `messages` for one conversation.
- * Returns an unsubscribe function that removes the channel cleanly.
- */
+// ─────────────────────────────────────────────────────────────
+// Realtime (server SSE stream)
+// ─────────────────────────────────────────────────────────────
+
 export function subscribeNewMessages(
   conversationId: string,
-  onMessage: (message: Message) => void
+  onMessage: (message: DirectMessage) => void
 ): () => void {
-  const channel = supabase
-    .channel(`messages_${conversationId}`)
-    .on(
-      'postgres_changes',
-      {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'messages',
-        filter: `conversation_id=eq.${conversationId}`,
-      },
-      (payload) => {
-        onMessage(payload.new as Message);
-      }
-    )
-    .subscribe();
-
+  const state = getStream();
+  const listener = (event: StreamEvent) => {
+    if (event.type === 'message' && event.row.conversation_id === conversationId) {
+      onMessage(rowToAppMessage(event.row));
+    }
+  };
+  state.listeners.add(listener);
   return () => {
-    void supabase.removeChannel(channel);
+    state.listeners.delete(listener);
+    releaseStream(state);
   };
 }
 
-/**
- * Realtime: subscribe to INSERT/UPDATEs on `conversations` involving the
- * current user (new messages, unread-count changes).
- */
 export function subscribeConversationList(
   currentUserId: string,
   onConversationUpdate: (conversation: Conversation) => void
 ): () => void {
-  const channel = supabase
-    .channel(`conversations_${currentUserId}`)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'conversations' },
-      (payload) => {
-        const row = (payload.new ?? payload.old) as Conversation | null;
-        if (
-          row &&
-          (row.user_one_id === currentUserId ||
-            row.user_two_id === currentUserId)
-        ) {
-          onConversationUpdate(row);
-        }
-      }
-    )
-    .subscribe();
-
+  const state = getStream();
+  const listener = (event: StreamEvent) => {
+    if (
+      event.type === 'conversation' &&
+      (event.row.user_one_id === currentUserId ||
+        event.row.user_two_id === currentUserId)
+    ) {
+      onConversationUpdate(rowToAppConversation(event.row, currentUserId));
+    }
+  };
+  state.listeners.add(listener);
   return () => {
-    void supabase.removeChannel(channel);
+    state.listeners.delete(listener);
+    releaseStream(state);
+  };
+}
+
+// ─────────────────────────────────────────────────────────────
+// Typing indicator (server broadcast; no DB table)
+// ─────────────────────────────────────────────────────────────
+
+const TYPING_THROTTLE_MS = 2000;
+const typingSentAt = new Map<string, number>();
+
+export function sendTyping(conversationId: string, _uid: string): void {
+  const now = Date.now();
+  if (now - (typingSentAt.get(conversationId) ?? 0) < TYPING_THROTTLE_MS) return;
+  typingSentAt.set(conversationId, now);
+  void dmFetch('/api/dm/typing', {
+    method: 'POST',
+    body: JSON.stringify({ conversationId }),
+  }).catch(() => undefined);
+}
+
+/** Callback fires with the partner's uid while they type, null after 4s idle. */
+export function subscribeTyping(
+  conversationId: string,
+  selfUid: string,
+  onTyping: (uid: string | null) => void
+): () => void {
+  const state = getStream();
+  let timeout: number | null = null;
+  const listener = (event: StreamEvent) => {
+    if (
+      event.type !== 'typing' ||
+      event.conversationId !== conversationId ||
+      event.uid === selfUid
+    ) {
+      return;
+    }
+    onTyping(event.uid);
+    if (timeout) window.clearTimeout(timeout);
+    timeout = window.setTimeout(() => onTyping(null), 4000);
+  };
+  state.listeners.add(listener);
+  return () => {
+    state.listeners.delete(listener);
+    if (timeout) window.clearTimeout(timeout);
+    releaseStream(state);
   };
 }

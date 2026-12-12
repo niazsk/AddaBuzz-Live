@@ -24,6 +24,7 @@ import {
   isUsernameAvailable,
 } from '../../lib/firestoreService';
 import { BrandLogo } from '../ui/BrandLogo';
+import { isEmailDomainValid } from '../../lib/emailValidator';
 
 interface SignInViewProps {
   currentUser: UserProfile | null;
@@ -162,6 +163,14 @@ export const SignInView: React.FC<SignInViewProps> = ({
       setError('Please enter both your email address and password.');
       return;
     }
+    
+    // NEW: Check email domain for typos before signup
+    const domainCheck = isEmailDomainValid(cleanEmail);
+    if (!domainCheck.valid) {
+      setError(`Invalid email domain. Did you mean "${domainCheck.suggestion}"?`);
+      return;
+    }
+    
     setBusy(true);
     try {
       if (authTab === 'signin') {
@@ -342,7 +351,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                   >
                     Enter Live Feed
                   </button>
-                  {(currentUser.accountType === 'SUPER_AGENT' ||
+                  {(currentUser.accountType === 'SP' ||
                     isAdminBootstrapEmail(userEmail)) && (
                     <button
                       type="button"
@@ -379,7 +388,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                       {isAdminBootstrapEmail(userEmail)
                         ? 'Admin'
                         : isSuperAgentBootstrapEmail(userEmail)
-                        ? 'BD_AGENT'
+                        ? 'BD Agent'
                         : 'USER'}
                     </span>{' '}
                     profile.

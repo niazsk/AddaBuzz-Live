@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { formatCompactNumber } from '../../lib/formatCompact';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Gem,
@@ -11,13 +12,18 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { UserProfile, WalletTransaction } from '../../types/app';
-import { isBdAgentProfile, withdrawDiamondsToAgent, withdrawDiamondsToSelf } from '../../lib/firestoreService';
+import {
+  canWithdrawDiamondsTo,
+  isBdAgentProfile,
+  subscribeAgencyAccounts,
+  withdrawDiamondsToAgency,
+  withdrawDiamondsToSelf,
+} from '../../lib/firestoreService';
 import { Avatar } from '../ui/Avatar';
 
 interface SalaryViewProps {
   currentUser: UserProfile | null;
   diamondBalance: number;
-  users: UserProfile[];
   transactions?: WalletTransaction[];
   onBack: () => void;
   onToast?: (title: string, desc?: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
@@ -26,7 +32,6 @@ interface SalaryViewProps {
 export const SalaryView: React.FC<SalaryViewProps> = ({
   currentUser,
   diamondBalance,
-  users,
   transactions = [],
   onBack,
   onToast,
@@ -34,7 +39,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
   const isAgencyUser = Boolean(
     currentUser &&
       (currentUser.accountType === 'AGENT' ||
-        currentUser.accountType === 'SUPER_AGENT' ||
+        currentUser.accountType === 'SP' ||
         isBdAgentProfile(currentUser))
   );
 
@@ -51,15 +56,27 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
     credited?: number;
   } | null>(null);
 
-  // Eligible withdrawal targets: BD Agents and Agents only (excluding self)
-  const eligibleAgents = users.filter((u) => {
+  // Eligible withdrawal targets follow the agency ladder:
+  //   User -> Agent, Agent -> SP, SP -> BD Agent.
+  // The roster is loaded with a dedicated uncapped query so no target is ever
+  // missed by the public directory's 60-user slice.
+  const [agencyRoster, setAgencyRoster] = useState<UserProfile[]>([]);
+  useEffect(() => {
+    return subscribeAgencyAccounts(setAgencyRoster, (err) => {
+      onToast?.(
+        'Agent list unavailable',
+        err.message || 'Could not load withdrawal targets.',
+        'warning'
+      );
+    });
+    // onToast is stable enough for this listener's lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const eligibleAgents = agencyRoster.filter((u) => {
     if (!currentUser) return false;
     if (u.uid === currentUser.uid) return false;
-    return (
-      u.accountType === 'AGENT' ||
-      u.accountType === 'SUPER_AGENT' ||
-      isBdAgentProfile(u)
-    );
+    return canWithdrawDiamondsTo(currentUser, u);
   });
 
   const filteredAgents = eligibleAgents.filter((a) => {
@@ -82,7 +99,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
     }
 
     if (mode === 'AGENT' && !selectedAgent) {
-      onToast?.('Select Agent', 'Please select the BD Agent, a Super Agent or an Agent to receive withdrawal.', 'warning');
+      onToast?.('Select Target', 'Please select a valid withdrawal target.', 'warning');
       return;
     }
 
@@ -113,7 +130,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
           'success'
         );
       } else {
-        await withdrawDiamondsToAgent(currentUser, selectedAgent!, parsedAmount);
+        await withdrawDiamondsToAgency(currentUser, selectedAgent!, parsedAmount);
         setSuccessData({
           diamonds: parsedAmount,
           agentName: selectedAgent!.displayName,
@@ -175,7 +192,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
 
         <div className="space-y-1">
           <p className="font-mono text-3xl font-black text-sky-400 tabular-nums">
-            {diamondBalance.toLocaleString()} <span className="text-sm font-normal text-slate-300 font-sans">Diamonds</span>
+            {formatCompactNumber(diamondBalance)} <span className="text-sm font-normal text-slate-300 font-sans">Diamonds</span>
           </p>
         </div>
       </div>
@@ -195,7 +212,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
               </>
             ) : (
               <>
-                Successfully transferred <span className="font-mono text-sky-400 font-bold">{successData.diamonds.toLocaleString()} Diamonds</span> to {successData.agentName} (ID: {successData.agentId}). Coins have been credited to their agency trading balance.
+                Successfully transferred <span className="font-mono text-sky-400 font-bold">{successData.diamonds.toLocaleString()} Diamonds</span> to {successData.agentName} (ID: {successData.agentId}). 97% of the Diamonds were credited to their Coins Trading Balance.
               </>
             )}
           </p>
@@ -212,7 +229,15 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
         <form onSubmit={handleWithdrawSubmit} className="rounded-2xl bg-[#111420] border border-white/[0.08] p-5 space-y-4">
           <h2 className="font-display text-sm font-semibold text-white flex items-center gap-2">
             <Send className="w-4 h-4 text-sky-400" />
-            <span>{mode === 'SELF' ? 'Withdraw to My Trading Balance' : 'Select Target BD Agent / Super Agent / Agent'}</span>
+            <span>
+              {mode === 'SELF'
+                ? 'Withdraw to My Trading Balance'
+                : currentUser?.accountType === 'USER'
+                ? 'Select an Agent to receive the withdrawal'
+                : currentUser?.accountType === 'AGENT'
+                ? 'Select a Super Agent (SP) to receive the withdrawal'
+                : 'Select the BD Agent to receive the withdrawal'}
+            </span>
           </h2>
 
           {isAgencyUser && (
@@ -274,7 +299,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
               ) : (
                 filteredAgents.map((agent) => {
                   const isSelected = selectedAgent?.uid === agent.uid;
-                  const isSuper = agent.accountType === 'SUPER_AGENT';
+                  const isSuper = agent.accountType === 'SP';
                   return (
                     <button
                       key={agent.uid}

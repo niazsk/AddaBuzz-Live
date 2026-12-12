@@ -1,3 +1,4 @@
+import { formatCompactNumber } from '../../lib/formatCompact';
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -17,12 +18,15 @@ import {
   subscribeRewardProfile,
 } from '../../lib/firestoreService';
 import { CHECK_IN_REWARDS, REWARD_TASKS, rewardDayKey } from '../../rewards/config';
+import { CommissionRewardView } from './CommissionRewardView';
+import { MultiGuestRewardView } from './MultiGuestRewardView';
 
 interface RewardViewProps {
   currentUser: UserProfile;
   coinBalance: number;
   transactions?: WalletTransaction[];
   onBack: () => void;
+  onOpenLive?: () => void;
   onToast?: (title: string, desc?: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
 }
 
@@ -38,10 +42,20 @@ export const RewardView: React.FC<RewardViewProps> = ({
   coinBalance,
   transactions = [],
   onBack,
+  onOpenLive,
   onToast,
 }) => {
   const [profile, setProfile] = useState<RewardProfile | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [rewardTab, setRewardTab] = useState<'CENTER' | 'COMMISSION' | 'MULTIGUEST'>('CENTER');
+  // Commission / Commission Reward is only for Super Agent (SP) and Agent
+  // accounts. USER (including a Host USER) never sees it.
+  const canSeeCommission =
+    currentUser.accountType === 'SP' || currentUser.accountType === 'AGENT';
+
+  useEffect(() => {
+    if (!canSeeCommission && rewardTab === 'COMMISSION') setRewardTab('CENTER');
+  }, [canSeeCommission, rewardTab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,6 +111,53 @@ export const RewardView: React.FC<RewardViewProps> = ({
     }
   };
 
+  const rewardTabs = (
+    <div className={`grid ${canSeeCommission ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 rounded-2xl border border-white/[0.08] bg-[#111420] p-1`}>
+      {[
+        { id: 'CENTER', label: 'Reward Center' },
+        ...(canSeeCommission ? [{ id: 'COMMISSION', label: 'Commission' }] : []),
+        { id: 'MULTIGUEST', label: 'Broad Reward' },
+      ].map((tabDef) => (
+        <button
+          key={tabDef.id}
+          type="button"
+          onClick={() => setRewardTab(tabDef.id as typeof rewardTab)}
+          className={`rounded-xl px-1.5 py-2 text-[10.5px] font-bold transition-colors ${
+            rewardTab === tabDef.id
+              ? 'bg-violet-500/20 text-violet-200'
+              : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          {tabDef.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (rewardTab === 'COMMISSION' && canSeeCommission) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4 pb-12">
+        <button type="button" onClick={() => setRewardTab('CENTER')} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white">
+          <ArrowLeft className="h-3.5 w-3.5" /> Reward
+        </button>
+        {rewardTabs}
+        <CommissionRewardView currentUser={currentUser} onToast={onToast} />
+      </div>
+    );
+  }
+
+  if (rewardTab === 'MULTIGUEST') {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4 pb-12">
+        <button type="button" onClick={() => setRewardTab('CENTER')} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white">
+          <ArrowLeft className="h-3.5 w-3.5" /> Reward
+        </button>
+        {rewardTabs}
+        <MultiGuestRewardView currentUser={currentUser} transactions={transactions} onOpenLive={onOpenLive} onToast={onToast} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5 pb-12 max-w-2xl mx-auto">
       <div className="flex items-center gap-3">
@@ -118,10 +179,12 @@ export const RewardView: React.FC<RewardViewProps> = ({
         <span className="flex shrink-0 items-center gap-1 rounded-full border border-amber-300/25 bg-amber-400/[0.08] px-2 py-1">
           <Coins className="h-3.5 w-3.5 text-amber-300" />
           <span className="font-mono text-xs font-black tabular-nums text-amber-300">
-            {coinBalance.toLocaleString()}
+            {formatCompactNumber(coinBalance)}
           </span>
         </span>
       </div>
+
+      {rewardTabs}
 
       {/* Daily Check-In */}
       <section className="rounded-2xl bg-[#111420] border border-white/[0.08] p-4 space-y-3">

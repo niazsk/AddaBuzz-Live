@@ -1,3 +1,4 @@
+import { formatCompactNumber } from '../../lib/formatCompact';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -116,34 +117,34 @@ const CREATOR_TILES: Tile[] = [
 
 const COMMERCE_TILES: Tile[] = [
   { id: 'wallet', label: 'Wallet', icon: Wallet, tone: 'amber', section: 'wallet' },
-  { id: 'store', label: 'Store', icon: ShoppingBag, tone: 'sky', section: 'store' },
   { id: 'deposit', label: 'Deposit', icon: CreditCard, tone: 'cyan', section: 'deposit' },
+  { id: 'store', label: 'Store', icon: ShoppingBag, tone: 'sky', section: 'store' },
 ];
 
 const AGENT_TILES: Tile[] = [
-  { id: 'agent-list', label: 'Agent List', icon: Users, tone: 'indigo', section: 'agent-list' },
-  { id: 'my-host', label: 'My Host', icon: Mic, tone: 'rose', section: 'my-host' },
-  { id: 'invite-agent', label: 'Invite Agent', icon: UserPlus, tone: 'violet', section: 'invite-agent' },
   { id: 'coins-trading', label: 'Coins Trading', icon: Coins, tone: 'amber', section: 'coins-trading' },
+  { id: 'my-host', label: 'My Host', icon: Mic, tone: 'rose', section: 'my-host' },
+  { id: 'agent-list', label: 'Agent List', icon: Users, tone: 'indigo', section: 'agent-list' },
+  { id: 'invite-agent', label: 'Invite Agent', icon: UserPlus, tone: 'violet', section: 'invite-agent' },
   { id: 'agent-ranking', label: 'Agent Ranking', icon: TrendingUp, tone: 'emerald', section: 'agent-ranking' },
 ];
 
-const SUPER_AGENT_TILES: Tile[] = [
+const SP_TILES: Tile[] = [
+  { id: 'coins-trading', label: 'Coins Trading', icon: Coins, tone: 'amber', section: 'coins-trading' },
   { id: 'my-agent', label: 'My Agent', icon: Users, tone: 'indigo', section: 'my-agent' },
   { id: 'my-host', label: 'My Host', icon: Mic, tone: 'rose', section: 'my-host' },
   { id: 'invite-agent', label: 'Invite Agent', icon: UserPlus, tone: 'violet', section: 'invite-agent' },
-  { id: 'coins-trading', label: 'Coins Trading', icon: Coins, tone: 'amber', section: 'coins-trading' },
   { id: 'agent-ranking', label: 'Agent Ranking', icon: TrendingUp, tone: 'emerald', section: 'agent-ranking' },
 ];
 
 const BD_AGENT_TILES: Tile[] = [
+  { id: 'coins-trading', label: 'Coins Trading', icon: Coins, tone: 'amber', section: 'coins-trading' },
   { id: 'super-agent-list', label: 'SP List', icon: BadgeCheck, tone: 'sky', section: 'super-agent-list' },
   { id: 'agent-list', label: 'Agent List', icon: Users, tone: 'indigo', section: 'agent-list' },
   { id: 'my-agent', label: 'My Agent', icon: Users, tone: 'violet', section: 'my-agent' },
   { id: 'my-host', label: 'My Host', icon: Mic, tone: 'rose', section: 'my-host' },
-  { id: 'invite-agent', label: 'Invite Agent', icon: UserPlus, tone: 'cyan', section: 'invite-agent' },
   { id: 'agent-promote', label: 'Agent Promote', icon: TrendingUp, tone: 'emerald', section: 'agent-promote' },
-  { id: 'coins-trading', label: 'Coins Trading', icon: Coins, tone: 'amber', section: 'coins-trading' },
+  { id: 'invite-agent', label: 'Invite Agent', icon: UserPlus, tone: 'cyan', section: 'invite-agent' },
   { id: 'agent-ranking', label: 'Agent Ranking', icon: TrendingUp, tone: 'emerald', section: 'agent-ranking' },
 ];
 
@@ -260,7 +261,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const blockedUsers = allUsers.filter((u) => blockedUids.includes(u.uid));
   const isAgentUser =
     currentUser.accountType === 'AGENT' ||
-    currentUser.accountType === 'SUPER_AGENT';
+    currentUser.accountType === 'SP';
   const isBdAgent = isBdAgentProfile(currentUser);
   const roleLabel = accountRoleLabel(currentUser);
 
@@ -558,7 +559,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     Coins Trading Balance
                   </span>
                   <span className="mt-0.5 block font-mono text-lg font-black tabular-nums text-amber-300">
-                    {tradingCoinBalance.toLocaleString()}
+                    {formatCompactNumber(tradingCoinBalance)}
                   </span>
                 </span>
               </span>
@@ -631,7 +632,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       Coins
                     </span>
                     <span className="mt-0.5 block truncate font-mono text-sm font-bold tabular-nums text-amber-200">
-                      {coinBalance.toLocaleString()}
+                      {formatCompactNumber(coinBalance)}
                     </span>
                   </span>
                   <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600 transition-transform group-hover:translate-x-0.5" />
@@ -649,7 +650,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       Diamonds
                     </span>
                     <span className="mt-0.5 block truncate font-mono text-sm font-bold tabular-nums text-sky-200">
-                      {diamondBalance.toLocaleString()}
+                      {formatCompactNumber(diamondBalance)}
                     </span>
                   </span>
                   <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600 transition-transform group-hover:translate-x-0.5" />
@@ -742,38 +743,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {renderSectionHeading('Creator & Social')}
           <div className="grid grid-cols-4 gap-2">
             {CREATOR_TILES.map(renderTile)}
-            {(currentUser.accountType === 'SUPER_AGENT' || isBdAgent) && (
-              <button
-                key="sp-reward"
-                type="button"
-                onClick={() => onOpenSection('agency-reward')}
-                className="group flex flex-col items-center gap-2 rounded-2xl px-1 py-3 transition-colors hover:bg-white/[0.035] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
-              >
-                <span className="relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-violet-300 via-purple-500 to-fuchsia-600 ring-1 ring-white/20 shadow-lg shadow-violet-500/40 transition-transform duration-200 group-hover:scale-105">
-                  <span aria-hidden="true" className="absolute inset-0 rounded-full bg-gradient-to-b from-white/35 via-white/0 to-black/15" />
-                  <Crown className="relative h-[18px] w-[18px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
-                </span>
-                <span className="text-center text-[10.5px] font-medium leading-tight text-slate-300 transition-colors group-hover:text-white">
-                  SP Reward
-                </span>
-              </button>
-            )}
-            {currentUser.accountType === 'AGENT' && (
-              <button
-                key="agent-reward"
-                type="button"
-                onClick={() => onOpenSection('agency-reward')}
-                className="group flex flex-col items-center gap-2 rounded-2xl px-1 py-3 transition-colors hover:bg-white/[0.035] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
-              >
-                <span className="relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-emerald-300 via-teal-500 to-cyan-600 ring-1 ring-white/20 shadow-lg shadow-emerald-500/40 transition-transform duration-200 group-hover:scale-105">
-                  <span aria-hidden="true" className="absolute inset-0 rounded-full bg-gradient-to-b from-white/35 via-white/0 to-black/15" />
-                  <BadgeCheck className="relative h-[18px] w-[18px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
-                </span>
-                <span className="text-center text-[10.5px] font-medium leading-tight text-slate-300 transition-colors group-hover:text-white">
-                  Agent Reward
-                </span>
-              </button>
-            )}
             {currentUser.accountType === 'USER' && (
               <button
                 key="my-reward"
@@ -819,7 +788,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   />
                 </span>
                 <span className="text-center text-[10.5px] font-medium leading-tight text-slate-300 transition-colors group-hover:text-white">
-                  My Agent
+                  My Agency
                 </span>
               </button>
             )}
@@ -834,8 +803,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="grid grid-cols-4 gap-2">
             {(isBdAgent
               ? BD_AGENT_TILES
-              : currentUser.accountType === 'SUPER_AGENT'
-              ? SUPER_AGENT_TILES
+              : currentUser.accountType === 'SP'
+              ? SP_TILES
               : AGENT_TILES
             ).map(renderTile)}
           </div>

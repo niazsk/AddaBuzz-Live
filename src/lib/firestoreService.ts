@@ -34,39 +34,52 @@ import {
   updateProfile,
   User,
 } from 'firebase/auth';
-import { httpsCallable } from 'firebase/functions';
 import {
   auth,
   db,
-  functions,
   googleProvider,
   handleFirestoreError,
   OperationType,
 } from './firebase';
 import { classifySyncError, listenWithRetry } from './sync';
 import { sendNotificationDoc } from './chatService';
+import { fetchUserCapacity, syncUserDirectory } from './userDirectoryService';
 import {
   AGENCY_SHARE_AGENT_DEPOSIT,
   AGENCY_SHARE_PERCENT,
-  AGENCY_SHARE_SUPER_AGENT_DEPOSIT,
+  AGENCY_SHARE_SP_DEPOSIT,
   AGENCY_SHARE_VALIDITY_DAYS,
   AgencyShareRole,
+  agencySharePercent,
   agencyShareThreshold as getAgencyShareThreshold,
   agencyShareWindowEndMs,
+  agencyTierLevel,
   computeAgencyShareAmounts,
+  commissionRewardMaturityDiamonds,
+  commissionRewardTermEndMs,
   computeDepositReward,
+  depositTierClaim,
+  depositTermDays,
   DEPOSIT_BONUS_PERCENT,
   DEPOSIT_DAY_MS,
   DEPOSIT_MAX_AMOUNT,
   DEPOSIT_MIN_AMOUNT,
   DEPOSIT_REWARD_WINDOW_DAYS,
   DEPOSIT_TERM_DAYS,
+  MULTI_GUEST_MIN_SESSION_MINUTES,
+  MULTI_GUEST_TERM_DAYS,
+  multiGuestDailyEligibility,
+  multiGuestMaturityDiamonds,
+  multiGuestPackLocked,
+  multiGuestRemainingDays,
+  multiGuestTier,
 } from './depositPolicy';
 import {
   endLiveRoomInTx,
   normalizeSeatCount,
   SUPPORTED_SEAT_COUNTS,
 } from './roomLifecycle';
+import { canActorTransitionRole, isEligibleHostAgency } from './rolePolicy';
 import {
   AccountPromotionRecord,
   AdminAuditRecord,
@@ -76,6 +89,7 @@ import {
   AnnouncementRecord,
   Conversation,
   CreateLiveRoomPayload,
+  CurrencyType,
   DirectMessage,
   GenderOption,
   GiftCatalogItem,
@@ -101,7 +115,7 @@ import {
   rewardDayKey,
   RewardTaskId,
 } from '../rewards/config';
-import type { LuckyGiftBox, LuckyOpenResult, LuckyRollV2 as LuckyRoll } from '../data/luckyGifts';
+import type { LuckyGiftBox, LuckyRollV2 as LuckyRoll } from '../data/luckyGifts';
 import type { RoomCommentKind } from '../types/app';
 
 export const ADMIN_BOOTSTRAP_EMAIL = 'niazskapp@gmail.com';
@@ -110,7 +124,7 @@ export const ADMIN_BOOTSTRAP_EMAILS = [
   'fayselsk@gmail.com',
 ];
 
-export const SUPER_AGENT_BOOTSTRAP_EMAILS = ['ranababu78@gmail.com'];
+export const SP_BOOTSTRAP_EMAILS = ['ranababu78@gmail.com'];
 
 export function isAdminBootstrapEmail(email?: string | null): boolean {
   if (!email) return false;
@@ -119,28 +133,55 @@ export function isAdminBootstrapEmail(email?: string | null): boolean {
 
 export function isSuperAgentBootstrapEmail(email?: string | null): boolean {
   if (!email) return false;
-  return SUPER_AGENT_BOOTSTRAP_EMAILS.includes(email.trim().toLowerCase());
+  return SP_BOOTSTRAP_EMAILS.includes(email.trim().toLowerCase());
 }
 
 export const ADMIN_PLATFORM_ID = '111111';
-export const SUPER_AGENT_PLATFORM_ID = '112200';
+export const SP_PLATFORM_ID = '112200';
 export const USER_PLATFORM_ID_START = 112201;
 
-// The main BD Agent is ONLY platform ID 111112. Every other SUPER_AGENT is a
-// regular Super Agent and is displayed as such.
+const SIGNUP_FULL_MESSAGE =
+  'AddaBuzz is full right now (3,000 members). Please try again later.';
+
+/**
+ * Pre-flight check for the Supabase user cap. Deliberately fail-open: if
+ * the directory API is not deployed/reachable, Firestore signup continues
+ * and the Postgres trigger remains the hard backstop.
+ */
+async function assertSignupCapacity(): Promise<void> {
+  const capacity = await fetchUserCapacity().catch(() => null);
+  if (capacity?.ready && capacity.full) {
+    throw new Error(SIGNUP_FULL_MESSAGE);
+  }
+}
+
+/**
+ * Mirrors a Firestore profile into the Supabase directory after a write.
+ * Fire-and-forget: the directory is a read model, so a mirror failure must
+ * never fail the original profile update.
+ */
+export function mirrorUserToDirectory(uid: string): void {
+  if (!uid) return;
+  void syncUserDirectory(uid).catch(() => {
+    /* ignore — Firestore remains the source of truth */
+  });
+}
+
+// The main BD Agent is a separate role ('BD Agent') with platform ID 111112.
+// Regular Super Agents use 'SP'. They are never conflated.
 export function isBdAgentProfile(user: UserProfile | null | undefined): boolean {
-  return user?.accountType === 'SUPER_AGENT' && user.platformId === '111112';
+  return user?.accountType === 'BD Agent' && user.platformId === '111112';
 }
 
 export function accountRoleLabel(user: UserProfile | null | undefined): string {
   if (!user) return 'User';
   if (isBdAgentProfile(user)) return 'BD Agent';
-  if (user.accountType === 'SUPER_AGENT') return 'SP';
+  if (user.accountType === 'SP') return 'SP';
   if (user.accountType === 'AGENT') return 'Agent';
   return 'User';
 }
 
-export type CoinTransferRole = 'ADMIN' | 'BD_AGENT' | 'SUPER_AGENT' | 'AGENT' | 'USER';
+export type CoinTransferRole = 'ADMIN' | 'BD_AGENT' | 'SP' | 'AGENT' | 'USER';
 
 export function resolveCoinTransferRole(
   user: UserProfile | null | undefined,
@@ -148,17 +189,17 @@ export function resolveCoinTransferRole(
 ): CoinTransferRole {
   if (isAdminUser) return 'ADMIN';
   if (isBdAgentProfile(user)) return 'BD_AGENT';
-  if (user?.accountType === 'SUPER_AGENT') return 'SUPER_AGENT';
+  if (user?.accountType === 'SP') return 'SP';
   if (user?.accountType === 'AGENT') return 'AGENT';
   return 'USER';
 }
 
 /**
- * Allowed coin transfer hierarchy:
- *   Admin      -> BD Agent / Super Agent / Agent  (recipient Trading Balance)
- *   BD Agent   -> Super Agent / Agent             (recipient Trading Balance)
- *   Super Agent-> Agent / User                    (Agent Trading Balance, User Main Balance)
- *   Agent      -> User                            (User Main Balance)
+ * Allowed coin transfer hierarchy (Coins Trading Balance transfer, 100%):
+ *   BD Agent -> SP                            (recipient Coins Trading Balance)
+ *   SP       -> Agent / User                  (recipient Main Balance)
+ *   Agent    -> User                          (recipient Main Balance)
+ *   Admin    -> BD Agent / SP / Agent         (recipient Coins Trading Balance)
  */
 export function canTransferCoinsTo(
   senderRole: CoinTransferRole,
@@ -166,19 +207,69 @@ export function canTransferCoinsTo(
 ): boolean {
   switch (senderRole) {
     case 'ADMIN':
-      return recipient.accountType === 'SUPER_AGENT' || recipient.accountType === 'AGENT';
-    case 'BD_AGENT':
       return (
-        !isBdAgentProfile(recipient) &&
-        (recipient.accountType === 'SUPER_AGENT' || recipient.accountType === 'AGENT')
+        recipient.accountType === 'BD Agent' ||
+        recipient.accountType === 'SP' ||
+        recipient.accountType === 'AGENT'
       );
-    case 'SUPER_AGENT':
+    case 'BD_AGENT':
+      return recipient.accountType === 'SP';
+    case 'SP':
       return recipient.accountType === 'AGENT' || recipient.accountType === 'USER';
     case 'AGENT':
       return recipient.accountType === 'USER';
     default:
       return false;
   }
+}
+
+/**
+ * Where a Coins Trading Balance transfer lands.
+ *   BD Agent -> SP            -> Coins Trading Balance
+ *   SP       -> Agent / User  -> Main Balance
+ *   Agent    -> User          -> Main Balance
+ *   Admin    -> agency wallet -> Coins Trading Balance
+ */
+export function transferDestination(
+  senderRole: CoinTransferRole,
+  recipient: UserProfile
+): 'TRADING' | 'MAIN' {
+  if (senderRole === 'ADMIN') return recipient.accountType === 'USER' ? 'MAIN' : 'TRADING';
+  if (senderRole === 'BD_AGENT') return 'TRADING';
+  return 'MAIN';
+}
+
+/**
+ * Diamonds Withdraw ladder - the target receives at most 97% of the withdrawn
+ * diamonds in its Coins Trading Balance:
+ *   User  -> Agent
+ *   Agent -> SP
+ *   SP    -> BD Agent
+ * The BD Agent sits on top of the ladder and can only self-withdraw.
+ */
+export function canWithdrawDiamondsTo(
+  sender: UserProfile | null | undefined,
+  target: UserProfile | null | undefined
+): boolean {
+  if (!sender || !target) return false;
+  if (sender.uid === target.uid) return false;
+  if (sender.accountType === 'USER') return target.accountType === 'AGENT';
+  if (sender.accountType === 'AGENT') return target.accountType === 'SP';
+  if (sender.accountType === 'SP') return isBdAgentProfile(target);
+  return false;
+}
+
+export function withdrawTargetErrorMessage(sender: UserProfile): string {
+  if (sender.accountType === 'USER') {
+    return 'Users can only withdraw diamonds to an Agent.';
+  }
+  if (sender.accountType === 'AGENT') {
+    return 'Agents can only withdraw diamonds to a Super Agent (SP).';
+  }
+  if (sender.accountType === 'SP') {
+    return 'Super Agents can only withdraw diamonds to the BD Agent.';
+  }
+  return 'You cannot withdraw diamonds to this account.';
 }
 
 async function nextUserPlatformId(): Promise<string> {
@@ -225,6 +316,7 @@ export async function registerWithEmailPassword(
   password: string,
   displayName?: string
 ): Promise<User> {
+  await assertSignupCapacity();
   const result = await createUserWithEmailAndPassword(
     auth,
     email.trim(),
@@ -349,6 +441,22 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
   }
 }
 
+export async function fetchAgencyBinding(uid: string): Promise<{
+  superAgentUid: string;
+  hostAgencyUid: string;
+  isHost: boolean;
+  agentId: string;
+}> {
+  const snap = await getDoc(doc(db, 'users', uid));
+  const d = snap.exists() ? snap.data() : {};
+  return {
+    superAgentUid: String(d.superAgentUid ?? ''),
+    hostAgencyUid: String(d.hostAgencyUid ?? ''),
+    isHost: d.isHost === true,
+    agentId: String(d.agentId ?? ''),
+  };
+}
+
 export function subscribeUserProfile(
   uid: string,
   onProfile: (profile: UserProfile) => void,
@@ -423,6 +531,7 @@ export async function changeUsername(
       batch.delete(doc(db, 'usernames', current));
     }
     await batch.commit();
+    mirrorUserToDirectory(uid);
     return next;
   } catch (error) {
     if (error instanceof Error && error.message.includes('already taken')) throw error;
@@ -551,6 +660,12 @@ export async function completeUserOnboarding(
   const isAdminBoot =
     isAdminBootstrapEmail(firebaseUser.email) && firebaseUser.emailVerified;
 
+  // Bootstrap admin / BD Agent accounts may always be provisioned; normal
+  // signups stop at the 3,000-member directory cap.
+  if (!isBootstrappedSuperAgent && !isAdminBoot) {
+    await assertSignupCapacity();
+  }
+
   const platformId = isAdminBoot
     ? '111111'
     : isBootstrappedSuperAgent
@@ -578,7 +693,7 @@ export async function completeUserOnboarding(
     bio: 'Connect • Stream • Chat • Enjoy',
     country,
     gender: input.gender,
-    accountType: isBootstrappedSuperAgent ? 'SUPER_AGENT' : 'USER',
+    accountType: isBootstrappedSuperAgent ? 'BD Agent' : 'USER',
     avatarColor: '#6366F1',
     coverGradient: 'linear-gradient(135deg, #3B0764 0%, #1E3A8A 60%, #09090E 100%)',
     followersCount: 0,
@@ -651,6 +766,7 @@ export async function completeUserOnboarding(
   if (!created) {
     throw new Error('Failed to load newly created profile.');
   }
+  mirrorUserToDirectory(firebaseUser.uid);
   return created;
 }
 
@@ -666,6 +782,7 @@ export async function updateOwnProfile(
     coverUrl?: string;
     superAgentUid?: string;
     hostAgencyUid?: string;
+    isHost?: boolean;
   }
 ): Promise<void> {
   const path = `users/${uid}`;
@@ -681,40 +798,115 @@ export async function updateOwnProfile(
 
     if (updates.superAgentUid !== undefined) {
       const agentUid = updates.superAgentUid.trim();
+      const lockRef = doc(db, 'hostAssignments', uid);
+      const memberRef = doc(db, 'agencyMembers', `${agentUid}_${uid}`);
+      let lockMemberType = 'HOST';
+      // The signed-in user's own public fields, used for the member record.
+      const selfUserSnap = await getDoc(doc(db, 'users', uid));
+      const selfData = selfUserSnap.exists() ? selfUserSnap.data() : {};
+      const currentUserPlatformId = String(selfData.platformId ?? uid).trim() || uid;
+      const currentUserUsername = String(selfData.username ?? uid).trim() || uid;
+      const currentUserDisplayName = String(selfData.displayName ?? currentUserUsername).trim() || currentUserUsername;
       if (!agentUid) {
         payload.superAgentUid = '';
         payload.hostAgencyUid = '';
+        payload.isHost = false;
       } else {
         if (agentUid === uid) throw new Error('You cannot add yourself as your agent.');
+        if (String(selfData.accountType ?? '') !== 'USER') {
+          throw new Error('Only User accounts can bind to an agency as a Host.');
+        }
         const agentProfile = await fetchUserProfile(agentUid);
-        const eligible =
-          agentProfile &&
-          (agentProfile.accountType === 'AGENT' ||
-            agentProfile.accountType === 'SUPER_AGENT' ||
-            agentProfile.isHost === true);
+        // A User can join an SP or Agent as a Host.
+        const eligible = Boolean(agentProfile && isEligibleHostAgency(agentProfile.accountType));
         if (!agentProfile || !eligible) {
-          throw new Error('This user is not an Agent, SP, or Host.');
+          throw new Error('This user is not an SP or Agent.');
         }
-        // Check if user already has an agent/host assigned
-        const currentUserProfile = await fetchUserProfile(uid);
-        const alreadyHasAgent = currentUserProfile?.superAgentUid !== undefined;
-        const alreadyHasHost = currentUserProfile?.hostAgencyUid !== undefined;
-        if (alreadyHasAgent || alreadyHasHost) {
-          throw new Error(
-            `This user already has ${alreadyHasHost ? 'a host' : 'an agent'} assigned (${alreadyHasHost ? currentUserProfile.hostAgencyUid : currentUserProfile.superAgentUid}). ` +
-            'Contact the current agent/host to remove the assignment before changing.'
-          );
-        }
+        // Entering the ID makes THIS user a Host of that agency.
         payload.superAgentUid = agentUid;
-        payload.hostAgencyUid = agentProfile.isHost ? agentUid : '';
+        payload.hostAgencyUid = agentUid;
+        payload.isHost = true;
+        lockMemberType = 'HOST';
       }
+
+      // The Host <-> agency lock and the agency member record are written in
+      // the SAME transaction as the profile, so the rules can verify that a
+      // second agency never takes over this host.
+      await runTransaction(db, async (tx) => {
+        const [lockSnap, profileSnap] = await Promise.all([
+          tx.get(lockRef),
+          tx.get(doc(db, 'users', uid)),
+        ]);
+        if (agentUid) {
+          if (lockSnap.exists()) {
+            const lockAgency = String(lockSnap.data().agencyUid ?? '');
+            if (lockAgency && lockAgency !== agentUid) {
+              throw new Error(
+                `This host is already assigned to another agency (${lockAgency}). ` +
+                  'The current SP/Agent must remove the assignment first.'
+              );
+            }
+          }
+          const profile = profileSnap.data() || {};
+          const currentAgency = String(profile.superAgentUid ?? '') || String(profile.hostAgencyUid ?? '');
+          if (currentAgency && currentAgency !== agentUid) {
+            throw new Error(
+              `This host is already assigned to another agency (${currentAgency}). ` +
+                'The current SP/Agent must remove the assignment first.'
+            );
+          }
+          tx.update(doc(db, 'users', uid), payload);
+          if (lockSnap.exists()) {
+            tx.update(lockRef, { memberType: 'HOST', updatedAt: serverTimestamp() });
+          } else {
+            tx.set(lockRef, {
+              hostUid: uid,
+              agencyUid: agentUid,
+              memberType: lockMemberType,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+          // Keep the agency roster in sync so SP/Agent tracking works.
+          tx.set(
+            memberRef,
+            {
+              id: `${agentUid}_${uid}`,
+              superAgentUid: agentUid,
+              memberUid: uid,
+              memberPlatformId: currentUserPlatformId,
+              memberUsername: currentUserUsername,
+              memberDisplayName: currentUserDisplayName,
+              memberType: 'HOST',
+              commissionRate: 0.1,
+              createdAt: serverTimestamp(),
+              createdAtMillis: Date.now(),
+            },
+            { merge: true }
+          );
+        } else {
+          const profile = profileSnap.data() || {};
+          const previousAgency =
+            String(profile.superAgentUid ?? '') || String(profile.hostAgencyUid ?? '');
+          tx.update(doc(db, 'users', uid), payload);
+          if (lockSnap.exists()) tx.delete(lockRef);
+          if (previousAgency) {
+            tx.delete(doc(db, 'agencyMembers', `${previousAgency}_${uid}`));
+          }
+        }
+      });
+      mirrorUserToDirectory(uid);
+      return;
     }
     await updateDoc(doc(db, 'users', uid), payload);
+    mirrorUserToDirectory(uid);
   } catch (error) {
     if (
       error instanceof Error &&
       (error.message.startsWith('You cannot add yourself') ||
-        error.message.startsWith('This user is not'))
+        error.message.startsWith('This user is not') ||
+        error.message.startsWith('Only User accounts') ||
+        error.message.startsWith('This host is already'))
     ) {
       throw error;
     }
@@ -747,6 +939,7 @@ export async function updateUserCosmetics(
       .map((id) => clampStr(id, 48));
   try {
     await updateDoc(doc(db, 'users', uid), payload);
+    mirrorUserToDirectory(uid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
   }
@@ -818,6 +1011,35 @@ export async function heartbeatLiveRoom(roomId: string): Promise<void> {
   await updateDoc(doc(db, 'liveRooms', roomId), { updatedAt: serverTimestamp() });
 }
 
+function mapUserProfileDoc(d: DocumentData): UserProfile {
+  return {
+    uid: String(d.uid),
+    platformId: String(d.platformId),
+    username: String(d.username),
+    displayName: String(d.displayName),
+    bio: String(d.bio ?? ''),
+    country: String(d.country ?? 'USA'),
+    gender: (d.gender as GenderOption) ?? 'Prefer not to say',
+    accountType: d.accountType,
+    avatarColor: String(d.avatarColor ?? '#6366F1'),
+    coverGradient: String(
+      d.coverGradient ?? 'linear-gradient(135deg, #2E1065 0%, #1E3A8A 100%)'
+    ),
+    avatarUrl: d.avatarUrl ? String(d.avatarUrl) : undefined,
+    coverUrl: d.coverUrl ? String(d.coverUrl) : undefined,
+    followersCount: Number(d.followersCount ?? 0),
+    followingCount: Number(d.followingCount ?? 0),
+    visitorsCount: Number(d.visitorsCount ?? 0),
+    isOnline: Boolean(d.isOnline ?? false),
+    showPresence: Boolean(d.showPresence ?? true),
+    lastActiveLabel: String(d.lastActiveLabel ?? 'Active'),
+    isNewCreator: Boolean(d.isNewCreator ?? false),
+    isSuspended: Boolean(d.isSuspended ?? false),
+    frameId: d.frameId ? String(d.frameId) : undefined,
+    nameFrameId: d.nameFrameId ? String(d.nameFrameId) : undefined,
+  };
+}
+
 export function subscribePublicUsers(
   onData: (users: UserProfile[]) => void,
   onError?: (err: Error) => void
@@ -830,35 +1052,45 @@ export function subscribePublicUsers(
   return listenWithRetry(
     q,
     (snapshot) => {
-      const list: UserProfile[] = snapshot.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          uid: String(d.uid),
-          platformId: String(d.platformId),
-          username: String(d.username),
-          displayName: String(d.displayName),
-          bio: String(d.bio ?? ''),
-          country: String(d.country ?? 'USA'),
-          gender: (d.gender as GenderOption) ?? 'Prefer not to say',
-          accountType: d.accountType,
-          avatarColor: String(d.avatarColor ?? '#6366F1'),
-          coverGradient: String(
-            d.coverGradient ?? 'linear-gradient(135deg, #2E1065 0%, #1E3A8A 100%)'
-          ),
-          avatarUrl: d.avatarUrl ? String(d.avatarUrl) : undefined,
-          coverUrl: d.coverUrl ? String(d.coverUrl) : undefined,
-          followersCount: Number(d.followersCount ?? 0),
-          followingCount: Number(d.followingCount ?? 0),
-          visitorsCount: Number(d.visitorsCount ?? 0),
-          isOnline: Boolean(d.isOnline ?? false),
-          showPresence: Boolean(d.showPresence ?? true),
-          lastActiveLabel: String(d.lastActiveLabel ?? 'Active'),
-          isNewCreator: Boolean(d.isNewCreator ?? false),
-          isSuspended: Boolean(d.isSuspended ?? false),
-          frameId: d.frameId ? String(d.frameId) : undefined,
-          nameFrameId: d.nameFrameId ? String(d.nameFrameId) : undefined,
-        };
-      });
+      onData(snapshot.docs.map((docSnap) => mapUserProfileDoc(docSnap.data())));
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'users');
+      } catch (e) {
+        if (onError && e instanceof Error) onError(e);
+      }
+    }
+  );
+}
+
+/**
+ * Full agency roster (BD Agents, Super Agents, Agents) for withdrawal
+ * target pickers — NOT capped at the public directory's 60-user slice.
+ * Both filters are equality-type, so no composite index is required.
+ */
+export function subscribeAgencyAccounts(
+  onData: (agents: UserProfile[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'users'),
+    where('accountType', 'in', ['AGENT', 'SP', 'BD Agent']),
+    where('isSuspended', '==', false),
+    limit(500)
+  );
+  return listenWithRetry(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs
+        .map((docSnap) => mapUserProfileDoc(docSnap.data()))
+        .sort((a, b) => {
+          const rank = (u: UserProfile) =>
+            isBdAgentProfile(u) ? 0 : u.accountType === 'SP' ? 1 : 2;
+          return (
+            rank(a) - rank(b) || a.displayName.localeCompare(b.displayName)
+          );
+        });
       onData(list);
     },
     (error) => {
@@ -1190,7 +1422,11 @@ export async function updateRoomSettingsDoc(
       }
 
       if (updates.seatCount !== undefined) {
-        const next = normalizeSeatCount(updates.seatCount);
+        // 14/20 seat rooms are disabled for now ("Soon"). Only 8 seats.
+        if (Number(updates.seatCount) !== 8) {
+          throw new Error('14/20 seat rooms are coming soon.');
+        }
+        const next = 8;
         const current = normalizeSeatCount(data.seatCount);
         if (next !== current) {
           if (next > current) {
@@ -1233,6 +1469,7 @@ export async function updateRoomSettingsDoc(
       (error.message.startsWith('Room not') ||
         error.message.startsWith('Only the host') ||
         error.message.startsWith('Only live rooms') ||
+        error.message.startsWith('14/20 seat') ||
         error.message.startsWith('Remove guests'))
     ) {
       throw error;
@@ -1905,6 +2142,22 @@ export interface GiftRecipient {
   displayName: string;
 }
 
+/**
+ * Chat announcement for a settled gift. The ROOM path posts this into the
+ * room chat; the CONVERSATION (DM) path hands it to the caller, because DM
+ * threads live in Supabase and have no Firestore conversation document.
+ */
+export interface GiftAnnouncement {
+  text: string;
+  giftId: string;
+  giftName: string;
+  giftCurrency: CurrencyType;
+  giftAmount: number;
+  giftRecipientUid: string;
+  giftRecipientName: string;
+  giftRecipientDiamonds: number;
+}
+
 export type GiftContext = {
   type: 'ROOM' | 'CONVERSATION';
   id: string;
@@ -1915,7 +2168,7 @@ export async function sendVirtualGiftTransaction(
   sender: UserProfile,
   recipient: GiftRecipient,
   gift: GiftCatalogItem
-): Promise<{ recipientDiamonds: number }> {
+): Promise<{ recipientDiamonds: number; announcement: GiftAnnouncement }> {
   return sendGiftTransactionCore(context, sender, recipient, gift);
 }
 
@@ -1925,7 +2178,7 @@ export async function sendLuckyGiftTransaction(
   recipient: GiftRecipient,
   box: LuckyGiftBox,
   roll: LuckyRoll
-): Promise<{ recipientDiamonds: number }> {
+): Promise<{ recipientDiamonds: number; announcement: GiftAnnouncement }> {
   const gift: GiftCatalogItem = {
     giftId: box.giftId,
     name: `${box.name} ×${roll.multiplier}`,
@@ -1941,49 +2194,11 @@ export async function sendLuckyGiftTransaction(
   });
 }
 
-function friendlyLuckyError(error: unknown): string {
-  const err = error as { code?: string; message?: string };
-  const code = err?.code ?? '';
-  const message = err?.message?.replace(/^FirebaseError:\s*/i, '') ?? '';
-  if (code.includes('unauthenticated')) {
-    return 'Sign in to open a Lucky gift.';
-  }
-  if (code.includes('not-found') || code.includes('unavailable')) {
-    return 'Lucky opens are temporarily unavailable. Please try again later.';
-  }
-  return message || 'Unable to open the Lucky gift.';
-}
-
 /**
- * Server-authoritative Lucky open. The `openLuckyGift` callable reads the box
- * price from its own catalog, rolls the outcome and writes the wallets,
- * receipt and room message in one transaction. The client never sees or sends
- * the random roll, so a modified client cannot forge a jackpot.
+ * Sends a gift (or a Lucky open) and settles every wallet movement in one
+ * Firestore transaction. The gift receipt written here is the security anchor
+ * for the wallet credits the rules allow.
  */
-export async function openLuckyGiftTransaction(
-  roomId: string,
-  box: LuckyGiftBox,
-  recipientUid: string,
-  requestId: string
-): Promise<LuckyOpenResult> {
-  const callable = httpsCallable<
-    { roomId: string; boxId: string; recipientUid: string; requestId: string },
-    LuckyOpenResult
-  >(functions, 'openLuckyGift');
-
-  try {
-    const response = await callable({
-      roomId,
-      boxId: box.giftId,
-      recipientUid,
-      requestId,
-    });
-    return response.data;
-  } catch (error) {
-    throw new Error(friendlyLuckyError(error));
-  }
-}
-
 type LuckyReceiptExtras = { luckyValue: number; luckyMultiplier: number };
 
 async function sendGiftTransactionCore(
@@ -1992,7 +2207,7 @@ async function sendGiftTransactionCore(
   recipient: GiftRecipient,
   gift: GiftCatalogItem,
   lucky?: LuckyReceiptExtras
-): Promise<{ recipientDiamonds: number }> {
+): Promise<{ recipientDiamonds: number; announcement: GiftAnnouncement }> {
   if (recipient.uid === sender.uid) {
     throw new Error('You cannot send a gift to yourself.');
   }
@@ -2005,14 +2220,15 @@ async function sendGiftTransactionCore(
   const senderTxRef = doc(db, 'wallets', sender.uid, 'transactions', senderTxId);
   const recipientTxRef = doc(db, 'wallets', recipient.uid, 'transactions', recipientTxId);
   const eventRef = doc(db, 'giftEvents', eventId);
+  // Only the ROOM chat announcement is written from Firestore. DM threads are
+  // owned by Supabase now (conversation ids are Supabase UUIDs), so there is no
+  // Firestore `conversations/{id}` document to write into — attempting it made
+  // the whole gift transaction fail with PERMISSION_DENIED. The DM caller
+  // posts the announcement through the DM API after the wallet settles.
   const msgId = `msg_gift_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const msgRef =
     context.type === 'ROOM'
       ? doc(db, 'liveRooms', context.id, 'messages', msgId)
-      : doc(db, 'conversations', context.id, 'messages', msgId);
-  const conversationRef =
-    context.type === 'CONVERSATION'
-      ? doc(db, 'conversations', context.id)
       : null;
 
   // Recipient always receives 2% of the gift price as Diamonds (deterministic).
@@ -2024,19 +2240,46 @@ async function sendGiftTransactionCore(
     ? `Opened ${gift.name} · won ${lucky.luckyValue.toLocaleString()} Coins · @${recipient.username} +${recipientDiamonds.toLocaleString()} Diamonds`
     : `Sent ${gift.name} to @${recipient.username} (+${recipientDiamonds.toLocaleString()} Diamonds)`;
 
+  // Shared fields for the chat / DM announcement of the gift.
+  const giftMessageFields = {
+    isGiftEvent: true,
+    giftId: gift.giftId,
+    giftName: gift.name,
+    giftCurrency: gift.currency,
+    giftAmount: gift.price,
+    giftRecipientUid: recipient.uid,
+    giftRecipientName: clampStr(recipient.displayName || recipient.username, 64),
+    giftRecipientDiamonds: recipientDiamonds,
+  };
+
+  // The DM announcement is handed back to the caller: DM threads live in
+  // Supabase, so the chat notice is posted through the DM API once the wallet
+  // transaction has settled.
+  const announcement: GiftAnnouncement = {
+    text: giftMessage,
+    giftId: gift.giftId,
+    giftName: gift.name,
+    giftCurrency: gift.currency,
+    giftAmount: gift.price,
+    giftRecipientUid: recipient.uid,
+    giftRecipientName: giftMessageFields.giftRecipientName,
+    giftRecipientDiamonds: recipientDiamonds,
+  };
+
   try {
     await runTransaction(db, async (tx) => {
       // All reads must happen before the first write in a Firestore transaction.
-      const [walletSnap, recipientWalletSnap, recipientUserSnap] = await Promise.all([
+      // Only the sender's own wallet and the public recipient profile are
+      // read: a plain USER is not allowed to read another user's wallet, and
+      // doing so aborted every gift with PERMISSION_DENIED. Credits are applied
+      // with increment(); the rules validate the exact delta against the gift
+      // receipt written below.
+      const [walletSnap, recipientUserSnap] = await Promise.all([
         tx.get(senderWalletRef),
-        tx.get(recipientWalletRef),
         tx.get(doc(db, 'users', recipient.uid)),
       ]);
 
       if (!walletSnap.exists()) throw new Error('Wallet not initialized.');
-      if (!recipientWalletSnap.exists()) {
-        throw new Error('Recipient wallet is not initialized.');
-      }
 
       const w = walletSnap.data();
       const coins = Number(w.coinBalance ?? 0);
@@ -2054,7 +2297,6 @@ async function sendGiftTransactionCore(
       let commissionAmount = 0;
       let commissionRate = 0;
       let commissionWalletRef: DocumentReference | null = null;
-      let commissionBalance = 0;
 
       if (recipientUserSnap.exists()) {
         const rData = recipientUserSnap.data();
@@ -2068,15 +2310,10 @@ async function sendGiftTransactionCore(
           // 5% for agents, 10% for hosts.
           const ratePct = rData.accountType === 'AGENT' ? 5 : 10;
           const amount = Math.max(1, Math.floor((gift.price * ratePct) / 100));
-          const agencyWalletRef = doc(db, 'wallets', agencyUid);
-          const agencyWalletSnap = await tx.get(agencyWalletRef);
-          if (agencyWalletSnap.exists()) {
-            commissionUid = agencyUid;
-            commissionAmount = amount;
-            commissionRate = ratePct;
-            commissionWalletRef = agencyWalletRef;
-            commissionBalance = Number(agencyWalletSnap.data().diamondBalance ?? 0);
-          }
+          commissionUid = agencyUid;
+          commissionAmount = amount;
+          commissionRate = ratePct;
+          commissionWalletRef = doc(db, 'wallets', agencyUid);
         }
       }
 
@@ -2119,11 +2356,9 @@ async function sendGiftTransactionCore(
         });
       }
 
-      // 2. Credit the recipient with Diamonds.
-      const recipientWalletData = recipientWalletSnap.data();
-      const curRecipientDiamonds = Number(recipientWalletData.diamondBalance ?? 0);
+      // 2. Credit the recipient with Diamonds (no prior wallet read needed).
       tx.update(recipientWalletRef, {
-        diamondBalance: curRecipientDiamonds + recipientDiamonds,
+        diamondBalance: increment(recipientDiamonds),
         lastGiftEventId: eventId,
         updatedAt: serverTimestamp(),
       });
@@ -2143,7 +2378,7 @@ async function sendGiftTransactionCore(
       if (commissionUid && commissionAmount > 0 && commissionWalletRef) {
         const commissionTxId = `tx_c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         tx.update(commissionWalletRef, {
-          diamondBalance: commissionBalance + commissionAmount,
+          diamondBalance: increment(commissionAmount),
           lastGiftEventId: eventId,
           updatedAt: serverTimestamp(),
         });
@@ -2209,20 +2444,24 @@ async function sendGiftTransactionCore(
         createdAt: serverTimestamp(),
       });
 
-      const giftMessageFields = {
-        isGiftEvent: true,
-        giftId: gift.giftId,
-        giftName: gift.name,
-        giftCurrency: gift.currency,
-        giftAmount: gift.price,
-        giftRecipientUid: recipient.uid,
-        giftRecipientName: clampStr(recipient.displayName || recipient.username, 64),
-        giftRecipientDiamonds: recipientDiamonds,
-      };
+      // 5. The direct-message announcement is NOT written from Firestore.
+      //    DM threads are owned by Supabase now (their conversation ids are
+      //    Supabase UUIDs, not Firestore `conv_*` ids), so there is no parent
+      //    `conversations/{id}` document for the rules to check membership
+      //    against — the write was denied and rolled back the whole gift.
+      //    The DM notice is posted through the DM API after the wallet has
+      //    settled (see the returned `announcement`).
+    });
 
-      // 5. Gift message in the room chat or the direct-message thread.
-      if (context.type === 'ROOM') {
-        tx.set(msgRef, {
+    // 6. Best-effort ROOM chat announcement. The chat write has its own
+    //    permission rules (the room must still be LIVE and viewable), so it is
+    //    deliberately kept OUT of the wallet transaction: a closed room, a
+    //    deleted room or a lost view permission must never roll back a gift
+    //    that already moved Coins/Diamonds. A failed chat write is logged, it
+    //    does not turn a settled gift into a failed one.
+    if (context.type === 'ROOM' && msgRef) {
+      try {
+        await setDoc(msgRef, {
           id: msgId,
           roomId: context.id,
           uid: sender.uid,
@@ -2233,24 +2472,15 @@ async function sendGiftTransactionCore(
           ...giftMessageFields,
           createdAt: serverTimestamp(),
         });
-      } else {
-        tx.set(msgRef, {
-          id: msgId,
-          senderUid: sender.uid,
-          memberUids: [sender.uid, recipient.uid].sort(),
-          text: clampStr(giftMessage, 1000),
-          ...giftMessageFields,
-          createdAt: serverTimestamp(),
-        });
-        if (conversationRef) {
-          tx.update(conversationRef, {
-            lastMessageText: clampStr(giftMessage, 500),
-            updatedAt: serverTimestamp(),
-          });
-        }
+      } catch (messageError) {
+        console.warn(
+          'Gift settled, but the room chat message could not be posted:',
+          messageError
+        );
       }
-    });
-    return { recipientDiamonds };
+    }
+
+    return { recipientDiamonds, announcement };
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('Insufficient')) {
       throw error;
@@ -2347,7 +2577,11 @@ export async function gameCoinCredit(
         if (existing.exists()) return;
         if (!walletSnap.exists()) throw new Error('Wallet not initialized.');
         const coins = Number(walletSnap.data().coinBalance ?? 0);
-        tx.update(walletRef, { coinBalance: coins + amount, updatedAt: serverTimestamp() });
+        tx.update(walletRef, {
+          coinBalance: coins + amount,
+          lastGameTxId: txId,
+          updatedAt: serverTimestamp(),
+        });
         tx.set(txRef, {
           transactionId: txId,
           uid,
@@ -2372,659 +2606,6 @@ export async function gameCoinCredit(
   handleFirestoreError(lastError, OperationType.WRITE, `wallets/${uid}`);
 }
 
-// ---------------------------------------------------------------------------
-// Fruit Manor — one shared board for every player.
-// The round, phase clock and result live in a single document and a short
-// leader lease decides which client advances them. Bets are public documents
-// so every player sees the whole pool; each player settles only their own bets.
-// ---------------------------------------------------------------------------
-
-export type SharedBoardPhase =
-  | 'SCHEDULED'
-  | 'OPEN'
-  | 'LOCKED'
-  | 'DRAWN'
-  | 'SETTLING'
-  | 'SETTLED'
-  | 'VOIDED';
-
-export interface SharedBoard {
-  roundId: string;
-  seq: number;
-  configVersion: string;
-  phase: SharedBoardPhase;
-  phaseEndsAt: number;
-  resultFruitId: string | null;
-  recentResults: { roundId: string; seq: number; fruitId: string }[];
-  leaderUid: string;
-  leaderLeaseUntil: number;
-}
-
-export interface SharedBet {
-  betId: string;
-  roundId: string;
-  uid: string;
-  username: string;
-  fruitId: string;
-  stake: number;
-  multiplier: number;
-  status: 'ACCEPTED' | 'WON' | 'LOST' | 'REFUNDED';
-  payout: number;
-  debitRef: string;
-  creditRef?: string;
-  createdAt: number;
-}
-
-export interface SharedBoardPatch {
-  roundId?: string;
-  seq?: number;
-  phase?: SharedBoardPhase;
-  phaseEndsAt?: number;
-  resultFruitId?: string | null;
-  recentResults?: { roundId: string; seq: number; fruitId: string }[];
-}
-
-const BOARD_PATH = ['fruitManor', 'board'] as const;
-export const FRUIT_MANOR_LEADER_LEASE_MS = 12000;
-
-function toMillis(value: unknown): number {
-  return value instanceof Timestamp ? value.toMillis() : 0;
-}
-
-function mapBoard(d: Record<string, unknown>): SharedBoard {
-  return {
-    roundId: String(d.roundId ?? ''),
-    seq: Number(d.seq ?? 0),
-    configVersion: String(d.configVersion ?? ''),
-    phase: (String(d.phase ?? 'SCHEDULED') as SharedBoardPhase) ?? 'SCHEDULED',
-    phaseEndsAt: toMillis(d.phaseEndsAt),
-    resultFruitId: typeof d.resultFruitId === 'string' ? d.resultFruitId : null,
-    recentResults: Array.isArray(d.recentResults)
-      ? (d.recentResults as { roundId: string; seq: number; fruitId: string }[]).map((r) => ({
-          roundId: String(r.roundId),
-          seq: Number(r.seq),
-          fruitId: String(r.fruitId),
-        }))
-      : [],
-    leaderUid: String(d.leaderUid ?? ''),
-    leaderLeaseUntil: toMillis(d.leaderLeaseUntil),
-  };
-}
-
-export function subscribeFruitManorBoard(
-  onBoard: (board: SharedBoard | null) => void,
-  onError?: (message: string) => void
-): Unsubscribe {
-  return listenWithRetry(
-    doc(db, BOARD_PATH[0], BOARD_PATH[1]),
-    (snap) => onBoard(snap.exists() ? mapBoard(snap.data() as Record<string, unknown>) : null),
-    (error) => {
-      onError?.(error instanceof Error ? error.message : String(error));
-      handleFirestoreError(error, OperationType.GET, 'fruitManor/board');
-    }
-  );
-}
-
-export function subscribeFruitManorBets(
-  roundId: string,
-  onBets: (bets: SharedBet[]) => void,
-  onError?: (message: string) => void
-): Unsubscribe {
-  return listenWithRetry(
-    query(collection(db, 'fruitManorBets'), where('roundId', '==', roundId)),
-    (snap) => {
-      const list = snap.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          betId: String(d.betId ?? docSnap.id),
-          roundId: String(d.roundId ?? ''),
-          uid: String(d.uid ?? ''),
-          username: String(d.username ?? ''),
-          fruitId: String(d.fruitId ?? ''),
-          stake: Number(d.stake ?? 0),
-          multiplier: Number(d.multiplier ?? 0),
-          status: (String(d.status ?? 'ACCEPTED') as SharedBet['status']) ?? 'ACCEPTED',
-          payout: Number(d.payout ?? 0),
-          debitRef: String(d.debitRef ?? ''),
-          creditRef: d.creditRef ? String(d.creditRef) : undefined,
-          createdAt: toMillis(d.createdAt),
-        };
-      });
-      list.sort((a, b) => a.createdAt - b.createdAt);
-      onBets(list);
-    },
-    (error) => {
-      onError?.(error instanceof Error ? error.message : String(error));
-      handleFirestoreError(error, OperationType.LIST, 'fruitManorBets');
-    }
-  );
-}
-
-/**
- * Become the round leader when the current lease is free or expired.
- * Also seeds the very first board document, so whoever opens the game first
- * starts the shared clock for everybody else.
- */
-export async function claimFruitManorLeadership(
-  uid: string,
-  initial: { roundId: string; seq: number; configVersion: string; phaseEndsAtMs: number }
-): Promise<boolean> {
-  const boardRef = doc(db, BOARD_PATH[0], BOARD_PATH[1]);
-  try {
-    return await runTransaction(db, async (tx) => {
-      const snap = await tx.get(boardRef);
-      const now = Date.now();
-      if (!snap.exists()) {
-        tx.set(boardRef, {
-          roundId: initial.roundId,
-          seq: initial.seq,
-          configVersion: initial.configVersion,
-          phase: 'SCHEDULED',
-          phaseEndsAt: Timestamp.fromMillis(initial.phaseEndsAtMs),
-          resultFruitId: null,
-          recentResults: [],
-          leaderUid: uid,
-          leaderLeaseUntil: Timestamp.fromMillis(now + FRUIT_MANOR_LEADER_LEASE_MS),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        return true;
-      }
-      const d = snap.data();
-      const leaseUntil = toMillis(d.leaderLeaseUntil);
-      if (String(d.leaderUid) !== uid && leaseUntil > now) return false;
-      tx.update(boardRef, {
-        leaderUid: uid,
-        leaderLeaseUntil: Timestamp.fromMillis(now + FRUIT_MANOR_LEADER_LEASE_MS),
-        updatedAt: serverTimestamp(),
-      });
-      return true;
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'fruitManor/board');
-  }
-}
-
-export async function advanceFruitManorBoard(
-  uid: string,
-  expectedRoundId: string,
-  expectedPhase: SharedBoardPhase,
-  patch: SharedBoardPatch
-): Promise<boolean> {
-  const boardRef = doc(db, BOARD_PATH[0], BOARD_PATH[1]);
-  try {
-    return await runTransaction(db, async (tx) => {
-      const snap = await tx.get(boardRef);
-      if (!snap.exists()) return false;
-      const d = snap.data();
-      if (String(d.leaderUid) !== uid) return false;
-      if (String(d.roundId) !== expectedRoundId) return false;
-      if (String(d.phase) !== expectedPhase) return false;
-      const next: Record<string, unknown> = { updatedAt: serverTimestamp() };
-      if (patch.roundId !== undefined) next.roundId = patch.roundId;
-      if (patch.seq !== undefined) next.seq = patch.seq;
-      if (patch.phase !== undefined) next.phase = patch.phase;
-      if (patch.phaseEndsAt !== undefined) next.phaseEndsAt = Timestamp.fromMillis(patch.phaseEndsAt);
-      if (patch.resultFruitId !== undefined) next.resultFruitId = patch.resultFruitId;
-      if (patch.recentResults !== undefined) next.recentResults = patch.recentResults;
-      tx.update(boardRef, next);
-      return true;
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'fruitManor/board');
-  }
-}
-
-export async function createFruitManorBet(bet: {
-  betId: string;
-  roundId: string;
-  uid: string;
-  username: string;
-  fruitId: string;
-  stake: number;
-  multiplier: number;
-  debitRef: string;
-}): Promise<void> {
-  try {
-    await setDoc(doc(db, 'fruitManorBets', bet.betId), {
-      ...bet,
-      status: 'ACCEPTED',
-      payout: 0,
-      createdAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `fruitManorBets/${bet.betId}`);
-  }
-}
-
-export async function resolveFruitManorBet(
-  betId: string,
-  status: 'WON' | 'LOST' | 'REFUNDED',
-  payout: number,
-  creditRef?: string
-): Promise<void> {
-  try {
-    await updateDoc(doc(db, 'fruitManorBets', betId), {
-      status,
-      payout,
-      ...(creditRef ? { creditRef } : {}),
-      settledAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `fruitManorBets/${betId}`);
-  }
-}
-
-/**
- * Fruit Manor: debit the stake and record the bet slip in ONE transaction.
- *
- * Doing these as two round-trips made confirmations slow and opened a race
- * window where the shared round clock flipped to LOCKED between the debit
- * and the bet write — the stake was refunded and the bet missed. Atomic here
- * means the phase check, the debit and the bet slip commit together, or
- * nothing does (no refund path, no lost bets).
- */
-export async function placeFruitManorBetAtomic(params: {
-  betId: string;
-  uid: string;
-  username: string;
-  fruitId: string;
-  fruitLabel: string;
-  stake: number;
-  multiplier: number;
-  idempotencyKey: string;
-}): Promise<{ debitRef: string; roundId: string }> {
-  const {
-    betId,
-    uid,
-    username,
-    fruitId,
-    fruitLabel,
-    stake,
-    multiplier,
-    idempotencyKey,
-  } = params;
-  const txId = gameTxDocId(idempotencyKey);
-  const walletRef = doc(db, 'wallets', uid);
-  const txRef = doc(db, 'wallets', uid, 'transactions', txId);
-  const betRef = doc(db, 'fruitManorBets', betId);
-  const boardRef = doc(db, 'fruitManor', 'board');
-
-  let lastError: unknown;
-  for (let attempt = 1; attempt <= GAME_TX_MAX_ATTEMPTS; attempt += 1) {
-    try {
-      const committedRoundId = await runTransaction(db, async (tx) => {
-        const [walletSnap, boardSnap, existingBet, existingTx] = await Promise.all([
-          tx.get(walletRef),
-          tx.get(boardRef),
-          tx.get(betRef),
-          tx.get(txRef),
-        ]);
-        // Idempotent replay: this bet is already fully recorded.
-        if (existingBet.exists() || existingTx.exists()) {
-          return String(existingBet.data()?.roundId ?? '');
-        }
-
-        if (!walletSnap.exists()) throw new Error('Wallet not initialized.');
-        const boardData = boardSnap.data();
-        if (!boardData) throw new Error('Connecting to the shared board — try again in a moment.');
-        if (boardData.phase !== 'OPEN') throw new Error('Betting is closed for this round.');
-
-        // The SERVER's current round is authoritative — the client snapshot
-        // may lag the leader by a round, which must never reject a bet.
-        const serverRoundId = String(boardData.roundId ?? '');
-
-        const coins = Number(walletSnap.data().coinBalance ?? 0);
-        if (coins < stake) {
-          throw new Error(`Insufficient Coins (need ${stake.toLocaleString('en-US')}).`);
-        }
-
-        const reason = `Fruit Manor bet ${serverRoundId} — ${fruitLabel}`;
-        tx.update(walletRef, { coinBalance: coins - stake, updatedAt: serverTimestamp() });
-        tx.set(txRef, {
-          transactionId: txId,
-          uid,
-          currency: 'COIN',
-          direction: 'DEBIT',
-          amount: stake,
-          reason: clampStr(reason, 160),
-          idempotencyKey,
-          createdAt: serverTimestamp(),
-        });
-        tx.set(betRef, {
-          betId,
-          roundId: serverRoundId,
-          uid,
-          username,
-          fruitId,
-          stake,
-          multiplier,
-          debitRef: txId,
-          status: 'ACCEPTED',
-          payout: 0,
-          createdAt: serverTimestamp(),
-        });
-        return serverRoundId;
-      });
-      void bumpRewardProgress(uid, 'gamesPlayed', 1);
-      return { debitRef: txId, roundId: committedRoundId };
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : '';
-      // Permanent failures — never retry these.
-      if (
-        msg.startsWith('Betting is closed') ||
-        msg.startsWith('Insufficient') ||
-        msg.startsWith('Wallet not') ||
-        msg.startsWith('Connecting to the shared board')
-      ) {
-        throw new Error(msg);
-      }
-      lastError = error;
-      if (!isOptimisticWriteError(error)) {
-        handleFirestoreError(error, OperationType.WRITE, `fruitManorBets/${betId}`);
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, GAME_TX_RETRY_DELAY_MS * attempt));
-  }
-  handleFirestoreError(lastError, OperationType.WRITE, `fruitManorBets/${betId}`);
-}
-
-// ---------------------------------------------------------------------------
-// Golden Flower — Poppo-style shared seat-betting board. One round document,
-// a leader lease advances the phase clock, bets are public seat slips and each
-// player settles only their own bets (same trust model as Fruit Manor).
-// ---------------------------------------------------------------------------
-
-export type GfBoardPhase = 'OPEN' | 'LOCKED' | 'DRAWN' | 'SETTLED' | 'VOIDED';
-
-export interface GfBoardCard {
-  id: string;
-  suit: string;
-  rank: number;
-}
-
-export interface GfBoard {
-  roundId: string;
-  seq: number;
-  configVersion: string;
-  phase: GfBoardPhase;
-  phaseEndsAt: number;
-  seatCards: Record<string, GfBoardCard[]> | null;
-  seatCats: Record<string, string> | null;
-  winnerSeat: number | null;
-  recentResults: { roundId: string; seq: number; seat: number }[];
-  leaderUid: string;
-  leaderLeaseUntil: number;
-}
-
-export interface GfBet {
-  betId: string;
-  roundId: string;
-  uid: string;
-  username: string;
-  seat: number;
-  stake: number;
-  status: 'ACCEPTED' | 'WON' | 'LOST' | 'REFUNDED';
-  payout: number;
-  debitRef: string;
-  creditRef?: string;
-  createdAt: number;
-}
-
-export interface GfBoardPatch {
-  roundId?: string;
-  seq?: number;
-  phase?: GfBoardPhase;
-  phaseEndsAt?: number;
-  seatCards?: Record<string, GfBoardCard[]> | null;
-  seatCats?: Record<string, string> | null;
-  winnerSeat?: number | null;
-  recentResults?: { roundId: string; seq: number; seat: number }[];
-}
-
-export interface GfRemoteConfig {
-  enabled: boolean;
-  openMs: number;
-}
-
-export const GF_DEFAULT_CONFIG: GfRemoteConfig = { enabled: true, openMs: 20000 };
-
-const GF_BOARD_PATH = ['gf_board', 'board'] as const;
-export const GF_LEADER_LEASE_MS = 12000;
-
-function mapGfBoard(d: Record<string, unknown>): GfBoard {
-  const cards = d.seatCards;
-  const cats = d.seatCats;
-  return {
-    roundId: String(d.roundId ?? ''),
-    seq: Number(d.seq ?? 0),
-    configVersion: String(d.configVersion ?? ''),
-    phase: String(d.phase ?? 'OPEN') as GfBoardPhase,
-    phaseEndsAt: toMillis(d.phaseEndsAt),
-    seatCards:
-      cards && typeof cards === 'object'
-        ? (cards as Record<string, GfBoardCard[]>)
-        : null,
-    seatCats: cats && typeof cats === 'object' ? (cats as Record<string, string>) : null,
-    winnerSeat: typeof d.winnerSeat === 'number' ? d.winnerSeat : null,
-    recentResults: Array.isArray(d.recentResults)
-      ? (d.recentResults as { roundId: string; seq: number; seat: number }[]).map((r) => ({
-          roundId: String(r.roundId),
-          seq: Number(r.seq),
-          seat: Number(r.seat),
-        }))
-      : [],
-    leaderUid: String(d.leaderUid ?? ''),
-    leaderLeaseUntil: toMillis(d.leaderLeaseUntil),
-  };
-}
-
-export function subscribeGfBoard(
-  onBoard: (board: GfBoard | null) => void,
-  onError?: (message: string) => void
-): Unsubscribe {
-  return listenWithRetry(
-    doc(db, GF_BOARD_PATH[0], GF_BOARD_PATH[1]),
-    (snap) => onBoard(snap.exists() ? mapGfBoard(snap.data() as Record<string, unknown>) : null),
-    (error) => {
-      onError?.(error instanceof Error ? error.message : String(error));
-      handleFirestoreError(error, OperationType.GET, 'gf_board/board');
-    }
-  );
-}
-
-export function subscribeGfBets(
-  roundId: string,
-  onBets: (bets: GfBet[]) => void,
-  onError?: (message: string) => void
-): Unsubscribe {
-  return listenWithRetry(
-    query(collection(db, 'gf_bets'), where('roundId', '==', roundId)),
-    (snap) => {
-      const list = snap.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          betId: String(d.betId ?? docSnap.id),
-          roundId: String(d.roundId ?? ''),
-          uid: String(d.uid ?? ''),
-          username: String(d.username ?? ''),
-          seat: Number(d.seat ?? 0),
-          stake: Number(d.stake ?? 0),
-          status: String(d.status ?? 'ACCEPTED') as GfBet['status'],
-          payout: Number(d.payout ?? 0),
-          debitRef: String(d.debitRef ?? ''),
-          creditRef: d.creditRef ? String(d.creditRef) : undefined,
-          createdAt: toMillis(d.createdAt),
-        };
-      });
-      list.sort((a, b) => a.createdAt - b.createdAt);
-      onBets(list);
-    },
-    (error) => {
-      onError?.(error instanceof Error ? error.message : String(error));
-      handleFirestoreError(error, OperationType.LIST, 'gf_bets');
-    }
-  );
-}
-
-export function subscribeGfConfig(
-  onConfig: (config: GfRemoteConfig) => void,
-  onError?: (message: string) => void
-): Unsubscribe {
-  return listenWithRetry(
-    doc(db, 'gf_config', 'config'),
-    (snap) => {
-      if (!snap.exists()) {
-        onConfig(GF_DEFAULT_CONFIG);
-        return;
-      }
-      const d = snap.data();
-      onConfig({
-        enabled: d.enabled !== false,
-        openMs: Number(d.openMs ?? GF_DEFAULT_CONFIG.openMs),
-      });
-    },
-    (error) => {
-      onError?.(error instanceof Error ? error.message : String(error));
-    }
-  );
-}
-
-export async function claimGfLeadership(
-  uid: string,
-  initial: { roundId: string; seq: number; configVersion: string; phaseEndsAtMs: number }
-): Promise<boolean> {
-  const boardRef = doc(db, GF_BOARD_PATH[0], GF_BOARD_PATH[1]);
-  try {
-    return await runTransaction(db, async (tx) => {
-      const snap = await tx.get(boardRef);
-      const now = Date.now();
-      if (!snap.exists()) {
-        tx.set(boardRef, {
-          roundId: initial.roundId,
-          seq: initial.seq,
-          configVersion: initial.configVersion,
-          phase: 'OPEN',
-          phaseEndsAt: Timestamp.fromMillis(initial.phaseEndsAtMs),
-          seatCards: null,
-          seatCats: null,
-          winnerSeat: null,
-          recentResults: [],
-          leaderUid: uid,
-          leaderLeaseUntil: Timestamp.fromMillis(now + GF_LEADER_LEASE_MS),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        return true;
-      }
-      const d = snap.data();
-      const leaseUntil = toMillis(d.leaderLeaseUntil);
-      if (String(d.leaderUid) !== uid && leaseUntil > now) return false;
-      tx.update(boardRef, {
-        leaderUid: uid,
-        leaderLeaseUntil: Timestamp.fromMillis(now + GF_LEADER_LEASE_MS),
-        updatedAt: serverTimestamp(),
-      });
-      return true;
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'gf_board/board');
-  }
-}
-
-export async function advanceGfBoard(
-  uid: string,
-  expectedRoundId: string,
-  expectedPhase: GfBoardPhase,
-  patch: GfBoardPatch
-): Promise<boolean> {
-  const boardRef = doc(db, GF_BOARD_PATH[0], GF_BOARD_PATH[1]);
-  try {
-    return await runTransaction(db, async (tx) => {
-      const snap = await tx.get(boardRef);
-      if (!snap.exists()) return false;
-      const d = snap.data();
-      if (String(d.leaderUid) !== uid) return false;
-      if (String(d.roundId) !== expectedRoundId) return false;
-      if (String(d.phase) !== expectedPhase) return false;
-      const next: Record<string, unknown> = { updatedAt: serverTimestamp() };
-      if (patch.roundId !== undefined) next.roundId = patch.roundId;
-      if (patch.seq !== undefined) next.seq = patch.seq;
-      if (patch.phase !== undefined) next.phase = patch.phase;
-      if (patch.phaseEndsAt !== undefined) next.phaseEndsAt = Timestamp.fromMillis(patch.phaseEndsAt);
-      if (patch.seatCards !== undefined) next.seatCards = patch.seatCards;
-      if (patch.seatCats !== undefined) next.seatCats = patch.seatCats;
-      if (patch.winnerSeat !== undefined) next.winnerSeat = patch.winnerSeat;
-      if (patch.recentResults !== undefined) next.recentResults = patch.recentResults;
-      tx.update(boardRef, next);
-      return true;
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'gf_board/board');
-  }
-}
-
-export async function createGfBet(bet: {
-  betId: string;
-  roundId: string;
-  uid: string;
-  username: string;
-  seat: number;
-  stake: number;
-  debitRef: string;
-}): Promise<void> {
-  try {
-    await setDoc(doc(db, 'gf_bets', bet.betId), {
-      ...bet,
-      status: 'ACCEPTED',
-      payout: 0,
-      createdAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `gf_bets/${bet.betId}`);
-  }
-}
-
-export async function resolveGfBet(
-  betId: string,
-  status: 'WON' | 'LOST' | 'REFUNDED',
-  payout: number,
-  creditRef?: string
-): Promise<void> {
-  try {
-    await updateDoc(doc(db, 'gf_bets', betId), {
-      status,
-      payout,
-      ...(creditRef ? { creditRef } : {}),
-      settledAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `gf_bets/${betId}`);
-  }
-}
-
-export async function saveGfConfig(
-  uid: string,
-  config: GfRemoteConfig,
-  summary: string
-): Promise<void> {
-  try {
-    await setDoc(doc(db, 'gf_config', 'config'), {
-      enabled: config.enabled,
-      openMs: config.openMs,
-      updatedBy: uid,
-      updatedAt: serverTimestamp(),
-    });
-    await setDoc(doc(collection(db, 'gf_admin_audit')), {
-      uid,
-      summary: clampStr(summary, 240),
-      createdAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'gf_config/config');
-  }
-}
-
 export async function transferCoins(
   sender: UserProfile,
   recipient: UserProfile,
@@ -3047,7 +2628,7 @@ export async function transferCoins(
     throw new Error(
       senderRole === 'AGENT'
         ? 'Agents can only transfer coins to Users.'
-        : senderRole === 'SUPER_AGENT'
+        : senderRole === 'SP'
         ? 'SPs can only transfer coins to Agents or Users.'
         : senderRole === 'BD_AGENT'
         ? 'The main BD Agent can only transfer coins to SPs or Agents.'
@@ -3057,10 +2638,9 @@ export async function transferCoins(
 
   // Agency roles spend from their Coins Trading Balance; Admin spends from Main Balance.
   const debitFromMain = senderRole === 'ADMIN';
-  // Agency recipients receive into Trading Balance, except when a Super Agent
-  // (SP) transfers — those credits land in the recipient's Main Balance.
-  const recipientGetsTrading =
-    recipient.accountType !== 'USER' && senderRole !== 'SUPER_AGENT';
+  // BD Agent -> SP lands in the SP's Coins Trading Balance. SP -> Agent / User
+  // and Agent -> User land in the recipient's Main Balance.
+  const recipientGetsTrading = transferDestination(senderRole, recipient) === 'TRADING';
 
   const senderRef = doc(db, 'wallets', sender.uid);
   const recipientRef = doc(db, 'wallets', recipient.uid);
@@ -3098,7 +2678,9 @@ export async function transferCoins(
 
   // Quota pauses block runTransaction but plain writes still commit. Admin-only
   // fallback: sequential debit -> credit -> ledgers (rules reject a debit that
-  // would go negative). Not atomic; a mid-sequence failure names the failed step.
+  // would go negative). Not atomic, so a mid-sequence failure is compensated:
+  // if the recipient credit cannot land, the sender debit is reversed before
+  // the error is surfaced, so no Coins are ever silently lost.
   const adminDirectTransfer = async () => {
     const step = async (label: string, fn: () => Promise<void>) => {
       try {
@@ -3108,40 +2690,63 @@ export async function transferCoins(
         throw new Error(`Transfer failed at ${label}: ${msg}`);
       }
     };
-    await step('sender debit', () =>
-      updateDoc(senderRef, {
-        [debitField]: increment(-value),
-        updatedAt: serverTimestamp(),
-      })
-    );
-    await step('recipient credit', () =>
-      updateDoc(recipientRef, {
-        [creditField]: increment(value),
-        updatedAt: serverTimestamp(),
-      })
-    );
-    await step('sender ledger', () =>
-      setDoc(doc(db, 'wallets', sender.uid, 'transactions', debitId), debitLedger)
-    );
-    await step('recipient ledger', () =>
-      setDoc(doc(db, 'wallets', recipient.uid, 'transactions', creditId), creditLedger)
-    );
+    let debited = false;
+    try {
+      await step('sender debit', () =>
+        updateDoc(senderRef, {
+          [debitField]: increment(-value),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      debited = true;
+      await step('recipient credit', () =>
+        updateDoc(recipientRef, {
+          [creditField]: increment(value),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await step('sender ledger', () =>
+        setDoc(doc(db, 'wallets', sender.uid, 'transactions', debitId), debitLedger)
+      );
+      await step('recipient ledger', () =>
+        setDoc(doc(db, 'wallets', recipient.uid, 'transactions', creditId), creditLedger)
+      );
+    } catch (error) {
+      if (debited) {
+        // Compensate the debit so the sender never loses the Coins.
+        try {
+          await updateDoc(senderRef, {
+            [debitField]: increment(value),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (rollbackError) {
+          const rollbackMsg =
+            rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+          throw new Error(
+            `${error instanceof Error ? error.message : String(error)} ` +
+              `— the sender debit could not be reversed (${rollbackMsg}). ` +
+              'Please contact support.'
+          );
+        }
+      }
+      throw error;
+    }
   };
 
   try {
     await runTransaction(db, async (tx) => {
-      const [senderSnap, recipientSnap] = await Promise.all([
-        tx.get(senderRef),
-        tx.get(recipientRef),
-      ]);
-      if (!senderSnap.exists() || !recipientSnap.exists()) {
+      // Only the sender's own wallet needs a client-side read. Reading the
+      // recipient wallet is denied for a BD Agent (wallet get is limited to
+      // owner/admin/SP/agent), which aborted the whole transfer. The
+      // recipient is credited with a server-side increment instead; the rules
+      // still validate the exact delta using existing()/getAfter().
+      const senderSnap = await tx.get(senderRef);
+      if (!senderSnap.exists()) {
         throw new Error('Wallet not initialized.');
       }
 
       const senderMainCoins = Number(senderSnap.data().coinBalance ?? 0);
       const senderTradingCoins = Number(senderSnap.data().tradingCoinBalance ?? 0);
-      const recipientMainCoins = Number(recipientSnap.data().coinBalance ?? 0);
-      const recipientTradingCoins = Number(recipientSnap.data().tradingCoinBalance ?? 0);
 
       if (debitFromMain) {
         if (senderMainCoins < value) {
@@ -3165,12 +2770,12 @@ export async function transferCoins(
 
       if (recipientGetsTrading) {
         tx.update(recipientRef, {
-          tradingCoinBalance: recipientTradingCoins + value,
+          tradingCoinBalance: increment(value),
           updatedAt: serverTimestamp(),
         });
       } else {
         tx.update(recipientRef, {
-          coinBalance: recipientMainCoins + value,
+          coinBalance: increment(value),
           updatedAt: serverTimestamp(),
         });
       }
@@ -3267,27 +2872,23 @@ export async function convertCoinsToDiamonds(
 }
 
 /**
- * Withdraw Diamonds to Agent or Super Agent
- * Target agent receives coins in their Coins Trading Balance
- * (3% less silently applied under the hood)
+ * Diamonds Withdraw to the next level of the agency ladder.
+ * The target receives at most 97% of the withdrawn diamonds in its Coins
+ * Trading Balance:
+ *   User -> Agent, Agent -> SP, SP -> BD Agent
  */
-export async function withdrawDiamondsToAgent(
+export async function withdrawDiamondsToAgency(
   sender: UserProfile,
-  targetAgent: UserProfile,
+  targetAgency: UserProfile,
   diamondAmount: number
 ): Promise<{ diamondsDebited: number; recipientTradingCoins: number }> {
   const diamonds = Math.floor(diamondAmount);
   if (diamonds <= 0) throw new Error('Enter a valid diamonds amount.');
   if (diamonds < 100000) throw new Error('Minimum withdrawal is 100,000 Diamonds.');
-  if (sender.uid === targetAgent.uid) throw new Error('Cannot withdraw diamonds to yourself.');
+  if (sender.uid === targetAgency.uid) throw new Error('Cannot withdraw diamonds to yourself.');
 
-  const isAgentOrSuper =
-    targetAgent.accountType === 'AGENT' ||
-    targetAgent.accountType === 'SUPER_AGENT' ||
-    isBdAgentProfile(targetAgent);
-
-  if (!isAgentOrSuper) {
-    throw new Error('Diamonds can only be withdrawn to an official Agent or BD Agent.');
+  if (!canWithdrawDiamondsTo(sender, targetAgency)) {
+    throw new Error(withdrawTargetErrorMessage(sender));
   }
 
   // 3% reduction applied silently to recipient's trading coins
@@ -3295,7 +2896,7 @@ export async function withdrawDiamondsToAgent(
   if (recipientTradingCoins <= 0) throw new Error('Amount too small to withdraw.');
 
   const senderRef = doc(db, 'wallets', sender.uid);
-  const agentRef = doc(db, 'wallets', targetAgent.uid);
+  const agentRef = doc(db, 'wallets', targetAgency.uid);
   const stamp = Date.now();
   const rand = Math.random().toString(36).slice(2, 6);
   const txDebitId = `tx_w_d_${stamp}_${rand}`;
@@ -3303,18 +2904,19 @@ export async function withdrawDiamondsToAgent(
 
   try {
     await runTransaction(db, async (tx) => {
-      const [senderSnap, agentSnap] = await Promise.all([
-        tx.get(senderRef),
-        tx.get(agentRef),
-      ]);
-      if (!senderSnap.exists() || !agentSnap.exists()) throw new Error('Wallet not initialized.');
+      // Only the caller's own wallet needs a client-side read. Reading the
+      // target wallet is denied for USER accounts (wallet get is limited to
+      // owner/admin/SP/agent), which aborted the whole withdraw with
+      // "Missing or insufficient permissions". Credit with a server-side
+      // increment instead; the rules still validate the exact delta using
+      // existing()/getAfter() on that document.
+      const senderSnap = await tx.get(senderRef);
+      if (!senderSnap.exists()) throw new Error('Wallet not initialized.');
 
       const curDiamonds = Number(senderSnap.data().diamondBalance ?? 0);
       if (curDiamonds < diamonds) {
         throw new Error(`Insufficient diamonds (need ${diamonds.toLocaleString()}).`);
       }
-
-      const agentTradingCoins = Number(agentSnap.data().tradingCoinBalance ?? 0);
 
       tx.update(senderRef, {
         diamondBalance: curDiamonds - diamonds,
@@ -3322,7 +2924,7 @@ export async function withdrawDiamondsToAgent(
       });
 
       tx.update(agentRef, {
-        tradingCoinBalance: agentTradingCoins + recipientTradingCoins,
+        tradingCoinBalance: increment(recipientTradingCoins),
         updatedAt: serverTimestamp(),
       });
 
@@ -3332,15 +2934,15 @@ export async function withdrawDiamondsToAgent(
         currency: 'DIAMOND',
         direction: 'DEBIT',
         amount: diamonds,
-        reason: clampStr(`Diamonds Withdraw to @${targetAgent.username}`, 160),
-        counterparty: clampStr(`@${targetAgent.username}`, 64),
+        reason: clampStr(`Diamonds Withdraw to @${targetAgency.username}`, 160),
+        counterparty: clampStr(`@${targetAgency.username}`, 64),
         idempotencyKey: txDebitId,
         createdAt: serverTimestamp(),
       });
 
-      tx.set(doc(db, 'wallets', targetAgent.uid, 'transactions', txCreditId), {
+      tx.set(doc(db, 'wallets', targetAgency.uid, 'transactions', txCreditId), {
         transactionId: txCreditId,
-        uid: targetAgent.uid,
+        uid: targetAgency.uid,
         currency: 'COIN',
         direction: 'CREDIT',
         amount: recipientTradingCoins,
@@ -3354,7 +2956,10 @@ export async function withdrawDiamondsToAgent(
     return { diamondsDebited: diamonds, recipientTradingCoins };
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('Insufficient')) throw error;
-    if (error instanceof Error && error.message.startsWith('Diamonds can only')) throw error;
+    if (error instanceof Error && error.message.startsWith('Users can only')) throw error;
+    if (error instanceof Error && error.message.startsWith('Agents can only')) throw error;
+    if (error instanceof Error && error.message.startsWith('Super Agents can only')) throw error;
+    if (error instanceof Error && error.message.startsWith('You cannot withdraw')) throw error;
     if (error instanceof Error && error.message.startsWith('Minimum withdrawal')) throw error;
     handleFirestoreError(error, OperationType.WRITE, `wallets/${sender.uid}`);
   }
@@ -3374,7 +2979,7 @@ export async function withdrawDiamondsToSelf(
 
   const isAgency =
     sender.accountType === 'AGENT' ||
-    sender.accountType === 'SUPER_AGENT' ||
+    sender.accountType === 'SP' ||
     isBdAgentProfile(sender);
   if (!isAgency) {
     throw new Error('Only the BD Agent, SPs and Agents can withdraw diamonds to their own ID.');
@@ -3444,9 +3049,22 @@ export async function withdrawDiamondsToSelf(
  * (1:1 exchange, no fee)
  */
 export async function exchangeTradingCoinsToMainBalance(
-  uid: string,
+  sender: UserProfile,
   tradingAmount: number
 ): Promise<{ debitedTrading: number; creditedMain: number }> {
+  const uid = sender.uid;
+  // The rules only allow this exchange for agency roles. Check it here too so
+  // a plain USER gets a clear message instead of a permission error.
+  const isAgency =
+    sender.accountType === 'AGENT' ||
+    sender.accountType === 'SP' ||
+    isBdAgentProfile(sender);
+  if (!isAgency) {
+    throw new Error(
+      'Only the BD Agent, Super Agents and Agents can exchange Trading Coins into their Main Balance.'
+    );
+  }
+
   const value = Math.floor(tradingAmount);
   if (value <= 0) throw new Error('Enter a valid coin amount.');
 
@@ -3504,114 +3122,6 @@ export async function exchangeTradingCoinsToMainBalance(
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('Insufficient')) throw error;
     handleFirestoreError(error, OperationType.WRITE, `wallets/${uid}`);
-  }
-}
-
-/**
- * Move All Main Coins to Trading Coins Balance for BD Agent
- */
-export async function moveMainCoinsToTradingBalance(
-  uid: string
-): Promise<{ movedAmount: number }> {
-  const walletRef = doc(db, 'wallets', uid);
-  const stamp = Date.now();
-  const rand = Math.random().toString(36).slice(2, 6);
-  const txDebitId = `tx_m2t_d_${stamp}_${rand}`;
-  const txCreditId = `tx_m2t_c_${stamp}_${rand}`;
-
-  try {
-    let movedAmount = 0;
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(walletRef);
-      if (!snap.exists()) throw new Error('Wallet not initialized.');
-
-      const curMain = Number(snap.data().coinBalance ?? 0);
-      const curTrading = Number(snap.data().tradingCoinBalance ?? 0);
-
-      if (curMain <= 0) {
-        throw new Error('No coins in Main Balance to move.');
-      }
-      movedAmount = curMain;
-
-      tx.update(walletRef, {
-        coinBalance: 0,
-        tradingCoinBalance: curTrading + curMain,
-        updatedAt: serverTimestamp(),
-      });
-
-      tx.set(doc(db, 'wallets', uid, 'transactions', txDebitId), {
-        transactionId: txDebitId,
-        uid,
-        currency: 'COIN',
-        direction: 'DEBIT',
-        amount: curMain,
-        reason: 'Transferred all Main Coins to Trading Balance',
-        idempotencyKey: txDebitId,
-        createdAt: serverTimestamp(),
-      });
-
-      tx.set(doc(db, 'wallets', uid, 'transactions', txCreditId), {
-        transactionId: txCreditId,
-        uid,
-        currency: 'COIN',
-        direction: 'CREDIT',
-        amount: curMain,
-        reason: 'Received from Main Balance to Trading Balance',
-        idempotencyKey: txCreditId,
-        createdAt: serverTimestamp(),
-      });
-    });
-
-    return { movedAmount };
-  } catch (error) {
-    if (error instanceof Error && error.message.startsWith('No coins')) throw error;
-    handleFirestoreError(error, OperationType.WRITE, `wallets/${uid}`);
-    return { movedAmount: 0 };
-  }
-}
-
-/**
- * Ensure BD Agent has specified coins trading balance (e.g. 44,200,400)
- */
-export async function setBdAgentTradingBalance(
-  uid: string,
-  targetBalance: number = 44200400
-): Promise<void> {
-  const walletRef = doc(db, 'wallets', uid);
-  const stamp = Date.now();
-  const txId = `tx_bda_${stamp}`;
-  try {
-    const snap = await getDoc(walletRef);
-    if (!snap.exists()) {
-      await setDoc(walletRef, {
-        uid,
-        coinBalance: 0,
-        diamondBalance: 0,
-        tradingCoinBalance: targetBalance,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      return;
-    }
-    const curTrading = Number(snap.data()?.tradingCoinBalance ?? 0);
-    if (curTrading < targetBalance) {
-      await updateDoc(walletRef, {
-        tradingCoinBalance: targetBalance,
-        updatedAt: serverTimestamp(),
-      });
-      await setDoc(doc(db, 'wallets', uid, 'transactions', txId), {
-        transactionId: txId,
-        uid,
-        currency: 'COIN',
-        direction: 'CREDIT',
-        amount: targetBalance - curTrading,
-        reason: 'BD Agent Coins Trading Balance Allocation',
-        idempotencyKey: txId,
-        createdAt: serverTimestamp(),
-      });
-    }
-  } catch (err) {
-    console.error('Error setting BD Agent trading balance:', err);
   }
 }
 
@@ -3904,32 +3414,174 @@ export function subscribePromotions(
 export async function promoteUserDoc(
   actor: UserProfile,
   target: UserProfile,
-  afterType: 'AGENT' | 'SUPER_AGENT'
-): Promise<void> {
-  const promoId = `promo_${Date.now()}_${target.uid.slice(0, 8)}`;
-  const batch = writeBatch(db);
-
-  batch.update(doc(db, 'users', target.uid), {
-    accountType: afterType,
-    updatedAt: serverTimestamp(),
+  afterType: 'USER' | 'AGENT' | 'SP'
+): Promise<{ agentId?: string }> {
+  const check = canActorTransitionRole({
+    isBdAgent: isBdAgentProfile(actor),
+    actorAccountType: actor.accountType,
+    actorUid: actor.uid,
+    targetUid: target.uid,
+    targetAccountType: target.accountType,
+    afterType,
   });
+  if (!check.ok) {
+    throw new Error('reason' in check ? check.reason : 'Authorization failed.');
+  }
 
-  batch.set(doc(db, 'accountPromotions', promoId), {
+  const action = check.action;
+  const promoId = `promo_${Date.now()}_${target.uid.slice(0, 8)}`;
+  const auditRef = doc(db, 'accountPromotions', promoId);
+  const auditPayload = {
     promotionId: promoId,
     actorUid: actor.uid,
     actorUsername: clampStr(actor.username, 32),
     targetUid: target.uid,
     targetUsername: clampStr(target.username, 32),
-    beforeType: 'USER',
+    beforeType: target.accountType,
     afterType,
     createdAt: serverTimestamp(),
-  });
+  };
+
+  // SP <-> USER transitions (BD Agent only) keep the original lightweight flow.
+  if (afterType === 'SP' || (action === 'DEMOTE' && target.accountType === 'SP')) {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', target.uid), {
+      accountType: afterType,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(auditRef, auditPayload);
+    try {
+      await batch.commit();
+      mirrorUserToDirectory(target.uid);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `accountPromotions/${promoId}`);
+    }
+    return {};
+  }
+
+  // USER <-> AGENT transitions: a real Promote/Demote with an Agent ID.
+  const userRef = doc(db, 'users', target.uid);
+  const lockRef = doc(db, 'hostAssignments', target.uid);
+  const memberRef = doc(db, 'agencyMembers', `${actor.uid}_${target.uid}`);
+
+  // Allocate the Agent ID from the same atomic counter used for platform IDs,
+  // so it can never duplicate an existing ID.
+  let agentId: string | undefined;
+  if (action === 'PROMOTE') {
+    agentId = await nextUserPlatformId();
+  }
 
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      // IMPORTANT: Firestore requires every read before any write. Read both
+      // documents first, then perform all updates/sets/deletes below.
+      const [userSnap, lockSnap] = await Promise.all([tx.get(userRef), tx.get(lockRef)]);
+      if (!userSnap.exists()) throw new Error('This user no longer exists.');
+      const data = userSnap.data();
+      const currentType = String(data.accountType ?? '');
+
+      if (action === 'PROMOTE') {
+        if (currentType !== 'USER') {
+          throw new Error('This account is no longer a User and cannot be promoted.');
+        }
+        if (String(data.agentId ?? '')) {
+          throw new Error('This account already has an Agent ID.');
+        }
+        if (!agentId) throw new Error('Agent ID could not be allocated.');
+
+        // Save the original identity first so Demote can restore it exactly.
+        tx.update(userRef, {
+          accountType: 'AGENT',
+          previousAccountType: currentType,
+          userPlatformId: String(data.platformId ?? ''),
+          agentId,
+          superAgentUid: actor.uid,
+          promotedBy: actor.uid,
+          promotedAtMillis: Date.now(),
+          updatedAt: serverTimestamp(),
+        });
+
+        if (lockSnap.exists()) {
+          const lockAgency = String(lockSnap.data().agencyUid ?? '');
+          if (lockAgency && lockAgency !== actor.uid) {
+            throw new Error('This user is already assigned to another agency.');
+          }
+          tx.update(lockRef, { memberType: 'AGENT', updatedAt: serverTimestamp() });
+        } else {
+          tx.set(lockRef, {
+            hostUid: target.uid,
+            agencyUid: actor.uid,
+            memberType: 'AGENT',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        tx.set(
+          memberRef,
+          {
+            id: memberRef.id,
+            superAgentUid: actor.uid,
+            memberUid: target.uid,
+            memberPlatformId: String(data.platformId ?? target.platformId),
+            memberUsername: clampStr(String(data.username ?? target.username), 32),
+            memberDisplayName: clampStr(String(data.displayName ?? target.displayName), 64),
+            memberType: 'AGENT',
+            commissionRate: 0.05,
+            createdAt: serverTimestamp(),
+            createdAtMillis: Date.now(),
+          },
+          { merge: true }
+        );
+      } else {
+        if (currentType !== 'AGENT') {
+          throw new Error('This account is no longer an Agent and cannot be demoted.');
+        }
+        if (String(data.superAgentUid ?? '') && data.superAgentUid !== actor.uid) {
+          throw new Error('This Agent belongs to another agency.');
+        }
+
+        if (lockSnap.exists() && String(lockSnap.data().agencyUid ?? '') === actor.uid) {
+          tx.delete(lockRef);
+        }
+
+        // Restore the User identity saved at promotion. platformId itself was
+        // never changed, so DMs, presence and history stay intact.
+        tx.update(userRef, {
+          accountType: 'USER',
+          agentId: '',
+          previousAccountType: '',
+          userPlatformId: '',
+          superAgentUid: '',
+          hostAgencyUid: '',
+          isHost: false,
+          promotedBy: '',
+          promotedAtMillis: 0,
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.delete(memberRef);
+      }
+
+      // Use the fresh account type for the audit record so rules can verify it.
+      tx.set(auditRef, { ...auditPayload, beforeType: currentType });
+    });
+    mirrorUserToDirectory(target.uid);
+    if (action === 'PROMOTE') mirrorUserToDirectory(actor.uid);
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `accountPromotions/${promoId}`);
+    if (
+      error instanceof Error &&
+      (error.message.startsWith('This user') ||
+        error.message.startsWith('This account') ||
+        error.message.startsWith('This Agent') ||
+        error.message.startsWith('Agent ID'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `users/${target.uid}`);
   }
+
+  return { agentId };
 }
 
 export function subscribeReports(
@@ -4008,70 +3660,161 @@ export async function addAgencyMemberDoc(
   targetUser: UserProfile,
   memberType: 'AGENT' | 'HOST'
 ): Promise<void> {
+  // A Host can only be created by the user themselves: they must enter the
+  // SP/Agent ID in "My Agent" so the assignment is a real opt-in. An SP/Agent
+  // can never turn someone into their Host.
+  if (memberType === 'HOST') {
+    throw new Error(
+      'To add a Host, the User must enter your ID in "My Agency". ' +
+        'An SP/Agent cannot make a User a Host directly.'
+    );
+  }
+
+  // Adding an Agent now goes through the Promote flow: an Agent ID is
+  // assigned and the original identity is saved for Demote.
+  await promoteUserDoc(superAgent, targetUser, 'AGENT');
+  return;
+
   const memberId = `${superAgent.uid}_${targetUser.uid}`;
-  const batch = writeBatch(db);
-
-  // Check if target user already has an agent/host assigned
-  const currentTargetProfile = await fetchUserProfile(targetUser.uid);
-  const alreadyHasAgent = currentTargetProfile?.superAgentUid !== undefined;
-  const alreadyHasHost = currentTargetProfile?.hostAgencyUid !== undefined;
-
-  if (memberType === 'AGENT') {
-    if (alreadyHasHost) {
-      throw new Error(
-        `This user already has a host assigned (${currentTargetProfile.hostAgencyUid}). ` +
-        'Hosts and Agents are mutually exclusive. Remove the host assignment before adding an agent.'
-      );
-    }
-    if (alreadyHasAgent) {
-      throw new Error(
-        `This user already has an agent assigned (${currentTargetProfile.superAgentUid}). ` +
-        'Cannot add another agent.'
-      );
-    }
-  } else {
-    // memberType === 'HOST'
-    if (alreadyHasHost || alreadyHasAgent) {
-      throw new Error(
-        `This user already has ${alreadyHasHost ? 'a host' : 'an agent'} assigned (${alreadyHasHost ? currentTargetProfile.hostAgencyUid : currentTargetProfile.superAgentUid}). ` +
-        'Cannot assign a new host when an agent or host is already present.'
-      );
-    }
-  }
-
-  // Update user document
-  const userUpdates: Record<string, any> = {
-    superAgentUid: superAgent.uid,
-    updatedAt: serverTimestamp(),
-  };
-
-  if (memberType === 'AGENT') {
-    userUpdates.accountType = 'AGENT';
-  } else {
-    userUpdates.isHost = true;
-    userUpdates.hostAgencyUid = superAgent.uid;
-  }
-  batch.update(doc(db, 'users', targetUser.uid), userUpdates);
-
-  // Upsert agency member record
-  batch.set(doc(db, 'agencyMembers', memberId), {
-    id: memberId,
-    superAgentUid: superAgent.uid,
-    memberUid: targetUser.uid,
-    memberPlatformId: targetUser.platformId,
-    memberUsername: clampStr(targetUser.username, 32),
-    memberDisplayName: clampStr(targetUser.displayName, 64),
-    memberType,
-    commissionRate: memberType === 'AGENT' ? 0.05 : 0.10,
-    createdAt: serverTimestamp(),
-    createdAtMillis: Date.now(),
-  }, { merge: true });
+  const userRef = doc(db, 'users', targetUser.uid);
+  const lockRef = doc(db, 'hostAssignments', targetUser.uid);
+  const memberRef = doc(db, 'agencyMembers', memberId);
 
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      // Exclusive Host <-> agency lock: read it first, then write the
+      // assignment and the lock in the SAME transaction. The rules re-check
+      // the lock server-side, so two agencies can never both claim a host.
+      const [lockSnap, targetSnap] = await Promise.all([tx.get(lockRef), tx.get(userRef)]);
+      if (!targetSnap.exists()) throw new Error('This user no longer exists.');
+      const target = targetSnap.data() as { superAgentUid?: string; hostAgencyUid?: string };
+
+      if (lockSnap.exists()) {
+        const lockAgency = String(lockSnap.data().agencyUid ?? '');
+        if (lockAgency && lockAgency !== superAgent.uid) {
+          throw new Error(
+            `This host is already assigned to another agency (${lockAgency}). ` +
+              'The current SP/Agent must remove the assignment first.'
+          );
+        }
+      }
+
+      const currentAgency = target.superAgentUid || target.hostAgencyUid || '';
+      if (currentAgency && currentAgency !== superAgent.uid) {
+        throw new Error(
+          `This user already has an agency assigned (${currentAgency}). ` +
+            'The current SP/Agent must remove it first.'
+        );
+      }
+
+      const userUpdates: Record<string, unknown> = {
+        superAgentUid: superAgent.uid,
+        updatedAt: serverTimestamp(),
+      };
+      if (memberType === 'AGENT') {
+        userUpdates.accountType = 'AGENT';
+      } else {
+        userUpdates.isHost = true;
+        userUpdates.hostAgencyUid = superAgent.uid;
+      }
+      tx.update(userRef, userUpdates);
+
+      tx.set(
+        memberRef,
+        {
+          id: memberId,
+          superAgentUid: superAgent.uid,
+          memberUid: targetUser.uid,
+          memberPlatformId: targetUser.platformId,
+          memberUsername: clampStr(targetUser.username, 32),
+          memberDisplayName: clampStr(targetUser.displayName, 64),
+          memberType,
+          commissionRate: memberType === 'AGENT' ? 0.05 : 0.1,
+          createdAt: serverTimestamp(),
+          createdAtMillis: Date.now(),
+        },
+        { merge: true }
+      );
+
+      if (lockSnap.exists()) {
+        tx.update(lockRef, { memberType, updatedAt: serverTimestamp() });
+      } else {
+        tx.set(lockRef, {
+          hostUid: targetUser.uid,
+          agencyUid: superAgent.uid,
+          memberType,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+    mirrorUserToDirectory(targetUser.uid);
+    mirrorUserToDirectory(superAgent.uid);
   } catch (error) {
+    if (error instanceof Error && error.message.startsWith('This host is already')) throw error;
+    if (error instanceof Error && error.message.startsWith('This user already has')) throw error;
+    if (error instanceof Error && error.message.startsWith('This user no longer')) throw error;
     handleFirestoreError(error, OperationType.WRITE, `agencyMembers/${memberId}`);
   }
+}
+
+/**
+ * Removes a Host or Agent from this agency and releases the exclusive lock, so
+ * the member can join a different SP/Agent afterwards.
+ * Only the owning SP/Agent (or an admin) may do this.
+ */
+export async function removeAgencyMemberDoc(
+  superAgent: UserProfile,
+  member: AgencyMemberRecord
+): Promise<void> {
+  if (member.superAgentUid !== superAgent.uid) {
+    throw new Error('You can only remove members of your own agency.');
+  }
+  const memberId = `${superAgent.uid}_${member.memberUid}`;
+  const userRef = doc(db, 'users', member.memberUid);
+  const lockRef = doc(db, 'hostAssignments', member.memberUid);
+  const memberRef = doc(db, 'agencyMembers', memberId);
+
+  // Capture target uid before the transaction scope ends —
+  // mirrorUserToDirectory is fire-and-forget and must not cause the transaction to fail.
+  let targetUserUid: string | undefined;
+  try {
+    await runTransaction(db, async (tx) => {
+      const [userSnap, lockSnap] = await Promise.all([tx.get(userRef), tx.get(lockRef)]);
+      if (!userSnap.exists()) throw new Error('This user no longer exists.');
+      const target = userSnap.data();
+      const owned =
+        target.superAgentUid === superAgent.uid || target.hostAgencyUid === superAgent.uid;
+      if (!owned && !target.isHost) throw new Error('This member is not in your agency.');
+
+      const patch: DocumentData = {
+        superAgentUid: '',
+        hostAgencyUid: '',
+        updatedAt: serverTimestamp(),
+      };
+      if (target.isHost === true) patch.isHost = false;
+      tx.update(userRef, patch);
+      // Release the lock only when it points at this agency.
+      if (lockSnap.exists() && String(lockSnap.data().agencyUid ?? '') === superAgent.uid) {
+        tx.delete(lockRef);
+      }
+      tx.delete(memberRef);
+      targetUserUid = target.uid;
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.startsWith('This user no longer') ||
+        error.message.startsWith('This member is not') ||
+        error.message.startsWith('You can only remove'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `agencyMembers/${memberId}`);
+  }
+  // Mirror updated profiles to the Supabase read model (fire-and-forget).
+  mirrorUserToDirectory(targetUserUid);
+  mirrorUserToDirectory(superAgent.uid);
 }
 
 export function subscribeAgencyMembers(
@@ -4307,6 +4050,7 @@ export async function adminSetSuspended(
   );
   try {
     await batch.commit();
+    mirrorUserToDirectory(target.uid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${target.uid}`);
   }
@@ -4330,6 +4074,7 @@ export async function adminDemoteToUser(
   );
   try {
     await batch.commit();
+    mirrorUserToDirectory(target.uid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${target.uid}`);
   }
@@ -4338,7 +4083,7 @@ export async function adminDemoteToUser(
 export async function adminSetRole(
   actor: UserProfile,
   target: UserProfile,
-  newRole: 'USER' | 'AGENT' | 'SUPER_AGENT'
+  newRole: 'USER' | 'AGENT' | 'SP' | 'BD Agent'
 ): Promise<void> {
   const batch = writeBatch(db);
   batch.update(doc(db, 'users', target.uid), {
@@ -4354,6 +4099,7 @@ export async function adminSetRole(
   );
   try {
     await batch.commit();
+    mirrorUserToDirectory(target.uid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${target.uid}`);
   }
@@ -4627,6 +4373,8 @@ function defaultRewardProfile(uid: string): RewardProfile {
     followsMade: 0,
     gamesPlayed: 0,
     claimed: [],
+    boardSeconds: 0,
+    activeMs: 0,
   };
 }
 
@@ -4642,6 +4390,8 @@ function mapRewardProfile(d: DocumentSnapshot): RewardProfile {
     followsMade: Number(data.followsMade ?? 0),
     gamesPlayed: Number(data.gamesPlayed ?? 0),
     claimed: Array.isArray(data.claimed) ? data.claimed.map(String) : [],
+    boardSeconds: Number(data.boardSeconds ?? 0),
+    activeMs: Number(data.activeMs ?? 0),
   };
 }
 
@@ -4672,7 +4422,7 @@ export function subscribeRewardProfile(
 // Best-effort progress tracking; never surfaces errors to the user.
 export async function bumpRewardProgress(
   uid: string,
-  field: 'watchSeconds' | 'giftsSent' | 'followsMade' | 'gamesPlayed',
+  field: 'watchSeconds' | 'giftsSent' | 'followsMade' | 'gamesPlayed' | 'boardSeconds' | 'activeMs',
   amount: number
 ): Promise<void> {
   if (amount <= 0) return;
@@ -4694,6 +4444,8 @@ export async function bumpRewardProgress(
         followsMade: sameDay ? Number(base.followsMade ?? 0) : 0,
         gamesPlayed: sameDay ? Number(base.gamesPlayed ?? 0) : 0,
         claimed: sameDay && Array.isArray(base.claimed) ? base.claimed : [],
+        boardSeconds: sameDay ? Number(base.boardSeconds ?? 0) : 0,
+        activeMs: sameDay ? Number(base.activeMs ?? 0) : 0,
         [field]: current + amount,
         updatedAt: serverTimestamp(),
       };
@@ -4702,6 +4454,18 @@ export async function bumpRewardProgress(
   } catch {
     // Progress tracking is best-effort; ignore failures silently.
   }
+}
+
+export async function fetchDailyRewardEarning(
+  uid: string,
+  day: string
+): Promise<{ coinReward: number; diamondReward: number } | null> {
+  const snap = await getDoc(doc(db, 'dailyRewardEarnings', `${uid}_${day}`));
+  if (!snap.exists()) return null;
+  return {
+    coinReward: Number(snap.data().coinReward ?? 0),
+    diamondReward: Number(snap.data().diamondReward ?? 0),
+  };
 }
 
 export async function claimReward(
@@ -4734,17 +4498,22 @@ export async function claimReward(
         sameDay && Array.isArray(rp.claimed) ? rp.claimed.map(String) : [];
       if (claimed.includes(key)) throw new Error('Already claimed today.');
 
-      const patch: DocumentData = {
+      // Rebuild a clean profile with only the allowed fields. Writing the full
+      // document via set() drops any legacy/extra fields that would otherwise
+      // make the rules' hasOnly() check reject every claim.
+      const cleanProfile: DocumentData = {
+        uid,
         day: today,
+        checkInDate: String(rp.checkInDate ?? ''),
+        streak: Number(rp.streak ?? 0),
+        watchSeconds: sameDay ? Number(rp.watchSeconds ?? 0) : 0,
+        giftsSent: sameDay ? Number(rp.giftsSent ?? 0) : 0,
+        followsMade: sameDay ? Number(rp.followsMade ?? 0) : 0,
+        gamesPlayed: sameDay ? Number(rp.gamesPlayed ?? 0) : 0,
         claimed: [...claimed, key],
-        updatedAt: serverTimestamp(),
+        boardSeconds: sameDay ? Number(rp.boardSeconds ?? 0) : 0,
+        activeMs: sameDay ? Number(rp.activeMs ?? 0) : 0,
       };
-      if (!sameDay) {
-        patch.watchSeconds = 0;
-        patch.giftsSent = 0;
-        patch.followsMade = 0;
-        patch.gamesPlayed = 0;
-      }
 
       let amount = 0;
       let reason = '';
@@ -4755,8 +4524,8 @@ export async function claimReward(
           rp.checkInDate === yesterday ? (prevStreak >= 7 ? 1 : prevStreak + 1) : 1;
         amount = CHECK_IN_REWARDS[streak - 1];
         reason = `Daily Check-In Reward (Day ${streak})`;
-        patch.checkInDate = today;
-        patch.streak = streak;
+        cleanProfile.checkInDate = today;
+        cleanProfile.streak = streak;
         streakOut = streak;
       } else {
         const task = REWARD_TASKS.find((t) => t.id === kind);
@@ -4767,15 +4536,18 @@ export async function claimReward(
         reason = `Daily Task Reward: ${task.title}`;
         streakOut = Number(rp.streak ?? 0);
       }
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error('Reward is not available.');
+      }
 
       const coins = Number(wSnap.data().coinBalance ?? 0);
       tx.update(walletRef, {
         coinBalance: coins + amount,
         updatedAt: serverTimestamp(),
       });
-      tx.update(rpRef, patch);
+      tx.set(rpRef, { ...cleanProfile, updatedAt: serverTimestamp() });
 
-      // Per-day reward total feeds the 15-day agency reward sharing ledger.
+      // Per-day reward total feeds the 30-day agency reward sharing ledger.
       const earnData = earnSnap.exists() ? earnSnap.data() : {};
       tx.set(earningsRef, {
         uid,
@@ -4838,6 +4610,11 @@ export interface DepositRecord {
   rewardWindowEndsAt: number;
   rewardCredited: boolean;
   principalWithdrawn: boolean;
+  /** Multi-Guest Broad Reward tier claim state. */
+  tierClaimed: boolean;
+  tierClaimAmount: number;
+  /** Deposit term in days (15 for USER, 30 for SP / Agent / BD Agent). */
+  termDays: number;
 }
 
 function tsToMs(value: unknown): number {
@@ -4859,6 +4636,9 @@ function mapDepositRecord(d: DocumentSnapshot): DepositRecord {
     rewardWindowEndsAt: tsToMs(data.rewardWindowEndsAt),
     rewardCredited: Boolean(data.rewardCredited ?? false),
     principalWithdrawn: Boolean(data.principalWithdrawn ?? false),
+    tierClaimed: Boolean(data.tierClaimed ?? false),
+    tierClaimAmount: Number(data.tierClaimAmount ?? 0),
+    termDays: Number(data.termDays ?? DEPOSIT_TERM_DAYS),
   };
 }
 
@@ -4887,10 +4667,17 @@ export async function createDepositRecord(
   const walletRef = doc(db, 'wallets', uid);
   const txRef = doc(db, 'wallets', uid, 'transactions', recordId);
   const now = Date.now();
-  const maturesMs = now + DEPOSIT_TERM_DAYS * DAY_MS;
   const rewardAmount = computeDepositReward(amount, DEPOSIT_BONUS_PERCENT);
 
   try {
+    // SP / Agent / BD Agent run the agency deposit term (30 days); USER runs
+    // the standard term (15 days). The term is stored on the record so the
+    // reward window, claim checks and UI all agree.
+    const userSnap = await getDoc(doc(db, 'users', uid));
+    const accountType = String(userSnap.data()?.accountType ?? 'USER');
+    const termDays = depositTermDays(accountType);
+    const maturesMs = now + termDays * DAY_MS;
+    const rewardWindowEndsMs = maturesMs + termDays * DAY_MS;
     const [walletSnap, recordSnap, ledgerSnap] = await Promise.all([
       getDoc(walletRef),
       getDoc(recordRef),
@@ -4913,10 +4700,9 @@ export async function createDepositRecord(
       bonusPercent: DEPOSIT_BONUS_PERCENT,
       rewardAmount,
       createdAt: serverTimestamp(),
+      termDays,
       maturesAt: Timestamp.fromMillis(maturesMs),
-      rewardWindowEndsAt: Timestamp.fromMillis(
-        maturesMs + DEPOSIT_REWARD_WINDOW_DAYS * DAY_MS
-      ),
+      rewardWindowEndsAt: Timestamp.fromMillis(rewardWindowEndsMs),
       rewardCredited: false,
       principalWithdrawn: false,
       updatedAt: serverTimestamp(),
@@ -4927,7 +4713,7 @@ export async function createDepositRecord(
       currency: 'COIN',
       direction: 'DEBIT',
       amount,
-      reason: `${DEPOSIT_TERM_DAYS}-Day Deposit (${DEPOSIT_TERM_DAYS} days)`,
+      reason: `${termDays}-Day Deposit (${termDays} days)`,
       idempotencyKey,
       createdAt: serverTimestamp(),
     });
@@ -4940,7 +4726,95 @@ export async function createDepositRecord(
   }
 }
 
-// Credits the 10% Diamond reward for a matured deposit. Idempotent: the
+// ============================================================================
+// REFUND ALL ACTIVE DEPOSITS
+// ============================================================================
+/**
+ * Refunds all active (non-withdrawn) deposits for a user.
+ * - Closes each deposit by setting `principalWithdrawn: true`.
+ * - Refunds the deposit `amount` back to the user's `coinBalance`.
+ * - Creates a COIN transaction log for each refund (idempotent: duplicate calls
+ *   are safe because `principalWithdrawn` is checked first).
+ * - Returns a summary of the refund operation.
+ *
+ * Idempotency is enforced at the record level: if `principalWithdrawn` is already
+ * `true` the deposit is skipped and no double-refund occurs.
+ */
+export async function refundAllActiveDeposits(
+  uid: string,
+  options?: { termDays?: number; onlyExpiredWindow?: boolean }
+): Promise<{
+  closedCount: number;
+  totalRefundedCoins: number;
+  refundTransactionIds: string[];
+}> {
+  // 1️⃣ Fetch all deposit records for this user (limited to most recent 50).
+  const recordsRef = collection(db, 'depositVaults', uid, 'records');
+  const snap = await getDocs(query(recordsRef, orderBy('createdAt', 'desc'), limit(50)));
+  const nowMs = Date.now();
+  const records = snap.docs.map(mapDepositRecord).filter(
+    (r) =>
+      !r.principalWithdrawn &&
+      (options?.termDays === undefined || r.termDays === options.termDays) &&
+      (!options?.onlyExpiredWindow || nowMs > r.rewardWindowEndsAt)
+  );
+
+  if (records.length === 0) {
+    return { closedCount: 0, totalRefundedCoins: 0, refundTransactionIds: [] };
+  }
+
+  // 2️⃣ Prepare batch: refund each record and update wallet.
+  const now = Date.now();
+  const batch = writeBatch(db);
+  const walletRef = doc(db, 'wallets', uid);
+  const refundTransactionIds: string[] = [];
+  let closedCount = 0;
+  let totalRefundedCoins = 0;
+
+  for (const record of records) {
+    // a) Refund the amount back to the wallet
+    batch.update(walletRef, {
+      coinBalance: increment(record.amount),
+      updatedAt: serverTimestamp(),
+    });
+
+    // b) Mark the deposit as withdrawn (closes it)
+    const recordRef = doc(db, 'depositVaults', uid, 'records', record.recordId);
+    batch.update(recordRef, {
+      principalWithdrawn: true,
+      updatedAt: serverTimestamp(),
+    });
+
+    // c) Create a transaction log for the refund
+    const txId = gameTxDocId(`refund_${record.recordId}`);
+    const txRef = doc(db, 'wallets', uid, 'transactions', txId);
+    batch.set(txRef, {
+      transactionId: txId,
+      uid,
+      currency: 'COIN',
+      direction: 'DEPOSIT_REFUND',
+      amount: record.amount,
+      reason: `Refund of ${record.amount.toLocaleString('en-US')} Coins from closed deposit (${record.termDays}-day term)`,
+      idempotencyKey: `refund_${record.recordId}_${now}`,
+      createdAt: serverTimestamp(),
+    });
+
+    refundTransactionIds.push(txId);
+    closedCount += 1;
+    totalRefundedCoins += record.amount;
+  }
+
+  // 3️⃣ Commit the batch
+  await batch.commit();
+
+  return {
+    closedCount,
+    totalRefundedCoins,
+    refundTransactionIds,
+  };
+}
+
+// Credits the 5% Diamond reward for a matured deposit. Idempotent: the
 // rewardCredited flag and the ledger doc make replays a no-op.
 export async function claimDepositReward(
   uid: string,
@@ -4988,12 +4862,17 @@ export async function claimDepositReward(
           currency: 'DIAMOND',
           direction: 'CREDIT',
           amount: rewardAmount,
-          reason: `${DEPOSIT_TERM_DAYS}-Day Deposit Reward (10%)`,
+          reason: `${DEPOSIT_TERM_DAYS}-Day Deposit Reward (5%)`,
           idempotencyKey: ledgerKey,
           createdAt: serverTimestamp(),
         });
         credited = rewardAmount;
       });
+      if (credited > 0) {
+        // Tier claim runs in its own bounded transaction: a failure here must
+        // never roll back the 5% reward that was just credited.
+        await claimDepositTierReward(uid, recordId).catch(() => undefined);
+      }
       return credited;
     } catch (error) {
       if (
@@ -5013,6 +4892,88 @@ export async function claimDepositReward(
     await new Promise((resolve) => setTimeout(resolve, GAME_TX_RETRY_DELAY_MS * attempt));
   }
   handleFirestoreError(lastError, OperationType.WRITE, `depositVaults/${uid}`);
+}
+
+// Tier claim (3,000 / 7,000 / 15,000 Diamonds) for a credited deposit. Every
+// condition is read from data the owner can already access: accumulated
+// deposit records, own gift credits and the daily activity counters on the
+// reward profile. The rules bound the credited amount to the published table.
+async function claimDepositTierReward(uid: string, recordId: string): Promise<number> {
+  const recordRef = doc(db, 'depositVaults', uid, 'records', recordId);
+  const walletRef = doc(db, 'wallets', uid);
+  const rpRef = doc(db, 'rewardProfiles', uid);
+  const ledgerKey = `dpr2_${recordId}`;
+  const ledgerRef = doc(db, 'wallets', uid, 'transactions', gameTxDocId(ledgerKey));
+
+  const [recordsSnap, giftSnap] = await Promise.all([
+    getDocs(
+      query(collection(db, 'depositVaults', uid, 'records'), orderBy('createdAt', 'desc'), limit(50))
+    ),
+    getDocs(
+      query(collection(db, 'wallets', uid, 'transactions'), orderBy('createdAt', 'desc'), limit(200))
+    ),
+  ]);
+  const records = recordsSnap.docs.map(mapDepositRecord);
+  const accumulatedDeposit = records
+    .filter((record) => !record.principalWithdrawn)
+    .reduce((sum, record) => sum + record.amount, 0);
+  const sinceMs = records.reduce(
+    (min, record) => (record.createdAt && (min === 0 || record.createdAt < min) ? record.createdAt : min),
+    0
+  );
+  let giftDiamondsReceived = 0;
+  for (const giftDoc of giftSnap.docs) {
+    const data = giftDoc.data();
+    if (data.currency !== 'DIAMOND' || data.direction !== 'CREDIT') continue;
+    if (!String(data.idempotencyKey ?? '').startsWith('gift_')) continue;
+    const created = tsToMs(data.createdAt);
+    if (sinceMs && created && created < sinceMs) continue;
+    giftDiamondsReceived += Number(data.amount ?? 0);
+  }
+
+  let claimedAmount = 0;
+  await runTransaction(db, async (tx) => {
+    const [recordSnap, walletSnap, rpSnap, ledgerSnap] = await Promise.all([
+      tx.get(recordRef),
+      tx.get(walletRef),
+      tx.get(rpRef),
+      tx.get(ledgerRef),
+    ]);
+    if (ledgerSnap.exists() || !recordSnap.exists() || !walletSnap.exists()) return;
+    const record = recordSnap.data();
+    if (Boolean(record.tierClaimed) || !Boolean(record.rewardCredited)) return;
+    const rp = rpSnap.exists() ? rpSnap.data() : {};
+    const amount = depositTierClaim({
+      accumulatedDeposit,
+      giftDiamondsReceived,
+      boardMinutes: Math.floor(Number(rp.boardSeconds ?? 0) / 60),
+      activeMsLast24h: Number(rp.activeMs ?? 0),
+    });
+    if (amount <= 0) return;
+    const diamonds = Number(walletSnap.data().diamondBalance ?? 0);
+    tx.update(walletRef, {
+      diamondBalance: diamonds + amount,
+      lastDepositEventId: recordId,
+      updatedAt: serverTimestamp(),
+    });
+    tx.update(recordRef, {
+      tierClaimed: true,
+      tierClaimAmount: amount,
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(ledgerRef, {
+      transactionId: gameTxDocId(ledgerKey),
+      uid,
+      currency: 'DIAMOND',
+      direction: 'CREDIT',
+      amount,
+      reason: `${DEPOSIT_TERM_DAYS}-Day Deposit Tier Reward`,
+      idempotencyKey: ledgerKey,
+      createdAt: serverTimestamp(),
+    });
+    claimedAmount = amount;
+  });
+  return claimedAmount;
 }
 
 // Returns the principal to the Coin balance. Withdrawing before maturity
@@ -5096,10 +5057,10 @@ export async function withdrawDepositPrincipal(
 }
 
 // ---------------------------------------------------------------------------
-// AGENCY DAILY REWARD SHARING — 15-day deposit qualified 10% shares
+// AGENCY DAILY REWARD SHARING — 30-day deposit qualified 10% shares
 // A Super Agent (800,000 coin deposit) earns 10% of the daily rewards of the
 // Agents and Hosts under it; an Agent (600,000 coin deposit) earns 10% of the
-// daily rewards of its Hosts. Only days fully inside the 15-day validity
+// daily rewards of its Hosts. Only days fully inside the 30-day validity
 // window of a qualifying deposit are shared. Each share is a deterministic
 // document (one per owner/day/source) so re-runs never double-pay.
 // ---------------------------------------------------------------------------
@@ -5107,7 +5068,7 @@ export async function withdrawDepositPrincipal(
 export {
   AGENCY_SHARE_PERCENT,
   AGENCY_SHARE_VALIDITY_DAYS,
-  AGENCY_SHARE_SUPER_AGENT_DEPOSIT,
+  AGENCY_SHARE_SP_DEPOSIT,
   AGENCY_SHARE_AGENT_DEPOSIT,
 };
 export type { AgencyShareRole };
@@ -5174,7 +5135,7 @@ interface AgencyShareMember {
 
 function agencyShareRole(user: UserProfile | null | undefined): AgencyShareRole | null {
   if (!user) return null;
-  if (user.accountType === 'SUPER_AGENT') return 'SUPER_AGENT';
+  if (user.accountType === 'SP') return 'SP';
   if (user.accountType === 'AGENT') return 'AGENT';
   return null;
 }
@@ -5201,10 +5162,7 @@ function completedShareDays(): string[] {
   return days;
 }
 
-async function fetchAgencyShareDeposits(
-  uid: string,
-  threshold: number
-): Promise<DepositRecord[]> {
+async function fetchAgencyShareDeposits(uid: string): Promise<DepositRecord[]> {
   const snap = await getDocs(
     query(
       collection(db, 'depositVaults', uid, 'records'),
@@ -5212,9 +5170,7 @@ async function fetchAgencyShareDeposits(
       limit(50)
     )
   );
-  return snap.docs
-    .map(mapDepositRecord)
-    .filter((record) => record.amount >= threshold && !record.principalWithdrawn);
+  return snap.docs.map(mapDepositRecord).filter((record) => !record.principalWithdrawn);
 }
 
 function addAgencyShareMember(
@@ -5264,7 +5220,7 @@ async function resolveAgencyShareMembers(
   await loadByField('superAgentUid', owner.uid);
   await loadByField('hostAgencyUid', owner.uid);
 
-  if (role === 'SUPER_AGENT') {
+  if (role === 'SP') {
     // Hosts under the Super Agent's own Agents share with the Super Agent too.
     const agentUids = Array.from(members.values())
       .filter((member) => member.role === 'AGENT')
@@ -5280,9 +5236,386 @@ async function resolveAgencyShareMembers(
   }
 
   return Array.from(members.values()).filter(
-    (member) => member.role === 'HOST' || role === 'SUPER_AGENT'
+    (member) => member.role === 'HOST' || role === 'SP'
   );
 }
+
+// ---------------------------------------------------------------------------
+// Commission Reward (SP / Agent, 30-day term)
+// ---------------------------------------------------------------------------
+
+export interface CommissionRewardDoc {
+  ownerUid: string;
+  role: 'SP' | 'AGENT';
+  accumulatedDeposit: number;
+  tierLevel: number;
+  startedAt: Date | null;
+  termEndsAt: Date | null;
+  status: 'ACTIVE' | 'CLOSED';
+}
+
+function mapCommissionReward(d: DocumentData): CommissionRewardDoc {
+  return {
+    ownerUid: String(d.ownerUid ?? ''),
+    role: (d.role as 'SP' | 'AGENT') ?? 'AGENT',
+    accumulatedDeposit: Number(d.accumulatedDeposit ?? 0),
+    tierLevel: Number(d.tierLevel ?? 0),
+    startedAt: d.startedAt instanceof Timestamp ? d.startedAt.toDate() : null,
+    termEndsAt: d.termEndsAt instanceof Timestamp ? d.termEndsAt.toDate() : null,
+    status: (d.status as 'ACTIVE' | 'CLOSED') ?? 'ACTIVE',
+  };
+}
+
+export function subscribeCommissionReward(
+  uid: string,
+  onData: (reward: CommissionRewardDoc | null) => void
+): Unsubscribe {
+  return listenWithRetry(
+    doc(db, 'commissionRewards', uid),
+    (snap) => onData(snap.exists() ? mapCommissionReward(snap.data()) : null),
+    () => onData(null)
+  );
+}
+
+/**
+ * Starts (or restarts after the term ended) the caller's Commission Reward.
+ * The rules reject a second write while the 30-day term is still running, so
+ * the "one at a time" rule is enforced server-side.
+ */
+export async function startCommissionReward(
+  user: UserProfile,
+  depositRecords: DepositRecord[]
+): Promise<void> {
+  if (user.accountType !== 'SP' && user.accountType !== 'AGENT') {
+    throw new Error('Commission Reward is only for SP and Agent accounts.');
+  }
+  const role = user.accountType === 'SP' ? 'SP' : 'AGENT';
+  const ref = doc(db, 'commissionRewards', user.uid);
+  const accumulatedDeposit = depositRecords.reduce((sum, r) => sum + r.amount, 0);
+  const tierLevel = agencyTierLevel(role, accumulatedDeposit);
+
+  if (tierLevel === 0) {
+    const min = role === 'SP' ? 800000 : 600000;
+    throw new Error(
+      `Deposit ${min.toLocaleString('en-US')} Coins to unlock the Commission Reward.`
+    );
+  }
+
+  const snap = await getDoc(ref);
+  const existing = snap.exists() ? snap.data() : null;
+  const nowMs = Date.now();
+  if (existing) {
+    const endMs = existing.termEndsAt instanceof Timestamp ? existing.termEndsAt.toMillis() : 0;
+    if (endMs > nowMs) throw new Error('Your Commission Reward term is still running.');
+  }
+
+  await setDoc(ref, {
+    ownerUid: user.uid,
+    role,
+    accumulatedDeposit,
+    tierLevel,
+    startedAt: Timestamp.fromMillis(nowMs),
+    termEndsAt: Timestamp.fromMillis(commissionRewardTermEndMs(nowMs)),
+    status: 'ACTIVE',
+    createdAt: Timestamp.fromMillis(nowMs),
+    updatedAt: Timestamp.fromMillis(nowMs),
+  });
+}
+
+/** Pays the 30-day maturity: 5% of the accumulated deposit, in Diamonds. */
+export async function claimCommissionRewardMaturity(
+  user: UserProfile
+): Promise<{ diamonds: number }> {
+  const ref = doc(db, 'commissionRewards', user.uid);
+  const walletRef = doc(db, 'wallets', user.uid);
+  const ledgerKey = `crw_${user.uid}`;
+  const ledgerRef = doc(db, 'wallets', user.uid, 'transactions', ledgerKey);
+
+  const reward = await getDoc(ref);
+  if (!reward.exists()) throw new Error('No Commission Reward found.');
+  const data = reward.data();
+  if (data.status === 'CLOSED') throw new Error('Commission Reward already settled.');
+  const endMs = data.termEndsAt instanceof Timestamp ? data.termEndsAt.toMillis() : 0;
+  if (Date.now() < endMs) throw new Error('The 30-day term has not ended yet.');
+
+  const diamonds = commissionRewardMaturityDiamonds(Number(data.accumulatedDeposit ?? 0));
+  if (diamonds <= 0) throw new Error('Nothing to claim.');
+
+  const existing = await getDoc(ledgerRef);
+  if (existing.exists()) {
+    await setDoc(ref, { status: 'CLOSED', updatedAt: serverTimestamp() }, { merge: true });
+    throw new Error('Commission Reward already settled.');
+  }
+
+  await runTransaction(db, async (tx) => {
+    const [walletSnap, ledgerSnap, rewardSnap] = await Promise.all([
+      tx.get(walletRef),
+      tx.get(ledgerRef),
+      tx.get(ref),
+    ]);
+    if (ledgerSnap.exists() || !walletSnap.exists() || !rewardSnap.exists()) return;
+    const cur = Number(walletSnap.data().diamondBalance ?? 0);
+    tx.update(walletRef, {
+      diamondBalance: cur + diamonds,
+      updatedAt: serverTimestamp(),
+    });
+    tx.update(ref, { status: 'CLOSED', updatedAt: serverTimestamp() });
+    tx.set(ledgerRef, {
+      transactionId: ledgerKey,
+      uid: user.uid,
+      currency: 'DIAMOND',
+      direction: 'CREDIT',
+      amount: diamonds,
+      reason: 'Commission Reward (30-day) maturity',
+      counterparty: 'AddaBuzz Platform',
+      idempotencyKey: ledgerKey,
+      createdAt: serverTimestamp(),
+    });
+  });
+
+  return { diamonds };
+}
+
+// ---------------------------------------------------------------------------
+// Multi-Guest Broad Reward lock (SP / Agent / User, 15-day term)
+// ---------------------------------------------------------------------------
+
+export interface MultiGuestRewardDoc {
+  uid: string;
+  depositRecordId: string;
+  tierAmount: number;
+  startedAt: Date | null;
+  termEndsAt: Date | null;
+  status: 'ACTIVE' | 'CLOSED';
+}
+
+function mapMultiGuestReward(d: DocumentData): MultiGuestRewardDoc {
+  return {
+    uid: String(d.uid ?? ''),
+    depositRecordId: String(d.depositRecordId ?? ''),
+    tierAmount: Number(d.tierAmount ?? 0),
+    startedAt: d.startedAt instanceof Timestamp ? d.startedAt.toDate() : null,
+    termEndsAt: d.termEndsAt instanceof Timestamp ? d.termEndsAt.toDate() : null,
+    status: (d.status as 'ACTIVE' | 'CLOSED') ?? 'ACTIVE',
+  };
+}
+
+export function subscribeMultiGuestReward(
+  uid: string,
+  onData: (reward: MultiGuestRewardDoc | null) => void
+): Unsubscribe {
+  return listenWithRetry(
+    doc(db, 'multiGuestRewards', uid),
+    (snap) => onData(snap.exists() ? mapMultiGuestReward(snap.data()) : null),
+    () => onData(null)
+  );
+}
+
+/**
+ * Marks the Multi-Guest Broad Reward as taken for a matured deposit.
+ * The rules reject the write while the previous 15-day term is running.
+ */
+export async function takeMultiGuestReward(
+  user: UserProfile,
+  record: DepositRecord
+): Promise<void> {
+  if (record.uid !== user.uid) throw new Error('This deposit is not yours.');
+  if (record.principalWithdrawn) throw new Error('This deposit is closed.');
+  if (Date.now() < record.maturesAt) throw new Error('The 15-day deposit has not matured yet.');
+  if (record.tierClaimed) throw new Error('This deposit reward has already been claimed.');
+
+  const ref = doc(db, 'multiGuestRewards', user.uid);
+  const existing = await getDoc(ref);
+  if (existing.exists()) {
+    const endMs =
+      existing.data().termEndsAt instanceof Timestamp
+        ? (existing.data().termEndsAt as Timestamp).toMillis()
+        : 0;
+    if (endMs > Date.now()) {
+      throw new Error('One Multi-Guest Broad Reward at a time — finish the current term first.');
+    }
+  }
+
+  const nowMs = Date.now();
+  await setDoc(ref, {
+    uid: user.uid,
+    depositRecordId: record.recordId,
+    tierAmount: Number(record.tierClaimAmount ?? 0),
+    startedAt: Timestamp.fromMillis(nowMs),
+    termEndsAt: Timestamp.fromMillis(nowMs + MULTI_GUEST_TERM_DAYS * DAY_MS),
+    status: 'ACTIVE',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Multi-Guest Broad Reward: daily Diamond claim + maturity settlement
+// ---------------------------------------------------------------------------
+
+export interface MultiGuestDailyClaim {
+  claimId: string;
+  uid: string;
+  day: string;
+  tierAmount: number;
+  claimDiamonds: number;
+  boardSeconds: number;
+  giftDiamonds: number;
+  depositRecordId: string;
+  createdAt: number;
+}
+
+function mapMultiGuestDailyClaim(d: DocumentSnapshot): MultiGuestDailyClaim {
+  const data = d.data() ?? {};
+  return {
+    claimId: d.id,
+    uid: String(data.uid ?? ''),
+    day: String(data.day ?? ''),
+    tierAmount: Number(data.tierAmount ?? 0),
+    claimDiamonds: Number(data.claimDiamonds ?? 0),
+    boardSeconds: Number(data.boardSeconds ?? 0),
+    giftDiamonds: Number(data.giftDiamonds ?? 0),
+    depositRecordId: String(data.depositRecordId ?? ''),
+    createdAt: tsToMs(data.createdAt),
+  };
+}
+
+export function subscribeMultiGuestDailyClaims(
+  uid: string,
+  onData: (claims: MultiGuestDailyClaim[]) => void
+): Unsubscribe {
+  return listenWithRetry(
+    query(collection(db, 'multiGuestDailyClaims'), where('uid', '==', uid), limit(31)),
+    (snap) => onData(snap.docs.map(mapMultiGuestDailyClaim)),
+    () => onData([])
+  );
+}
+
+/**
+ * Claims today's Multi-Guest Broad Reward Diamonds.
+ * Conditions: an active 15-day pack, 3 hours on a multi-guest board today,
+ * and the tier's gift requirement. One claim per day (receipt doc).
+ */
+export async function claimMultiGuestDailyReward(
+  user: UserProfile,
+  record: DepositRecord
+): Promise<{ claimDiamonds: number }> {
+  if (record.uid !== user.uid) throw new Error('This deposit is not yours.');
+
+  const day = rewardDayKey();
+  const claimId = `${user.uid}_${day}`;
+  const claimRef = doc(db, 'multiGuestDailyClaims', claimId);
+  const walletRef = doc(db, 'wallets', user.uid);
+  const rpRef = doc(db, 'rewardProfiles', user.uid);
+  const packRef = doc(db, 'multiGuestRewards', user.uid);
+  const recordRef = doc(db, 'depositVaults', user.uid, 'records', record.recordId);
+
+  // Accumulated deposit (vault) and today's gift diamonds (wallet ledger) are
+  // read before the transaction; the transaction itself only reads its refs.
+  const [vaultSnap, giftSnap] = await Promise.all([
+    getDocs(query(collection(db, 'depositVaults', user.uid, 'records'), limit(50))),
+    getDocs(
+      query(collection(db, 'wallets', user.uid, 'transactions'), orderBy('createdAt', 'desc'), limit(200))
+    ),
+  ]);
+  const accumulatedDeposit = vaultSnap.docs
+    .map(mapDepositRecord)
+    .filter((r) => !r.principalWithdrawn)
+    .reduce((sum, r) => sum + r.amount, 0);
+  const dayStartMs = Date.parse(`${day}T00:00:00Z`) || 0;
+  let giftDiamondsReceived = 0;
+  for (const giftDoc of giftSnap.docs) {
+    const data = giftDoc.data();
+    if (data.currency !== 'DIAMOND' || data.direction !== 'CREDIT') continue;
+    if (!String(data.idempotencyKey ?? '').startsWith('gift_')) continue;
+    const created = tsToMs(data.createdAt);
+    if (dayStartMs && created && created < dayStartMs) continue;
+    giftDiamondsReceived += Number(data.amount ?? 0);
+  }
+
+  let claimDiamonds = 0;
+  await runTransaction(db, async (tx) => {
+    // ALL reads first.
+    const [claimSnap, walletSnap, rpSnap, packSnap, recordSnap] = await Promise.all([
+      tx.get(claimRef),
+      tx.get(walletRef),
+      tx.get(rpRef),
+      tx.get(packRef),
+      tx.get(recordRef),
+    ]);
+    if (claimSnap.exists()) throw new Error('Today\'s Broad Reward has already been claimed.');
+    if (!walletSnap.exists()) throw new Error('Wallet not initialized.');
+    if (!recordSnap.exists()) throw new Error('Deposit record not found.');
+    if (!packSnap.exists()) throw new Error('No active Multi-Guest Broad Reward pack.');
+
+    const pack = packSnap.data();
+    if (!multiGuestPackLocked(tsToMs(pack.termEndsAt), Date.now())) {
+      throw new Error('The Multi-Guest Broad Reward pack is not active.');
+    }
+    if (String(pack.depositRecordId ?? '') !== record.recordId) {
+      throw new Error('This deposit does not belong to the active pack.');
+    }
+
+    const rp = rpSnap.exists() ? rpSnap.data() : {};
+    const boardSeconds = Number(rp.boardSeconds ?? 0);
+    const result = multiGuestDailyEligibility({
+      accumulatedDeposit,
+      boardMinutes: Math.floor(boardSeconds / 60),
+      giftDiamondsReceived,
+      // A 5-minute minimum session is proxied by at least 5 minutes on board.
+      qualifiedSessions: boardSeconds >= MULTI_GUEST_MIN_SESSION_MINUTES * 60 ? 1 : 0,
+    });
+    if (!result.eligible || !result.tier) {
+      throw new Error(`Conditions not met: ${result.missing.join(', ')}`);
+    }
+
+    claimDiamonds = result.claimDiamonds;
+    const diamonds = Number(walletSnap.data().diamondBalance ?? 0);
+    // Writes after all reads.
+    tx.update(walletRef, {
+      diamondBalance: diamonds + claimDiamonds,
+      lastDepositEventId: claimId,
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(claimRef, {
+      uid: user.uid,
+      day,
+      tierAmount: result.tier.deposit,
+      claimDiamonds,
+      boardSeconds,
+      giftDiamonds: giftDiamondsReceived,
+      depositRecordId: record.recordId,
+      createdAt: serverTimestamp(),
+    });
+  });
+
+  return { claimDiamonds };
+}
+
+/**
+ * At the end of the 15-day pack, credits the matured 5% Diamond reward.
+ * Idempotent: claimDepositReward uses the record flag + ledger receipt.
+ */
+export async function settleMultiGuestMaturity(
+  user: UserProfile
+): Promise<{ diamonds: number }> {
+  const packSnap = await getDoc(doc(db, 'multiGuestRewards', user.uid));
+  if (!packSnap.exists()) return { diamonds: 0 };
+  const pack = packSnap.data();
+  const termEnd = tsToMs(pack.termEndsAt);
+  if (termEnd === 0 || Date.now() < termEnd) return { diamonds: 0 };
+  const recordId = String(pack.depositRecordId ?? '');
+  if (!recordId) return { diamonds: 0 };
+  try {
+    const diamonds = await claimDepositReward(user.uid, recordId);
+    return { diamonds };
+  } catch {
+    return { diamonds: 0 };
+  }
+}
+
+/** Estimated Diamonds at maturity for a deposit: principal + 5%. */
+export { multiGuestMaturityDiamonds, multiGuestRemainingDays, multiGuestTier, multiGuestPackLocked };
 
 export async function fetchAgencyRewardShareStatus(
   owner: UserProfile | null
@@ -5301,13 +5634,14 @@ export async function fetchAgencyRewardShareStatus(
 
   try {
     const threshold = agencyShareThreshold(role);
-    const deposits = await fetchAgencyShareDeposits(owner.uid, threshold);
+    const deposits = await fetchAgencyShareDeposits(owner.uid);
+    const accumulated = deposits.reduce((sum, record) => sum + record.amount, 0);
     const now = Date.now();
     const active =
       deposits.find(
         (record) => now >= record.createdAt && now < agencyShareWindowEnd(record)
       ) ?? null;
-    if (!active) return empty;
+    if (!active || agencyTierLevel(role, accumulated) === 0) return empty;
     return {
       role,
       threshold,
@@ -5343,9 +5677,14 @@ export async function settleAgencyDailyRewardShares(
 
   let deposits: DepositRecord[];
   try {
-    deposits = await fetchAgencyShareDeposits(owner.uid, agencyShareThreshold(role));
+    deposits = await fetchAgencyShareDeposits(owner.uid);
   } catch {
     return { ...empty, reason: 'deposit-read-failed' };
+  }
+  // Tiers count the ACCUMULATED deposit (all active records), not one record.
+  const accumulatedDeposit = deposits.reduce((sum, record) => sum + record.amount, 0);
+  if (agencyTierLevel(role, accumulatedDeposit) === 0) {
+    return { ...empty, reason: 'no-qualifying-deposit' };
   }
   if (!deposits.length) return { ...empty, reason: 'no-qualifying-deposit' };
 
@@ -5370,7 +5709,11 @@ export async function settleAgencyDailyRewardShares(
     const dayEndMs = dayStartMs + AGENCY_SHARE_DAY_MS;
     const deposit = deposits.find((record) => {
       const recordEnd = agencyShareWindowEnd(record);
-      return dayStartMs >= record.createdAt && dayEndMs <= recordEnd;
+      return (
+        dayStartMs >= record.createdAt &&
+        dayEndMs <= recordEnd &&
+        record.amount >= agencyShareThreshold(role)
+      );
     });
     if (!deposit) continue;
     windowStartMs = deposit.createdAt;
@@ -5398,12 +5741,12 @@ export async function settleAgencyDailyRewardShares(
       }
       if (baseCoin + baseDiamond <= 0) continue;
 
-      const { shareCoin, shareDiamond } = computeAgencyShareAmounts(
-        baseCoin,
-        baseDiamond,
-        AGENCY_SHARE_PERCENT
-      );
-      if (shareCoin + shareDiamond <= 0) continue;
+      const percent = agencySharePercent(role, member.role, accumulatedDeposit);
+      if (percent <= 0) continue;
+      // Only Diamonds are shared: 5% for an SP's Agent member, 10% for Hosts.
+      const shareCoin = 0;
+      const shareDiamond = Math.floor((baseDiamond * percent) / 100);
+      if (shareDiamond <= 0) continue;
 
       try {
         let wrote = false;
@@ -5431,6 +5774,7 @@ export async function settleAgencyDailyRewardShares(
             baseDiamond,
             shareCoin,
             shareDiamond,
+            percent,
             depositRecordId: deposit.recordId,
             windowStartMillis: deposit.createdAt,
             windowEndMillis: windowEndMs,
@@ -5450,7 +5794,7 @@ export async function settleAgencyDailyRewardShares(
               direction: 'CREDIT',
               amount: shareCoin,
               reason: clampStr(
-                `Agency reward share (10%): ${member.role} @${member.username} ${day}`,
+                `Agency reward share (${percent}%): ${member.role} @${member.username} ${day}`,
                 160
               ),
               counterparty: clampStr(`@${member.username}`, 64),
@@ -5466,7 +5810,7 @@ export async function settleAgencyDailyRewardShares(
               direction: 'CREDIT',
               amount: shareDiamond,
               reason: clampStr(
-                `Agency reward share (10%): ${member.role} @${member.username} ${day}`,
+                `Agency reward share (${percent}%): ${member.role} @${member.username} ${day}`,
                 160
               ),
               counterparty: clampStr(`@${member.username}`, 64),

@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { WifiOff, RefreshCw, Loader2, Megaphone, X } from 'lucide-react';
+import { useHidePercentText } from './hooks/useHidePercentText';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   AccountPromotionRecord,
@@ -46,7 +47,6 @@ import {
   createLiveRoomDoc,
   deleteRoomMessageDoc,
   endLiveRoomDoc,
-  ensureConversationDoc,
   fetchUserProfile,
   isAdminBootstrapEmail,
   leaveRoomSeatDoc,
@@ -72,8 +72,6 @@ import {
   signOutFirebase,
   submitReportDoc,
   subscribeActiveAnnouncement,
-  subscribeConversationMessages,
-  subscribeConversationsList,
   subscribeFollowsAndBlocks,
   subscribeFollowerUids,
   subscribeVisitorUids,
@@ -98,27 +96,35 @@ import {
 } from './lib/firestoreService';
 import { flushArcadeCredits } from './games/arcade/wallet';
 import { initFCMForUser, onForegroundMessage } from './lib/fcm';
+import { canActorTransitionRole } from './lib/rolePolicy';
 import { classifySyncError, subscribeSyncStatus, type SyncStatus } from './lib/sync';
 import {
   acceptFriendRequestDoc,
-  deleteDirectMessageDoc,
   declineFriendRequestDoc,
-  markConversationReadDoc,
   markNotificationReadDoc,
   markNotificationsReadDoc,
-  sendChatMessageDoc,
   sendFriendRequestDoc,
   sendLiveInviteDoc,
   setConversationPrefDoc,
-  setTypingDoc,
   startPresenceHeartbeat,
   subscribeConversationPrefs,
   subscribeFriendRequests,
-  subscribePartnerTyping,
   subscribePresence,
   subscribeUserNotifications,
   uploadChatMedia,
 } from './lib/chatService';
+import {
+  deleteMessage,
+  fetchMessages,
+  getOrCreateConversation,
+  listConversations,
+  markConversationAsRead,
+  sendMessage,
+  sendTyping,
+  subscribeConversationList,
+  subscribeNewMessages,
+  subscribeTyping,
+} from './services/messagesService';
 import { SidebarNav } from './components/layout/SidebarNav';
 import { MobileBottomBar, MobileTopBar } from './components/layout/MobileNav';
 import { RightRail } from './components/layout/RightRail';
@@ -168,6 +174,8 @@ import {
 import { ToastContainer } from './components/ui/ToastContainer';
 
 export default function App() {
+  // Global cleanup: no percentage indicator is shown in the UI.
+  useHidePercentText();
   const [activeSection, setActiveSection] = useState<AppSection>('discover');
 
   // Firebase Auth & Profile State
@@ -471,7 +479,6 @@ export default function App() {
 
       unsubs.push(subscribeFollowerUids(currentUser.uid, setFollowerUids));
       unsubs.push(subscribeVisitorUids(currentUser.uid, setVisitorUids));
-      unsubs.push(subscribeConversationsList(currentUser.uid, setConversations));
       unsubs.push(subscribeFriendRequests(currentUser.uid, setFriendRequests));
       unsubs.push(subscribeConversationPrefs(currentUser.uid, setConversationPrefs));
       unsubs.push(subscribeUserNotifications(currentUser.uid, setNotifications));
@@ -483,6 +490,53 @@ export default function App() {
       unsubs.forEach((unsub) => unsub());
     };
   }, [authReady, firebaseUser?.uid, currentUser?.uid, currentUser?.accountType, isAdminUser]);
+
+  // 3b. DM conversations — Supabase (list + realtime row changes).
+  // Prefs (pin/mute/archive) stay on Firestore; messages live on Supabase.
+  useEffect(() => {
+    const uid = currentUser?.uid;
+    if (!authReady || !uid) return;
+    let cancelled = false;
+    const unsubs: Array<() => void> = [];
+
+    void (async () => {
+      try {
+        const initial = await listConversations(uid);
+        if (cancelled) return;
+        setConversations(initial);
+      } catch (err) {
+        // Surface the failure instead of silently showing an empty inbox.
+        if (!cancelled) {
+          pushToast(
+            'Messages unavailable',
+            err instanceof Error ? err.message : 'Could not load conversations.',
+            'warning'
+          );
+        }
+      }
+      if (cancelled) return;
+      unsubs.push(
+        subscribeConversationList(uid, (conv) => {
+          setConversations((prev) => {
+            const idx = prev.findIndex(
+              (c) => c.conversationId === conv.conversationId
+            );
+            if (idx === -1) {
+              return [conv, ...prev];
+            }
+            const next = [...prev];
+            next[idx] = conv;
+            return next;
+          });
+        })
+      );
+    })();
+
+    return () => {
+      cancelled = true;
+      unsubs.forEach((unsub) => unsub());
+    };
+  }, [authReady, currentUser?.uid]);
 
   // Presence heartbeat + directory (real online status only).
   useEffect(() => {
@@ -511,12 +565,12 @@ export default function App() {
     };
   }, [currentUser?.uid]);
 
-  // 15-day deposit qualified agency reward shares: settle completed days once
+  // 30-day deposit qualified agency reward shares: settle completed days once
   // per session for Super Agents and Agents. Deterministic per-day share docs
   // make repeated runs (or a second tab) no-ops.
   useEffect(() => {
     if (!currentUser || isOffline) return;
-    if (currentUser.accountType !== 'SUPER_AGENT' && currentUser.accountType !== 'AGENT') {
+    if (currentUser.accountType !== 'SP' && currentUser.accountType !== 'AGENT') {
       return;
     }
     let cancelled = false;
@@ -558,7 +612,7 @@ export default function App() {
   // Admin-only directories stay detached until the Admin Panel is opened.
   useEffect(() => {
     if (!currentUser || activeSection !== 'admin-panel') return;
-    const isSuperAgentUser = currentUser.accountType === 'SUPER_AGENT';
+    const isSuperAgentUser = currentUser.accountType === 'SP';
     const unsubPromos =
       isSuperAgentUser || isAdminUser
         ? subscribePromotions((recs) => setPromotions(recs))
@@ -699,26 +753,47 @@ export default function App() {
     };
   }, [activeRoomId, currentUser?.uid, activeRoomSeatCount]);
 
-  // 5. Active Direct Message thread subscription
+  // 5. Active Direct Message thread subscription — Supabase
   useEffect(() => {
     if (!activeConversationId || !currentUser) {
       setActiveDirectMessages([]);
       setTypingUid(null);
       return;
     }
-    const unsub = subscribeConversationMessages(
-      activeConversationId,
-      currentUser.uid,
-      (msgs) => setActiveDirectMessages(msgs)
-    );
-    const unsubTyping = subscribePartnerTyping(
-      activeConversationId,
-      currentUser.uid,
-      setTypingUid
-    );
+    const uid = currentUser.uid;
+    let cancelled = false;
+    const unsubs: Array<() => void> = [];
+
+    void (async () => {
+      try {
+        const initial = await fetchMessages(activeConversationId, { limit: 50 });
+        if (!cancelled) setActiveDirectMessages(initial);
+      } catch {
+        /* surfaced on send */
+      }
+      if (cancelled) return;
+      unsubs.push(
+        subscribeNewMessages(activeConversationId, (msg) => {
+          setActiveDirectMessages((prev) => {
+            if (prev.some((m) => m.id === msg.id)) return prev;
+            return [...prev, msg].slice(-200);
+          });
+          // Auto-mark read while the thread is open.
+          void markConversationAsRead(activeConversationId, uid).catch(
+            () => undefined
+          );
+        })
+      );
+      unsubs.push(
+        subscribeTyping(activeConversationId, uid, (partnerTypingUid) => {
+          setTypingUid(partnerTypingUid);
+        })
+      );
+    })();
+
     return () => {
-      unsub();
-      unsubTyping();
+      cancelled = true;
+      unsubs.forEach((unsub) => unsub());
     };
   }, [activeConversationId, currentUser?.uid]);
 
@@ -757,15 +832,21 @@ export default function App() {
   }, [activeRoomId, isOffline]);
 
   // Reward task: accumulate live-watch seconds, flush to Firestore every 30s.
+  // The same flush feeds the deposit-tier activity state (activeMs) and, for
+  // multi-guest boards, boardSeconds. These are ordinary reward-profile fields:
+  // no presence or LiveKit data changes hands.
   useEffect(() => {
     const uid = currentUser?.uid;
     if (!activeRoomId || !uid || isOffline) return;
+    const multiGuest = (activeRoomDoc?.seats?.length ?? 0) > 1;
     let pending = 0;
     const flush = () => {
       if (pending <= 0) return;
       const seconds = pending;
       pending = 0;
       void bumpRewardProgress(uid, 'watchSeconds', seconds);
+      void bumpRewardProgress(uid, 'activeMs', seconds * 1000);
+      if (multiGuest) void bumpRewardProgress(uid, 'boardSeconds', seconds);
     };
     const timer = window.setInterval(() => {
       pending += 1;
@@ -775,7 +856,18 @@ export default function App() {
       window.clearInterval(timer);
       flush();
     };
-  }, [activeRoomId, currentUser?.uid, isOffline]);
+  }, [activeRoomId, activeRoomDoc?.seats?.length, currentUser?.uid, isOffline]);
+
+  // Track the running Multi-Guest session start so "Watch Live" can show the
+  // current session length and whether it has reached the 5-minute rule.
+  useEffect(() => {
+    const key = 'addabuzz_mg_session_start';
+    if (!activeRoomId) return;
+    if (!window.localStorage.getItem(key)) {
+      window.localStorage.setItem(key, String(Date.now()));
+    }
+    return () => window.localStorage.removeItem(key);
+  }, [activeRoomId]);
 
   const [freshTick, setFreshTick] = useState(0);
   useEffect(() => {
@@ -1523,28 +1615,40 @@ export default function App() {
 
   const handlePromoteUser = async (
     target: UserProfile,
-    afterType: 'AGENT' | 'SUPER_AGENT'
+    afterType: 'USER' | 'AGENT' | 'SP'
   ) => {
     const me = requireSignedIn();
     if (!me) return;
-    if (afterType === 'SUPER_AGENT' && !isBdAgentProfile(me)) {
+    const check = canActorTransitionRole({
+      isBdAgent: isBdAgentProfile(me),
+      actorAccountType: me.accountType,
+      actorUid: me.uid,
+      targetUid: target.uid,
+      targetAccountType: target.accountType,
+      afterType,
+    });
+    if (!check.ok) {
       pushToast(
-        'Promotion rejected',
-        'Only the main BD Agent can promote a USER to Super Agent.',
+        'Action rejected',
+        'reason' in check ? check.reason : 'Authorization failed.',
         'error'
       );
       return;
     }
     try {
-      await promoteUserDoc(me, target, afterType);
+      const result = await promoteUserDoc(me, target, afterType);
+      const roleLabel = afterType === 'SP' ? 'SP' : afterType === 'AGENT' ? 'Agent' : 'User';
+      const verb = check.action === 'DEMOTE' ? 'Demoted' : 'Promoted';
       pushToast(
-        `Promoted @${target.username} to ${afterType === 'SUPER_AGENT' ? 'SP' : 'Agent'}`,
-        'Immutable promotion audit record saved.',
+        `${verb} @${target.username} to ${roleLabel}`,
+        result.agentId
+          ? `Agent ID ${result.agentId} allocated. Original ID saved for demote.`
+          : 'Immutable audit record saved.',
         'success'
       );
     } catch (err) {
       pushToast(
-        'Promotion rejected',
+        'Action rejected',
         err instanceof Error ? err.message : 'Authorization failed.',
         'error'
       );
@@ -1555,14 +1659,15 @@ export default function App() {
     const me = requireSignedIn();
     if (!me || targetUser.uid === me.uid) return;
     try {
-      const convId = await ensureConversationDoc(me.uid, targetUser.uid);
+      // Supabase DM: unique pair, TEXT Firebase UIDs.
+      const conv = await getOrCreateConversation(me.uid, targetUser.uid);
       // Re-opening a chat the user previously deleted for themselves must
       // bring it back into their inbox.
-      void setConversationPrefDoc(convId, me.uid, {
+      void setConversationPrefDoc(conv.conversationId, me.uid, {
         hidden: false,
         archived: false,
       }).catch(() => undefined);
-      setActiveConversationId(convId);
+      setActiveConversationId(conv.conversationId);
       setInspectedUser(null);
       setActiveRoomId(null);
       setActiveSection('messages');
@@ -1586,17 +1691,22 @@ export default function App() {
       pushToast('Message blocked', 'Unblock this user to send messages.', 'warning');
       return;
     }
-    const memberUids = [me.uid, partnerUid].sort();
-    const result = await sendChatMessageDoc(conversationId, memberUids, me, payload);
-    if (!result.extended) {
-      // The newer message fields need the pending security-rules deploy; the
-      // message itself was still delivered with the legacy shape.
-      pushToast(
-        'Message sent (basic)',
-        'Media, reply and read-receipt fields activate after the Firestore rules update.',
-        'info'
-      );
-    }
+    const messageType =
+      payload.kind === 'IMAGE'
+        ? 'image'
+        : payload.kind === 'VOICE'
+          ? 'voice'
+          : payload.kind === 'FILE'
+            ? 'file'
+            : 'text';
+    await sendMessage({
+      conversationId,
+      receiverId: partnerUid,
+      senderId: me.uid,
+      content: payload.text,
+      messageType,
+      mediaUrl: payload.mediaUrl,
+    });
   };
 
   const handleSendFriendRequest = async (targetUid: string) => {
@@ -1702,7 +1812,7 @@ export default function App() {
   const handleMarkConversationRead = (conversationId: string) => {
     const me = currentUser;
     if (!me) return;
-    void markConversationReadDoc(conversationId, me.uid).catch(() => undefined);
+    void markConversationAsRead(conversationId, me.uid).catch(() => undefined);
   };
 
   const handleDeleteDirectMessage = async (
@@ -1710,9 +1820,14 @@ export default function App() {
     messageId: string
   ) => {
     try {
-      await deleteDirectMessageDoc(conversationId, messageId);
-    } catch {
-      throw new Error('Message delete needs the Firestore rules update.');
+      await deleteMessage(messageId);
+      setActiveDirectMessages((prev) =>
+        prev.filter((m) => m.id !== messageId)
+      );
+    } catch (err) {
+      throw new Error(
+        err instanceof Error ? err.message : 'Message delete failed.'
+      );
     }
     pushToast('Message deleted', undefined, 'info');
   };
@@ -1726,7 +1841,7 @@ export default function App() {
   const handleDirectTyping = (conversationId: string, isTyping: boolean) => {
     const me = currentUser;
     if (!me) return;
-    void setTypingDoc(conversationId, me.uid, isTyping);
+    if (isTyping) sendTyping(conversationId, me.uid);
   };
 
   const handleSendDirectGift = async (
@@ -1736,7 +1851,14 @@ export default function App() {
   ) => {
     const me = requireSignedIn();
     if (!me) return;
-    const partner = users.find((u) => u.uid === partnerUid);
+    // The partner may not be in the loaded directory slice; resolve the
+    // profile by uid so a gift is never blocked just because only the User ID
+    // is known locally.
+    let partner = users.find((u) => u.uid === partnerUid);
+    if (!partner) {
+      const resolved = await fetchUserProfile(partnerUid);
+      if (resolved) partner = resolved;
+    }
     if (!partner) {
       pushToast('Gift failed', 'This person is no longer available.', 'warning');
       return;
@@ -1757,10 +1879,39 @@ export default function App() {
         gift
       );
       void bumpRewardProgress(me.uid, 'giftsSent', 1);
+
+      // The wallet has settled. The chat notice is posted through the DM API
+      // (DM threads live in Supabase now), so a failed notice is reported but
+      // never rolls the gift back.
+      let noticeFailed = false;
+      try {
+        await sendMessage({
+          conversationId,
+          receiverId: partner.uid,
+          senderId: me.uid,
+          content: result.announcement.text,
+          messageType: 'gift',
+          gift: {
+            giftId: result.announcement.giftId,
+            giftName: result.announcement.giftName,
+            giftCurrency: result.announcement.giftCurrency,
+            giftAmount: result.announcement.giftAmount,
+            giftRecipientUid: result.announcement.giftRecipientUid,
+            giftRecipientName: result.announcement.giftRecipientName,
+            giftRecipientDiamonds: result.announcement.giftRecipientDiamonds,
+          },
+        });
+      } catch (noticeError) {
+        noticeFailed = true;
+        console.warn('Gift settled, but the DM gift notice could not be posted:', noticeError);
+      }
+
       pushToast(
-        `Sent ${gift.name}`,
-        `Gift delivered to @${partner.username} (+${result.recipientDiamonds.toLocaleString()} Diamonds).`,
-        'success'
+        noticeFailed ? `Sent ${gift.name} (notice pending)` : `Sent ${gift.name}`,
+        noticeFailed
+          ? `Gift delivered to @${partner.username}, but the chat notice could not be posted.`
+          : `Gift delivered to @${partner.username} (+${result.recipientDiamonds.toLocaleString()} Diamonds).`,
+        noticeFailed ? 'warning' : 'success'
       );
     } catch (err) {
       pushToast(
@@ -2393,7 +2544,7 @@ export default function App() {
 
           {activeSection === 'super-agent-list' && (
             <AgentDirectoryView
-              kind="SUPER_AGENT"
+              kind="SP"
               users={users}
               onOpenUserProfile={(u) => setInspectedUser(u)}
               onBack={() => setActiveSection('profile')}
@@ -2520,6 +2671,7 @@ export default function App() {
               coinBalance={coinBalance}
               transactions={transactions}
               onBack={() => setActiveSection('profile')}
+              onOpenLive={() => setActiveSection('discover')}
               onToast={pushToast}
             />
           )}
@@ -2528,7 +2680,6 @@ export default function App() {
             <SalaryView
               currentUser={currentUser}
               diamondBalance={diamondBalance}
-              users={users}
               transactions={transactions}
               onBack={() => setActiveSection('profile')}
               onToast={pushToast}

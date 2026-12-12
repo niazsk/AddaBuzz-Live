@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Users,
@@ -12,8 +12,14 @@ import { UserProfile } from '../../types/app';
 import {
   updateOwnProfile,
   fetchUserProfile,
+  fetchAgencyBinding,
 } from '../../lib/firestoreService';
+import {
+  isUserDirectoryIssue,
+  lookupUserByQuery,
+} from '../../lib/userDirectoryService';
 import { Avatar } from '../ui/Avatar';
+import { RewardTrackingView } from './RewardTrackingView';
 
 interface MyAgentViewProps {
   currentUser: UserProfile | null;
@@ -28,7 +34,6 @@ interface MyAgentViewProps {
 
 export const MyAgentView: React.FC<MyAgentViewProps> = ({
   currentUser,
-  users,
   onBack,
   onToast,
 }) => {
@@ -37,9 +42,42 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const currentAgent = users.find(
-    (u) => u.superAgentUid === currentUser?.uid || u.hostAgencyUid === currentUser?.uid
-  );
+  // The agency this user is bound TO (their own superAgentUid/hostAgencyUid),
+  // not the users who are bound under them.
+  const [boundAgency, setBoundAgency] = useState<UserProfile | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    if (!currentUser) {
+      setBoundAgency(null);
+      return;
+    }
+    let alive = true;
+    (async () => {
+      try {
+        const binding = await fetchAgencyBinding(currentUser.uid);
+        const agencyUid = binding.superAgentUid || binding.hostAgencyUid;
+        if (!agencyUid) {
+          if (alive) setBoundAgency(null);
+          return;
+        }
+        const profile = await lookupUserByQuery(agencyUid);
+        if (alive) setBoundAgency(profile);
+      } catch {
+        if (alive) setBoundAgency(null);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [currentUser?.uid, refreshKey]);
+
+  const currentAgent = boundAgency;
+
+  const alreadyBound = boundAgency
+    ? `You are already bound to @${boundAgency.username} (ID: ${boundAgency.platformId}). ` +
+      'Remove the current binding before adding a new one.'
+    : '';
 
   const resolveAgent = async (idOrUsername: string) => {
     if (!idOrUsername.trim()) {
@@ -48,7 +86,30 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
       return;
     }
     try {
-      const profile = await fetchUserProfile(idOrUsername.trim());
+      let profile: UserProfile | null = null;
+      let lookupError: Error | null = null;
+      try {
+        // Platform ID / @username lookup from the Supabase directory, so it
+        // is not limited to the first slice of the public user list.
+        profile = await lookupUserByQuery(idOrUsername.trim());
+      } catch (err) {
+        // Only swallow "directory not yet deployed" errors; re-throw everything
+        // else so the caller can distinguish the real cause.
+        if (!isUserDirectoryIssue(err)) {
+          lookupError = err instanceof Error ? err : new Error(String(err));
+          throw lookupError;
+        }
+        // Directory API not deployed yet — fall through to Firestore path.
+      }
+      if (!profile) {
+        try {
+          profile = await fetchUserProfile(idOrUsername.trim());
+        } catch (err) {
+          // Propagate Firestore-level errors so the UI can distinguish
+          // "not found" from "permission denied" or network problems.
+          throw err;
+        }
+      }
       if (!profile) {
         setResolvedAgent(null);
         setError('Agent not found with this ID or username.');
@@ -56,18 +117,38 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
       }
       if (
         profile.accountType !== 'AGENT' &&
-        profile.accountType !== 'SUPER_AGENT' &&
-        profile.isHost !== true
+        profile.accountType !== 'SP' &&
+        profile.accountType !== 'BD Agent'
       ) {
         setResolvedAgent(null);
-        setError('This user is not an Agent, Super Agent, or Host.');
+        setError('This user is not an SP, Agent, or BD Agent.');
+        return;
+      }
+      // Single-Binding Lock: if user is already bound to another SP/Agent,
+      // prevent adding a new one until the current binding is removed.
+      if (alreadyBound) {
+        setResolvedAgent(null);
+        setError(alreadyBound);
         return;
       }
       setResolvedAgent(profile);
       setError(null);
-    } catch {
-      setResolvedAgent(null);
-      setError('Could not look up this agent.');
+    } catch (err) {
+      // Distinguish common failure modes for a clearer user message.
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('permission') || msg.includes('Permission')) {
+        setError(
+          'Permission denied to look up this agent. Verify your email is verified and you have access.'
+        );
+      } else if (msg.includes('not found') || msg.includes('Not Found')) {
+        setError('Agent not found with this ID or username.');
+      } else if (msg.includes('network') || msg.includes('Network')) {
+        setError('Network problem while looking up the agent. Please try again later.');
+      } else if (msg.includes('quota') || msg.includes('Quota')) {
+        setError('Server quota reached. Please try again in a moment.');
+      } else {
+        setError('Could not look up this agent. ' + msg);
+      }
     }
   };
 
@@ -82,20 +163,37 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
       return;
     }
 
+    if (alreadyBound) {
+      onToast?.(
+        'Binding Blocked',
+        alreadyBound,
+        'error'
+      );
+      setIsSubmitting(false);
+      return;
+    }
+    if (currentUser.accountType !== 'USER') {
+      onToast?.(
+        'Not Allowed',
+        'Only User accounts can add a Host agency. Agent/SP accounts are managed by Promote/Demote.',
+        'error'
+      );
+      return;
+    }
     setIsSubmitting(true);
     setError(null);
     try {
-      const updates: Record<string, unknown> = {
+      // Entering an SP/Agent ID makes this user their Host (accountType stays USER).
+      await updateOwnProfile(currentUser.uid, {
         superAgentUid: resolvedAgent.uid,
-        updatedAt: Date.now(),
-      };
-      if (resolvedAgent.isHost) {
-        updates.hostAgencyUid = resolvedAgent.uid;
-      }
-      await updateOwnProfile(currentUser.uid, updates as any);
+        hostAgencyUid: resolvedAgent.uid,
+        isHost: true,
+      });
+      setBoundAgency(resolvedAgent);
+      setRefreshKey((k) => k + 1);
       onToast?.(
-        'Agent Set',
-        `Your ${resolvedAgent.isHost ? 'Host' : 'Agent'} (@${resolvedAgent.username}) has been added.`,
+        'Host Added',
+        `You are now a Host under @${resolvedAgent.username}.`,
         'success'
       );
       setAgentId('');
@@ -116,14 +214,12 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
     if (!currentUser) return;
     try {
       await updateOwnProfile(currentUser.uid, {
-        displayName: currentUser.displayName,
-        bio: currentUser.bio,
-        country: currentUser.country,
-        gender: currentUser.gender,
-        showPresence: currentUser.showPresence,
         superAgentUid: '',
         hostAgencyUid: '',
-      } as any);
+        isHost: false,
+      });
+      setBoundAgency(null);
+      setRefreshKey((k) => k + 1);
       setResolvedAgent(null);
       setError(null);
       onToast?.('Agent Removed', 'Your agent/host has been removed.', 'success');
@@ -150,9 +246,12 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
         </button>
         <div className="flex items-center gap-2">
           <Users className="w-5 h-5 text-fuchsia-400" />
-          <h1 className="font-display text-lg font-bold text-white">My Agent</h1>
+          <h1 className="font-display text-lg font-bold text-white">My Agency</h1>
         </div>
       </div>
+
+      {/* Live Reward tracking for SP/Agent */}
+      <RewardTrackingView currentUser={currentUser} />
 
       {/* Current agent info */}
       {currentAgent && (
@@ -185,7 +284,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
                 ID: {currentAgent.platformId} • @{currentAgent.username}
               </p>
               <span className="text-[9px] px-2 py-0.5 rounded font-bold uppercase bg-emerald-500/20 text-emerald-300">
-                {currentAgent.isHost ? 'Host' : currentAgent.accountType === 'SUPER_AGENT' ? 'Super Agent' : 'Agent'}
+                {currentAgent.accountType === 'SP' ? 'Super Agent' : currentAgent.accountType === 'AGENT' ? 'Agent' : 'Host'}
               </span>
             </div>
           </div>
@@ -243,7 +342,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
               </div>
             </div>
             <span className="text-[9px] px-2 py-0.5 rounded font-bold uppercase bg-fuchsia-500/20 text-fuchsia-300">
-              {resolvedAgent.isHost ? 'Host' : resolvedAgent.accountType === 'SUPER_AGENT' ? 'Super Agent' : 'Agent'}
+              {resolvedAgent.accountType === 'SP' ? 'Super Agent' : resolvedAgent.accountType === 'AGENT' ? 'Agent' : 'Host'}
             </span>
           </div>
         )}
@@ -254,7 +353,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
           className="w-full py-3.5 rounded-xl bg-gradient-to-r from-fuchsia-500 to-rose-600 hover:from-fuchsia-400 hover:to-rose-500 disabled:opacity-50 text-sm font-bold text-white transition-all shadow-lg shadow-fuchsia-500/20 active:scale-[0.99] flex items-center justify-center gap-2"
         >
           <Send className="w-4 h-4" />
-          <span>{isSubmitting ? 'Adding Agent...' : 'Add Agent / Host'}</span>
+          <span>{isSubmitting ? 'Adding Host...' : 'Add Host'}</span>
         </button>
       </form>
 

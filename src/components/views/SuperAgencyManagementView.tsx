@@ -14,11 +14,13 @@ import {
   Award,
   ChevronRight,
   Clock,
+  Trash2,
 } from 'lucide-react';
 import { UserProfile, AgencyMemberRecord, AgencyCommissionStoryRecord } from '../../types/app';
 import { Avatar } from '../ui/Avatar';
 import {
-  addAgencyMemberDoc,
+  promoteUserDoc,
+  removeAgencyMemberDoc,
   subscribeAgencyMembers,
   subscribeAgencyCommissionStories,
   fetchAgencyRewardShareStatus,
@@ -28,6 +30,10 @@ import {
   type AgencyRewardShareStatus,
   type AgencyShareRole,
 } from '../../lib/firestoreService';
+import {
+  isUserDirectoryIssue,
+  lookupUserByQuery,
+} from '../../lib/userDirectoryService';
 
 interface SuperAgencyManagementViewProps {
   type: 'AGENT' | 'HOST';
@@ -62,11 +68,40 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
   // Add Member State
   const [targetPlatformId, setTargetPlatformId] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingTransition, setPendingTransition] = useState<{
+    target: UserProfile;
+    action: 'PROMOTE' | 'DEMOTE';
+  } | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<AgencyMemberRecord | null>(null);
 
-  // 15-day deposit qualified reward sharing
+  const handleRemoveMember = async (member: AgencyMemberRecord) => {
+    if (!currentUser || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await removeAgencyMemberDoc(currentUser, member);
+      onShowToast(
+        'Removed',
+        `@${member.memberUsername} has been removed from your agency and can join another SP/Agent now.`,
+        'success'
+      );
+      setConfirmRemove(null);
+    } catch (err) {
+      onShowToast(
+        'Remove Failed',
+        err instanceof Error ? err.message : 'Could not remove member.',
+        'error'
+      );
+    } finally {
+      setIsSubmitting(false);
+      setRemovingId(null);
+    }
+  };
+
+  // 30-day deposit qualified reward sharing
   const shareRole: AgencyShareRole | null =
-    currentUser?.accountType === 'SUPER_AGENT'
-      ? 'SUPER_AGENT'
+    currentUser?.accountType === 'SP'
+      ? 'SP'
       : currentUser?.accountType === 'AGENT'
         ? 'AGENT'
         : null;
@@ -114,7 +149,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
       } else {
         onShowToast(
           'Nothing to Settle',
-          'No completed day had member daily rewards inside an active 15-day deposit window.',
+          'No completed day had member daily rewards inside an active 30-day deposit window.',
           'info'
         );
       }
@@ -166,34 +201,85 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
     );
   });
 
-  // Handle Add Agent or Host
-  const handleAddMember = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Resolve a platform ID / username, then ask for confirmation before
+  // changing a role. This is the Promote/Demote entry point for agents.
+  const handlePrepareTransition = async (
+    e: React.FormEvent | null,
+    action: 'PROMOTE' | 'DEMOTE'
+  ) => {
+    e?.preventDefault();
     const id = targetPlatformId.trim();
     if (!id || !currentUser) return;
 
-    const target = users.find((u) => u.platformId === id);
+    // The local `users` list is only the first slice of the public directory.
+    // Ask the server-side Supabase directory so any platform ID / username is
+    // found, then fall back to the slice if the API is not deployed yet.
+    let target: UserProfile | undefined = users.find(
+      (u) => u.platformId === id || u.username === id.replace(/^@+/, '').toLowerCase()
+    );
+    if (!target) {
+      try {
+        target = (await lookupUserByQuery(id)) ?? undefined;
+      } catch (err) {
+        if (!isUserDirectoryIssue(err)) {
+          onShowToast(
+            'Lookup failed',
+            err instanceof Error ? err.message : 'Could not reach the user directory.',
+            'error'
+          );
+          return;
+        }
+      }
+    }
     if (!target) {
       onShowToast('User not found', `No user found with ID ${id}`, 'error');
       return;
     }
 
     if (target.uid === currentUser.uid) {
-      onShowToast('Invalid Action', 'You cannot add yourself.', 'error');
+      onShowToast('Invalid Action', 'You cannot promote or demote yourself.', 'error');
       return;
     }
 
+    if (action === 'PROMOTE' && target.accountType !== 'USER') {
+      onShowToast('Invalid Action', 'Only a User account can be promoted to Agent.', 'error');
+      return;
+    }
+    if (action === 'DEMOTE' && target.accountType !== 'AGENT') {
+      onShowToast('Invalid Action', 'Only an Agent account can be demoted to User.', 'error');
+      return;
+    }
+
+    setPendingTransition({ target, action });
+  };
+
+  const confirmTransition = async () => {
+    if (!pendingTransition || !currentUser) return;
+    const { target, action } = pendingTransition;
     setIsSubmitting(true);
     try {
-      await addAgencyMemberDoc(currentUser, target, type);
+      const result = await promoteUserDoc(
+        currentUser,
+        target,
+        action === 'PROMOTE' ? 'AGENT' : 'USER'
+      );
       onShowToast(
-        `Added to ${title}!`,
-        `@${target.username} is now registered under your agency.`,
+        action === 'PROMOTE' ? 'Agent Promoted' : 'Agent Demoted',
+        action === 'PROMOTE'
+          ? `@${target.username} is now an Agent${
+              result.agentId ? ` (Agent ID: ${result.agentId})` : ''
+            }. Original User ID saved for demote.`
+          : `@${target.username} is back to User. Previous User ID restored.`,
         'success'
       );
+      setPendingTransition(null);
       setTargetPlatformId('');
     } catch (err: any) {
-      onShowToast('Action failed', err?.message || 'Could not add member.', 'error');
+      onShowToast(
+        'Action failed',
+        err?.message || 'Could not change the account role.',
+        'error'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -201,6 +287,78 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
 
   return (
     <div className="space-y-5 pb-12">
+      {/* Promote / Demote confirmation */}
+      {pendingTransition && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4">
+          <div className="w-full max-w-sm rounded-2xl border border-violet-500/25 bg-[#141821] p-5 space-y-4">
+            <h2 className="text-sm font-bold text-white">
+              {pendingTransition.action === 'PROMOTE' ? 'Promote' : 'Demote'}{' '}
+              {pendingTransition.target.displayName}?
+            </h2>
+            <p className="text-[11px] leading-relaxed text-slate-300">
+              {pendingTransition.action === 'PROMOTE'
+                ? `@${pendingTransition.target.username} (${pendingTransition.target.platformId}) will become an Agent. A new Agent ID will be assigned and the original User ID will be saved for Demote.`
+                : `@${pendingTransition.target.username} (${pendingTransition.target.platformId}) will return to User. The original User ID is restored and Agent membership is cleaned up. Balance and history stay intact.`}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingTransition(null)}
+                disabled={isSubmitting}
+                className="flex-1 h-10 rounded-xl border border-white/15 text-xs font-semibold text-slate-300 hover:bg-white/[0.06] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmTransition}
+                disabled={isSubmitting}
+                className={`flex-1 h-10 rounded-xl text-xs font-semibold text-white disabled:opacity-50 ${
+                  pendingTransition.action === 'PROMOTE'
+                    ? 'bg-violet-600 hover:bg-violet-500'
+                    : 'bg-rose-600 hover:bg-rose-500'
+                }`}
+              >
+                {isSubmitting
+                  ? 'Working…'
+                  : pendingTransition.action === 'PROMOTE'
+                    ? 'Confirm Promote'
+                    : 'Confirm Demote'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Remove confirmation */}
+      {confirmRemove && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4">
+          <div className="w-full max-w-sm rounded-2xl border border-rose-500/25 bg-[#141821] p-5 space-y-4">
+            <h2 className="text-sm font-bold text-white">Remove {confirmRemove.memberDisplayName}?</h2>
+            <p className="text-[11px] leading-relaxed text-slate-300">
+              This {isAgentMode ? 'Agent' : 'Host'} will be removed from your agency and can join another SP/Agent afterwards.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmRemove(null)}
+                disabled={isSubmitting}
+                className="flex-1 h-10 rounded-xl border border-white/15 text-xs font-semibold text-slate-300 hover:bg-white/[0.06] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRemoveMember(confirmRemove)}
+                disabled={isSubmitting}
+                className="flex-1 h-10 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {isSubmitting ? '…' : 'Remove'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -254,7 +412,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
           <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Commission Rate
           </span>
-          <p className="text-2xl font-black text-violet-400 mt-1">{commissionPercent}%</p>
+          <p className="text-2xl font-black text-violet-400 mt-1">{commissionPercent}</p>
           <p className="text-[11px] text-slate-400 mt-0.5">From all received gifts</p>
         </div>
         <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-900/30 to-[#121522] border border-amber-500/20">
@@ -281,7 +439,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-emerald-400" />
-              <h2 className="text-xs font-semibold text-white">Daily Reward Sharing (10%)</h2>
+              <h2 className="text-xs font-semibold text-white">Daily Reward Sharing (10)</h2>
             </div>
             <button
               type="button"
@@ -310,9 +468,9 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
             </div>
           ) : (
             <p className="text-[11px] text-slate-400">
-              Deposit {shareStatus.threshold.toLocaleString()} coins for 15 days to earn 10% of
-              your {shareRole === 'SUPER_AGENT' ? "Agents' and Hosts'" : "Hosts'"} daily rewards.
-              Sharing stops when the 15-day validity window expires.
+              Deposit {shareStatus.threshold.toLocaleString()} coins for 30 days to earn a 10 share of
+              your {shareRole === 'SP' ? "Agents' and Hosts'" : "Hosts'"} daily rewards.
+              Sharing stops when the 30-day validity window expires.
             </p>
           )}
 
@@ -332,7 +490,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                   className="flex items-center justify-between gap-2 text-[11px]"
                 >
                   <span className="text-slate-300 truncate">
-                    @{p.sourceUsername} · {p.sourceRole} · {p.day} · 10% of{' '}
+                    @{p.sourceUsername} · {p.sourceRole} · {p.day} · 10 of{' '}
                     {(p.baseCoin + p.baseDiamond).toLocaleString()}
                   </span>
                   <span className="font-mono font-semibold text-emerald-400 shrink-0">
@@ -350,33 +508,61 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
       {activeTab === 'MEMBERS' ? (
         <>
           {/* Add Member Box */}
-          <form
-            onSubmit={handleAddMember}
-            className="p-4 rounded-2xl bg-[#111420] border border-white/[0.08] space-y-3"
-          >
-            <div className="flex items-center gap-2">
-              <UserPlus className="w-4 h-4 text-violet-400" />
-              <h2 className="text-xs font-semibold text-white">
-                Add New {isAgentMode ? 'Agent' : 'Host'}
-              </h2>
+          {isAgentMode ? (
+            <form
+              onSubmit={(e) => handlePrepareTransition(e, 'PROMOTE')}
+              className="p-4 rounded-2xl bg-[#111420] border border-white/[0.08] space-y-3"
+            >
+              <div className="flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-violet-400" />
+                <h2 className="text-xs font-semibold text-white">Promote / Demote Agent</h2>
+              </div>
+              <p className="text-[11px] leading-relaxed text-slate-400">
+                Promote makes a User an Agent and assigns a new Agent ID (the original User ID is saved). Demote returns an Agent to User and restores the original User ID.
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={targetPlatformId}
+                  onChange={(e) => setTargetPlatformId(e.target.value)}
+                  placeholder="Enter user Platform ID (e.g. 112201)"
+                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-500"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="submit"
+                  disabled={isSubmitting || !targetPlatformId.trim() || isOffline}
+                  className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>Promote</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePrepareTransition(null, 'DEMOTE')}
+                  disabled={isSubmitting || !targetPlatformId.trim() || isOffline}
+                  className="px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 disabled:opacity-50 text-xs font-semibold text-rose-300 transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Demote</span>
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="p-4 rounded-2xl bg-[#111420] border border-amber-500/25 space-y-2">
+              <div className="flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-amber-400" />
+                <h2 className="text-xs font-semibold text-white">Adding a Host</h2>
+              </div>
+              <p className="text-[11px] leading-relaxed text-slate-300">
+                An SP/Agent cannot turn a User into a Host directly. The User must open{' '}
+                <span className="font-semibold text-amber-300">My Agency</span>, enter your ID (
+                <span className="font-mono">{currentUser?.platformId ?? '—'}</span>) and press{' '}
+                <span className="font-semibold text-white">Add Host</span>. Then they become your Host.
+              </p>
             </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={targetPlatformId}
-                onChange={(e) => setTargetPlatformId(e.target.value)}
-                placeholder={`Enter user Platform ID (e.g. 112201)`}
-                className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-500"
-              />
-              <button
-                type="submit"
-                disabled={isSubmitting || !targetPlatformId.trim() || isOffline}
-                className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-xs font-semibold text-white transition-colors flex items-center gap-1.5 shrink-0"
-              >
-                {isSubmitting ? 'Adding...' : `Add ${isAgentMode ? 'Agent' : 'Host'}`}
-              </button>
-            </div>
-          </form>
+          )}
 
           {/* Search bar */}
           <div className="relative">
@@ -432,12 +618,22 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0">
+                    <div className="text-right shrink-0 flex items-center gap-2">
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-full">
                         <Gift className="w-3 h-3" />
-                        <span>{commissionPercent}% Comm.</span>
+                        <span>{commissionPercent} Comm.</span>
                       </span>
-                      <p className="text-[10px] text-slate-500 mt-1">Joined: {m.createdAtLabel}</p>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemove(m)}
+                        disabled={isSubmitting || isOffline}
+                        title={`Remove ${m.memberDisplayName} from your agency`}
+                        aria-label={`Remove ${m.memberDisplayName}`}
+                        className="p-1.5 rounded-lg border border-rose-500/25 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 disabled:opacity-40 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                      <p className="text-[10px] text-slate-500">Joined: {m.createdAtLabel}</p>
                     </div>
                   </div>
                 );
@@ -465,7 +661,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                 No gift commission story recorded in the last 30 days.
               </p>
               <p className="text-[11px] text-slate-500">
-                When your {isAgentMode ? 'agents' : 'hosts'} receive gifts in live streams, your {commissionPercent}% commission will be recorded here automatically!
+                When your {isAgentMode ? 'agents' : 'hosts'} receive gifts in live streams, your {commissionPercent} commission will be recorded here automatically!
               </p>
             </div>
           ) : (
@@ -484,7 +680,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                         {story.memberDisplayName} <span className="text-slate-400 font-normal">received</span> {story.giftName}
                       </p>
                       <p className="text-[11px] text-slate-400">
-                        Gift Price: {story.giftPrice.toLocaleString()} • Comm: {commissionPercent}%
+                        Gift Price: {story.giftPrice.toLocaleString()} • Comm: {commissionPercent}
                       </p>
                     </div>
                   </div>

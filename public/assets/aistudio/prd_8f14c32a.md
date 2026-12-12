@@ -69,7 +69,7 @@ Every registered account has one primary account type and a unique platform ID:
 
 - **User ID (`USER`):** default registered account. Can watch live rooms, follow, chat and use other features permitted by platform policy.
 - **Agent ID (`AGENT`):** granted when an authorized Super Agent promotes an eligible User. Agent capabilities and limits are configured by the platform. Agents cannot promote other users by default.
-- **Super Agent ID (`SUPER_AGENT`):** can promote eligible User accounts to Agent status. Super Agent status itself is assigned only by the trusted platform owner/administrator.
+- **Super Agent ID (`SP`):** can promote eligible User accounts to Agent status. Super Agent status itself is assigned only by the trusted platform owner/administrator.
 
 **Promotion workflow:** A Super Agent selects a User and requests promotion. The trusted backend verifies the Super Agent's authority, changes the account type from `USER` to `AGENT`, and writes an immutable audit record containing the actor, target, timestamp and before/after account type. Users cannot promote themselves. Agents cannot promote users unless a separate permission is explicitly granted in a future approved specification.
 
@@ -350,7 +350,7 @@ approved.
 -   Enforce business rules, username uniqueness, room permissions, seat
     assignment, gift/wallet transactions and moderation.
 -   Generate OpenVidu access tokens using server-side media credentials.
--   Enforce account type hierarchy (`USER`, `AGENT`, `SUPER_AGENT`) and Super Agent-only User-to-Agent promotion.
+-   Enforce account type hierarchy (`USER`, `AGENT`, `SP`) and Super Agent-only User-to-Agent promotion.
 -   Process Coin and Diamond ledger transactions without any top-up or payment flow.
 -   Never rely on client-side Security Rules alone for operations
     requiring atomic business logic or privileged media control.
@@ -406,7 +406,7 @@ for each data field. Do not mirror all Firestore records into RTDB.
     valid conversation/room members.
 -   Clients cannot write Coin/Diamond balances, wallet ledger entries, gift
     settlement records, account types, admin roles or audit logs.
--   Only trusted backend code may promote `USER` to `AGENT`, and only after verifying the requesting account is an authorized `SUPER_AGENT`.
+-   Only trusted backend code may promote `USER` to `AGENT`, and only after verifying the requesting account is an authorized `SP`.
 -   Client room writes must not allow users to assign seats, promote
     themselves, change host ownership or increase participant limits.
 -   Storage uploads must validate user ownership, path, file size and

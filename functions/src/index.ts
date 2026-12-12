@@ -212,7 +212,7 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
         64
       );
       const senderAccountType =
-        senderUser.accountType === 'AGENT' || senderUser.accountType === 'SUPER_AGENT'
+        senderUser.accountType === 'AGENT' || senderUser.accountType === 'SP'
           ? senderUser.accountType
           : 'USER';
 
