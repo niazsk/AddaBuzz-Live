@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { WifiOff, RefreshCw, Loader2, Megaphone, X } from 'lucide-react';
 import { useHidePercentText } from './hooks/useHidePercentText';
+import { assertCleanText } from './lib/profanity';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   AccountPromotionRecord,
@@ -1181,6 +1182,7 @@ export default function App() {
     const me = requireSignedIn();
     if (!me) return;
     try {
+      assertCleanText(text);
       await postRoomMessageDoc(roomId, me, text, {
         kind: 'chat',
         level: computeLevel(trackedGiftedCoins(me.uid, transactions)).level,

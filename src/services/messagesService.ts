@@ -1,5 +1,6 @@
 import { auth } from '../lib/firebase';
 import { apiUrl } from '../lib/apiBase';
+import { assertCleanText } from '../lib/profanity';
 import type {
   Conversation,
   DirectMessage,
@@ -290,6 +291,7 @@ export async function sendMessage(params: {
   mediaUrl?: string;
   gift?: DmGiftPayload;
 }): Promise<DirectMessage> {
+  if ((params.messageType ?? 'text') === 'text') assertCleanText(params.content);
   const { message } = await dmFetch<{ message: MessageRow }>(
     `/api/dm/conversations/${encodeURIComponent(params.conversationId)}/messages`,
     {

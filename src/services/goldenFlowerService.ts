@@ -1,5 +1,6 @@
 import { auth } from '../lib/firebase';
 import { apiUrl } from '../lib/apiBase';
+import { assertGamePlayAllowed } from '../lib/gamePlayLock';
 import type { GfCard } from '../games/goldenFlower/config';
 
 // ─────────────────────────────────────────────────────────────
@@ -312,6 +313,7 @@ export async function createGfBetIntent(params: {
   stake: number;
   idempotencyKey: string;
 }): Promise<GfBet> {
+  await assertGamePlayAllowed(params.uid);
   const { bet } = await gfFetch<{ bet: BetRow }>('/api/golden-flower/bets/intent', {
     method: 'POST',
     body: JSON.stringify(params),

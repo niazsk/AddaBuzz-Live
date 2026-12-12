@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 import { db, storage } from './firebase';
+import { assertCleanText } from './profanity';
 import { listenWithRetry } from './sync';
 import {
   ChatSendPayload,
@@ -495,6 +496,7 @@ export async function sendChatMessageDoc(
   sender: UserProfile,
   payload: ChatSendPayload
 ): Promise<SendChatResult> {
+  assertCleanText(payload.text);
   const msgId = `dm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const partnerUid = memberUids.find((uid) => uid !== sender.uid) ?? '';
   const text = payload.text.slice(0, 1000);

@@ -1,5 +1,6 @@
 import { auth } from '../lib/firebase';
 import { apiUrl } from '../lib/apiBase';
+import { assertGamePlayAllowed } from '../lib/gamePlayLock';
 
 // ─────────────────────────────────────────────────────────────
 // Fruit Manor transport: Express proxy → Supabase (service role).
@@ -266,6 +267,7 @@ export async function createFruitManorBetIntent(params: {
   multiplier: number;
   idempotencyKey: string;
 }): Promise<SharedBet> {
+  await assertGamePlayAllowed(params.uid);
   const { bet } = await fmFetch<{ bet: BetRow }>('/api/fruit-manor/bets/intent', {
     method: 'POST',
     body: JSON.stringify(params),

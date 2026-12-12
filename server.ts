@@ -30,8 +30,10 @@ import {
   isUserDirectoryConfigured,
   mapFirestoreUserToRow,
   rowToPublicProfile,
+  suspendFirestoreUser,
   type FirestoreUserDoc,
 } from './src/lib/firestoreUsers';
+import { detectProfanity } from './src/lib/profanity';
 import firebaseConfig from './firebase-applet-config.json';
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
@@ -910,6 +912,16 @@ async function startServer() {
           ? req.body.messageType
           : 'text';
         const mediaUrl = typeof req.body?.mediaUrl === 'string' ? req.body.mediaUrl : null;
+
+        // Hidden rule: abusive language is blocked and auto-suspends the sender.
+        // This runs on the server, so a modified client cannot bypass it.
+        if (messageType === 'text' && detectProfanity(content).flagged) {
+          await suspendFirestoreUser(uid, 'Automatic: abusive language in DM').catch(
+            () => undefined
+          );
+          res.status(403).json({ error: 'Message blocked: abusive language is not allowed.' });
+          return;
+        }
 
         // Gift announcement metadata (message_type = 'gift'). The gift columns
         // are optional in the schema, so the announcement degrades to a plain

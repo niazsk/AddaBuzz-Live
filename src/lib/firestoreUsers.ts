@@ -68,6 +68,11 @@ interface FirestoreDocumentsApi {
     parent: string;
     requestBody: unknown;
   }): Promise<{ data: unknown }>;
+  patch(params: {
+    name: string;
+    updateMask?: { fieldPaths?: string[] };
+    requestBody?: unknown;
+  }): Promise<{ data: unknown }>;
 }
 
 interface Store {
@@ -387,6 +392,36 @@ export async function isFirestoreAdmin(uid: string): Promise<boolean> {
   if (adminDoc) return true;
   const email = await getFirestoreUserPrivateEmail(uid);
   return Boolean(email && ADMIN_EMAILS.includes(email.toLowerCase()));
+}
+
+/**
+ * Sets the suspension flag on a user document using the server credentials.
+ * Used by backend moderation (abusive language). Rules are bypassed because
+ * this is an IAM-authenticated Admin request.
+ */
+export async function suspendFirestoreUser(uid: string, reason: string): Promise<boolean> {
+  const store = getStore();
+  if (!store || !uid) return false;
+  try {
+    await store.documents.patch({
+      name: `${store.parent}/users/${uid}`,
+      updateMask: { fieldPaths: ['isSuspended', 'suspendedReason', 'updatedAt'] },
+      requestBody: {
+        fields: {
+          isSuspended: { booleanValue: true },
+          suspendedReason: { stringValue: reason.slice(0, 140) },
+          updatedAt: { timestampValue: new Date().toISOString() },
+        },
+      },
+    });
+    return true;
+  } catch (err) {
+    console.error(
+      '[users] suspend failed:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
 }
 
 export async function getUserSettings(uid: string): Promise<{
