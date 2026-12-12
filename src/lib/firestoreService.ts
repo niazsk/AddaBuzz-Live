@@ -1422,11 +1422,7 @@ export async function updateRoomSettingsDoc(
       }
 
       if (updates.seatCount !== undefined) {
-        // 14/20 seat rooms are disabled for now ("Soon"). Only 8 seats.
-        if (Number(updates.seatCount) !== 8) {
-          throw new Error('14/20 seat rooms are coming soon.');
-        }
-        const next = 8;
+        const next = normalizeSeatCount(updates.seatCount);
         const current = normalizeSeatCount(data.seatCount);
         if (next !== current) {
           if (next > current) {

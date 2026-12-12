@@ -81,8 +81,9 @@ import { GiftEffectsOverlay, GiftFx } from '../ui/GiftEffectsOverlay';
 import { RoomChatMessage } from '../ui/RoomChatMessage';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { GIFT_BY_ID, giftTier, GiftTier } from '../../data/gifts';
+import { normalizeSeatCount } from '../../lib/roomLifecycle';
 import { GoldenBroadStage } from '../room/GoldenBroadStage';
-import { LuxuryThrone, SeatNumberPlaque } from '../room/LuxurySeat';
+import { SeatNumberPlaque } from '../room/LuxurySeat';
 import {
   LUCKY_BY_ID,
   LUCKY_GIFTS,
@@ -1645,7 +1646,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   // Three visually distinct 3D seat presets (8-seat boardroom ring, 14-seat
   // two-tier VIP lounge, 20-seat multi-tier amphitheater) with the Host
   // anchored cleanly in the center and all seats kept inside safe mobile bounds.
-  const { ringPositions, ringSeatPx, ringCyPct } = useMemo(() => {
+  const { ringSeatPx } = useMemo(() => {
     const count = Math.max(1, seats.length);
     const maxSeatByMode = count >= 20 ? 58 : count >= 14 ? 70 : 74;
     const w = Math.max(240, stageSize.width);
@@ -2429,28 +2430,18 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         >
           {(
           <div
-            className="flex w-full items-start justify-center"
-            style={{ height: `${Math.round(lockedStageH * stageScale)}px` }}
+            className="relative z-10 grid w-full gap-2"
+            style={{
+              gridTemplateColumns: `repeat(${seats.length >= 20 ? 5 : 4}, minmax(0, 1fr))`,
+              gridAutoRows: 'minmax(0, 1fr)',
+              height: `${Math.round(lockedStageH)}px`,
+              transform: `scale(${stageScale})`,
+              transformOrigin: 'top center',
+            }}
           >
+            {/* Seat 1 — Host (inside the same unified grid) */}
             <div
-              className="relative z-10 w-full [transform-style:preserve-3d]"
-              style={{
-                height: `${Math.round(lockedStageH)}px`,
-                transform: `perspective(1400px) rotateX(${keyboardOpen ? 1 : 3}deg) scale(${stageScale})`,
-                transformOrigin: 'top center',
-              }}
-            >
-            {/* Seat 1 — Host */}
-            <div
-              className="absolute flex min-h-0 flex-col"
-              style={{
-                left: '50%',
-                top: `${ringCyPct}%`,
-                width: `${Math.round(ringSeatPx * 1.6)}px`,
-                height: `${Math.round(ringSeatPx * 1.18)}px`,
-                transform: 'translate(-50%, -50%) perspective(1000px) translateZ(60px)',
-                zIndex: 200,
-              }}
+              className="relative flex min-h-0 min-w-0 flex-col"
               onClick={(event) => {
                 if ((event.target as HTMLElement).closest('button')) return;
                 openGiftForUid(host.uid);
@@ -2462,13 +2453,13 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 </span>
               </div>
               <div
-                className={`group relative min-h-0 flex-1 rounded-[26px] p-px transition-all duration-300 sm:rounded-[28px] ${
+                className={`group relative min-h-0 flex-1 rounded-full p-px transition-all duration-300 ${
                   hostSpeaking
                     ? 'bg-gradient-to-br from-amber-200/90 via-yellow-400/40 to-amber-600/60 shadow-[0_0_0_1px_rgba(251,191,36,0.30),0_30px_70px_-28px_rgba(251,191,36,0.60)]'
                     : 'bg-gradient-to-br from-amber-200/35 via-white/[0.07] to-amber-500/25 shadow-[0_30px_70px_-36px_rgba(0,0,0,0.95)]'
                 }`}
               >
-                <div className="relative h-full w-full overflow-hidden rounded-[25px] bg-[#0B0D16] sm:rounded-[27px]">
+                <div className="relative h-full w-full overflow-hidden rounded-full bg-[#0B0D16]">
                   <span className="pointer-events-none absolute inset-x-8 top-0 z-10 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
                   {isOwnerHost && mediaActive && !cameraOff && room.mode !== 'AUDIO' ? (
                     <video
@@ -2559,27 +2550,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 Math.min(80, (seatVisualH - 4) / 1.05, ringSeatPx - 4)
               );
 
-              const ring = ringPositions[seatIdx] ?? {
-                angle: 0,
-                x: 50,
-                y: 50,
-                rotY: 0,
-                depth: 0,
-              };
-
               return (
                 <div
                   key={seat.seatNumber}
-                  className="absolute min-w-0"
-                  style={{
-                    left: `${ring.x}%`,
-                    top: `${ring.y}%`,
-                    width: `${ringSeatPx}px`,
-                    height: `${seatTileH}px`,
-                    transform: `translate(-50%, -50%) perspective(900px) rotateY(${ring.rotY}deg) translateZ(${ring.depth}px)`,
-                    transformStyle: 'preserve-3d',
-                    zIndex: 20 + Math.round(ring.y),
-                  }}
+                  className="relative min-h-0 min-w-0"
                   onClick={(event) => {
                     if ((event.target as HTMLElement).closest('button')) return;
                     if (canControlSeat) return; // host tap = moderation controls
@@ -2602,7 +2576,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       )}
                     </div>
                     <div
-                      className={`group relative min-h-0 flex-1 rounded-[20px] backdrop-blur-md transition-all duration-300 sm:rounded-[24px] ${
+                      className={`group relative min-h-0 flex-1 rounded-full backdrop-blur-md transition-all duration-300 ${
                         isOccupied && !seatHasVideo ? 'overflow-visible' : 'overflow-hidden'
                       } ${
                         isOccupied
@@ -2707,11 +2681,20 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           )}
                         </div>
                       ) : canControlSeat ? (
-                        <LuxuryThrone
-                          compact={compactStage}
-                          locked={isLocked}
-                          label={isLocked ? 'Locked' : '+ Invite'}
-                        />
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
+                          <span
+                            className={`flex h-[62%] w-[62%] items-center justify-center rounded-full border-2 text-xl font-black ${
+                              isLocked
+                                ? 'border-slate-300/40 bg-slate-500/10 text-slate-300'
+                                : 'border-amber-300/60 bg-amber-400/10 text-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.35)]'
+                            }`}
+                          >
+                            {isLocked ? '🔒' : '+'}
+                          </span>
+                          <span className="text-[9px] font-semibold text-amber-200/90">
+                            {isLocked ? 'Locked' : 'Invite'}
+                          </span>
+                        </div>
                       ) : allowGuestRequests && !mySeat ? (
                         <button
                           type="button"
@@ -2724,10 +2707,19 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           title="Request seat — the host approves guests"
                           className={`absolute inset-0 h-full w-full transition-all active:scale-[0.98] disabled:opacity-40 ${seatBadgeTone.gold.glow}`}
                         >
-                          <LuxuryThrone compact={compactStage} label="+ Join" />
+                          <span className="absolute inset-0 flex flex-col items-center justify-center gap-1">
+                            <span className="flex h-[62%] w-[62%] items-center justify-center rounded-full border-2 border-amber-300/60 bg-amber-400/10 text-xl font-black text-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.35)]">
+                              +
+                            </span>
+                            <span className="text-[9px] font-semibold text-amber-200/90">Join</span>
+                          </span>
                         </button>
                       ) : (
-                        <LuxuryThrone compact={compactStage} locked />
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          <span className="flex h-[62%] w-[62%] items-center justify-center rounded-full border-2 border-white/15 bg-white/[0.04] text-xl font-black text-slate-500">
+                            +
+                          </span>
+                        </div>
                       )}
 
                     </div>
@@ -2746,7 +2738,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 </div>
               );
             })}
-            </div>
           </div>
           )}
         </div>
@@ -3891,21 +3882,17 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                         {occupiedCount}/{seats.length} occupied
                       </span>
                       <select
-                        value={8}
+                        value={normalizeSeatCount(room.seatCount)}
                         disabled={!canEditRoomSettings || settingsBusy || isOfflineSimulated}
                         onChange={(event) => {
                           const next = Number(event.target.value);
-                          if (next !== 8) {
-                            pushToast('Soon', '14 and 20 seat rooms are coming soon.', 'info');
-                            return;
-                          }
-                          void updateSetting('Seat capacity set to 8.', { seatCount: 8 });
+                          void updateSetting(`Seat capacity set to ${next}.`, { seatCount: next });
                         }}
                         className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-[11px] font-semibold text-white focus:outline-none focus:border-violet-400/60 disabled:opacity-50"
                       >
                         <option value={8}>8</option>
-                        <option value={14} disabled>14 · Soon</option>
-                        <option value={20} disabled>20 · Soon</option>
+                        <option value={14}>14</option>
+                        <option value={20}>20</option>
                       </select>
                     </span>
                   </div>

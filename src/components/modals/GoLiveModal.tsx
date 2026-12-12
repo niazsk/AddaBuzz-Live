@@ -320,7 +320,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
     setFormError(null);
     setSubmitting(true);
     const effectiveTitle = title.trim() || DEFAULT_ROOM_TITLE;
-    const capacity = mode === 'MULTI_GUEST' ? (seatCount === 8 ? 8 : 8) : 8;
+    const capacity = mode === 'MULTI_GUEST' ? seatCount : 8;
     const payload: CreateLiveRoomPayload = {
       title: effectiveTitle,
       description:
@@ -628,7 +628,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
                     </span>
                     <div className="grid grid-cols-3 gap-1.5">
                       {SEAT_OPTIONS.map((option) => {
-                        const isSoon = option !== 8;
+                        const isSoon = false;
                         const active = !isSoon && seatCount === option;
                         return (
                           <button
