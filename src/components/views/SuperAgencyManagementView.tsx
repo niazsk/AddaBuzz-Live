@@ -19,6 +19,7 @@ import {
 import { UserProfile, AgencyMemberRecord, AgencyCommissionStoryRecord } from '../../types/app';
 import { Avatar } from '../ui/Avatar';
 import {
+  isBdAgentProfile,
   promoteUserDoc,
   removeAgencyMemberDoc,
   subscribeAgencyMembers,
@@ -55,6 +56,8 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
   onShowToast,
 }) => {
   const isAgentMode = type === 'AGENT';
+  // The main BD Agent (ID 111112) promotes/demotes SPs, not Agents.
+  const isBdAgent = isBdAgentProfile(currentUser);
   const commissionPercent = isAgentMode ? 5 : 10;
   const title = isAgentMode ? 'My Agent' : 'My Host';
   const icon = isAgentMode ? Users : Mic;
@@ -242,11 +245,17 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
     }
 
     if (action === 'PROMOTE' && target.accountType !== 'USER') {
-      onShowToast('Invalid Action', 'Only a User account can be promoted to Agent.', 'error');
+      onShowToast('Invalid Action', 'Only a User account can be promoted.', 'error');
       return;
     }
-    if (action === 'DEMOTE' && target.accountType !== 'AGENT') {
-      onShowToast('Invalid Action', 'Only an Agent account can be demoted to User.', 'error');
+    if (action === 'DEMOTE' && target.accountType !== (isBdAgent ? 'SP' : 'AGENT')) {
+      onShowToast(
+        'Invalid Action',
+        isBdAgent
+          ? 'Only an SP account can be demoted to User.'
+          : 'Only an Agent account can be demoted to User.',
+        'error'
+      );
       return;
     }
 
@@ -261,12 +270,13 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
       const result = await promoteUserDoc(
         currentUser,
         target,
-        action === 'PROMOTE' ? 'AGENT' : 'USER'
+        action === 'PROMOTE' ? (isBdAgent ? 'SP' : 'AGENT') : 'USER'
       );
+      const promotedLabel = isBdAgent ? 'SP' : 'Agent';
       onShowToast(
-        action === 'PROMOTE' ? 'Agent Promoted' : 'Agent Demoted',
+        action === 'PROMOTE' ? `${promotedLabel} Promoted` : `${promotedLabel} Demoted`,
         action === 'PROMOTE'
-          ? `@${target.username} is now an Agent${
+          ? `@${target.username} is now ${promotedLabel}${
               result.agentId ? ` (Agent ID: ${result.agentId})` : ''
             }. Original User ID saved for demote.`
           : `@${target.username} is back to User. Previous User ID restored.`,
@@ -297,8 +307,8 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
             </h2>
             <p className="text-[11px] leading-relaxed text-slate-300">
               {pendingTransition.action === 'PROMOTE'
-                ? `@${pendingTransition.target.username} (${pendingTransition.target.platformId}) will become an Agent. A new Agent ID will be assigned and the original User ID will be saved for Demote.`
-                : `@${pendingTransition.target.username} (${pendingTransition.target.platformId}) will return to User. The original User ID is restored and Agent membership is cleaned up. Balance and history stay intact.`}
+                ? `@${pendingTransition.target.username} (${pendingTransition.target.platformId}) will become ${isBdAgent ? 'an SP' : 'an Agent'}. The original User ID will be saved for Demote.`
+                : `@${pendingTransition.target.username} (${pendingTransition.target.platformId}) will return to User. The original User ID is restored and ${isBdAgent ? 'SP' : 'Agent'} membership is cleaned up. Balance and history stay intact.`}
             </p>
             <div className="flex gap-2">
               <button
@@ -515,10 +525,14 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
             >
               <div className="flex items-center gap-2">
                 <UserPlus className="w-4 h-4 text-violet-400" />
-                <h2 className="text-xs font-semibold text-white">Promote / Demote Agent</h2>
+                <h2 className="text-xs font-semibold text-white">
+                  {isBdAgent ? 'SP Promote / Demote' : 'Promote / Demote Agent'}
+                </h2>
               </div>
               <p className="text-[11px] leading-relaxed text-slate-400">
-                Promote makes a User an Agent and assigns a new Agent ID (the original User ID is saved). Demote returns an Agent to User and restores the original User ID.
+                {isBdAgent
+                  ? 'Promote makes a User an SP. Demote returns an SP to User. The original User ID is always saved and restored.'
+                  : 'Promote makes a User an Agent and assigns a new Agent ID (the original User ID is saved). Demote returns an Agent to User and restores the original User ID.'}
               </p>
               <div className="flex gap-2">
                 <input
@@ -536,7 +550,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                   className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5"
                 >
                   <TrendingUp className="w-3.5 h-3.5" />
-                  <span>Promote</span>
+                  <span>{isBdAgent ? 'Promote to SP' : 'Promote'}</span>
                 </button>
                 <button
                   type="button"
@@ -545,7 +559,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                   className="px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 disabled:opacity-50 text-xs font-semibold text-rose-300 transition-colors flex items-center justify-center gap-1.5"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>Demote</span>
+                  <span>{isBdAgent ? 'Demote SP' : 'Demote'}</span>
                 </button>
               </div>
             </form>

@@ -143,7 +143,7 @@ const BD_AGENT_TILES: Tile[] = [
   { id: 'agent-list', label: 'Agent List', icon: Users, tone: 'indigo', section: 'agent-list' },
   { id: 'my-agent', label: 'My Agent', icon: Users, tone: 'violet', section: 'my-agent' },
   { id: 'my-host', label: 'My Host', icon: Mic, tone: 'rose', section: 'my-host' },
-  { id: 'agent-promote', label: 'Agent Promote', icon: TrendingUp, tone: 'emerald', section: 'agent-promote' },
+  { id: 'agent-promote', label: 'SP Promote / Demote', icon: TrendingUp, tone: 'emerald', section: 'agent-promote' },
   { id: 'invite-agent', label: 'Invite Agent', icon: UserPlus, tone: 'cyan', section: 'invite-agent' },
   { id: 'agent-ranking', label: 'Agent Ranking', icon: TrendingUp, tone: 'emerald', section: 'agent-ranking' },
 ];
