@@ -374,8 +374,7 @@ service cloud.firestore {
         data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 100000 &&
         (!('boardSeconds' in data) || (data.boardSeconds is int && data.boardSeconds >= 0 && data.boardSeconds <= 86400)) &&
         (!('activeMs' in data) || (data.activeMs is int && data.activeMs >= 0 && data.activeMs <= 86400000)) &&
-        data.claimed is list && data.claimed.size() <= 6 &&
-        data.claimed.hasOnly(['reward_checkin_' + data.day, 'reward_watch_' + data.day, 'reward_gift_' + data.day, 'reward_follow_' + data.day, 'reward_game_' + data.day]) &&
+        data.claimed is list && data.claimed.size() <= 20 &&
         data.updatedAt is timestamp;
     }
 

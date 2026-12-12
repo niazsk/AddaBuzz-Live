@@ -4498,17 +4498,22 @@ export async function claimReward(
         sameDay && Array.isArray(rp.claimed) ? rp.claimed.map(String) : [];
       if (claimed.includes(key)) throw new Error('Already claimed today.');
 
-      const patch: DocumentData = {
+      // Rebuild a clean profile with only the allowed fields. Writing the full
+      // document via set() drops any legacy/extra fields that would otherwise
+      // make the rules' hasOnly() check reject every claim.
+      const cleanProfile: DocumentData = {
+        uid,
         day: today,
+        checkInDate: String(rp.checkInDate ?? ''),
+        streak: Number(rp.streak ?? 0),
+        watchSeconds: sameDay ? Number(rp.watchSeconds ?? 0) : 0,
+        giftsSent: sameDay ? Number(rp.giftsSent ?? 0) : 0,
+        followsMade: sameDay ? Number(rp.followsMade ?? 0) : 0,
+        gamesPlayed: sameDay ? Number(rp.gamesPlayed ?? 0) : 0,
         claimed: [...claimed, key],
-        updatedAt: serverTimestamp(),
+        boardSeconds: sameDay ? Number(rp.boardSeconds ?? 0) : 0,
+        activeMs: sameDay ? Number(rp.activeMs ?? 0) : 0,
       };
-      if (!sameDay) {
-        patch.watchSeconds = 0;
-        patch.giftsSent = 0;
-        patch.followsMade = 0;
-        patch.gamesPlayed = 0;
-      }
 
       let amount = 0;
       let reason = '';
@@ -4519,8 +4524,8 @@ export async function claimReward(
           rp.checkInDate === yesterday ? (prevStreak >= 7 ? 1 : prevStreak + 1) : 1;
         amount = CHECK_IN_REWARDS[streak - 1];
         reason = `Daily Check-In Reward (Day ${streak})`;
-        patch.checkInDate = today;
-        patch.streak = streak;
+        cleanProfile.checkInDate = today;
+        cleanProfile.streak = streak;
         streakOut = streak;
       } else {
         const task = REWARD_TASKS.find((t) => t.id === kind);
@@ -4531,13 +4536,16 @@ export async function claimReward(
         reason = `Daily Task Reward: ${task.title}`;
         streakOut = Number(rp.streak ?? 0);
       }
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error('Reward is not available.');
+      }
 
       const coins = Number(wSnap.data().coinBalance ?? 0);
       tx.update(walletRef, {
         coinBalance: coins + amount,
         updatedAt: serverTimestamp(),
       });
-      tx.update(rpRef, patch);
+      tx.set(rpRef, { ...cleanProfile, updatedAt: serverTimestamp() });
 
       // Per-day reward total feeds the 30-day agency reward sharing ledger.
       const earnData = earnSnap.exists() ? earnSnap.data() : {};
