@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Award, Ban, CheckCircle2, Search, UserCheck, Wallet } from 'lucide-react';
+import { Award, Ban, CheckCircle2, Search, Undo2, UserCheck, Wallet } from 'lucide-react';
 import { adminSetRole, adminSetSuspended, isBdAgentProfile } from '../../lib/firestoreService';
 import { Avatar } from '../ui/Avatar';
 import { AdminSharedProps, getThemeClasses } from './adminTypes';
@@ -147,6 +147,26 @@ export const AdminAgentsTab: React.FC<AdminSharedProps> = ({
                     title="Promote to Super Agent"
                   >
                     <Award className="w-3.5 h-3.5 text-amber-400" />
+                  </button>
+                )}
+                {(u.accountType === 'SP' || u.accountType === 'AGENT') && (
+                  <button
+                    onClick={() =>
+                      onConfirm({
+                        title: 'Demote to User',
+                        body: `Demote @${u.username} (${u.accountType}) back to User?`,
+                        confirmLabel: 'Demote',
+                        danger: true,
+                        run: async () => {
+                          await adminSetRole(currentUser!, u, 'USER');
+                          onToast('Demoted to User', `@${u.username}`, 'success');
+                        },
+                      })
+                    }
+                    className={t.btnGhost}
+                    title="Demote to User"
+                  >
+                    <Undo2 className="w-3.5 h-3.5 text-rose-400" />
                   </button>
                 )}
               </div>

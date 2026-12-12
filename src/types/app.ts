@@ -217,6 +217,7 @@ export interface GiftCatalogItem {
 
 export interface WalletTransaction {
   transactionId: string;
+  uid?: string;
   currency: CurrencyType;
   direction: 'CREDIT' | 'DEBIT';
   amount: number;

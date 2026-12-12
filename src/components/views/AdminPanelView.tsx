@@ -12,9 +12,9 @@ import {
 import {
   subscribeActiveAnnouncement,
   subscribeAdminAudit,
+  subscribeAllTransactions,
   subscribeAllUsers,
   subscribeAllWallets,
-  subscribeWalletTransactions,
 } from '../../lib/firestoreService';
 import { AdminLayout } from '../admin/AdminLayout';
 import { AdminOverviewTab } from '../admin/AdminOverviewTab';
@@ -80,9 +80,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       setLoading(false);
     });
     const unsubWallets = subscribeAllWallets((list) => setWallets(list));
-    const unsubTx = currentUser?.uid
-      ? subscribeWalletTransactions(currentUser.uid, (list: WalletTransaction[]) => setTransactions(list))
-      : () => {};
+    const unsubTx = subscribeAllTransactions((list: WalletTransaction[]) => setTransactions(list));
     const unsubAudit = subscribeAdminAudit((list) => setAuditLogs(list));
     const unsubAnn = subscribeActiveAnnouncement((ann) => setActiveAnnouncement(ann));
 

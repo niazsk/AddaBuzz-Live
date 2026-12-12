@@ -1,5 +1,6 @@
 import {
   collection,
+  collectionGroup,
   deleteDoc,
   doc,
   getDoc,
@@ -2113,6 +2114,7 @@ export function subscribeWalletTransactions(
             sortMs,
             tx: {
               transactionId: String(d.transactionId),
+              uid: d.uid ? String(d.uid) : undefined,
               currency: d.currency,
               direction: d.direction,
               amount: Number(d.amount),
@@ -2129,6 +2131,39 @@ export function subscribeWalletTransactions(
     },
     (error) =>
       handleFirestoreError(error, OperationType.LIST, `wallets/${uid}/transactions`)
+  );
+}
+
+/**
+ * Admin-only platform-wide ledger: newest transactions across every wallet.
+ * Uses a collection-group query; security rules allow it for admins.
+ */
+export function subscribeAllTransactions(
+  onTransactions: (txs: WalletTransaction[]) => void,
+  max = 200
+): () => void {
+  return listenWithRetry(
+    query(collectionGroup(db, 'transactions'), orderBy('createdAt', 'desc'), limit(max)),
+    (snap) => {
+      onTransactions(
+        snap.docs.map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            transactionId: String(d.transactionId ?? docSnap.id),
+            uid: d.uid ? String(d.uid) : undefined,
+            currency: d.currency,
+            direction: d.direction,
+            amount: Number(d.amount),
+            reason: String(d.reason),
+            counterparty: d.counterparty ? String(d.counterparty) : undefined,
+            idempotencyKey: String(d.idempotencyKey),
+            timestampLabel: formatTimestamp(d.createdAt),
+          } as WalletTransaction;
+        })
+      );
+    },
+    (error) =>
+      handleFirestoreError(error, OperationType.LIST, 'collectionGroup/transactions')
   );
 }
 

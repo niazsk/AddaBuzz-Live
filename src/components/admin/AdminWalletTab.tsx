@@ -13,7 +13,6 @@ export const AdminWalletTab: React.FC<AdminSharedProps> = ({
   onConfirm,
 }) => {
   const t = getThemeClasses(theme);
-  const [txFilter, setTxFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
   const [search, setSearch] = useState('');
   const [targetUid, setTargetUid] = useState('');
   const [currency, setCurrency] = useState<'COIN' | 'DIAMOND' | 'AGENT_POINT'>('COIN');
@@ -261,20 +260,9 @@ export const AdminWalletTab: React.FC<AdminSharedProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search transactions by UID, type, or ID..."
+              placeholder="Search your recent transactions..."
               className={`${t.input} pl-8`}
             />
-          </div>
-          <div className="flex items-center gap-1.5">
-            {(['ALL', 'PENDING', 'APPROVED', 'REJECTED'] as const).map((st) => (
-              <button
-                key={st}
-                onClick={() => setTxFilter(st)}
-                className={txFilter === st ? t.btnPrimary : t.btnGhost}
-              >
-                {st}
-              </button>
-            ))}
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -300,7 +288,9 @@ export const AdminWalletTab: React.FC<AdminSharedProps> = ({
                 filteredTx.map((tx) => (
                   <tr key={tx.transactionId} className={t.tableRow}>
                     <td className={`py-2.5 px-4 font-mono text-[10px] ${t.textMuted}`}>{tx.transactionId.slice(0, 10)}</td>
-                    <td className={`py-2.5 px-4 font-mono text-[10px] ${t.textSecondary}`}>{tx.counterparty || 'System'}</td>
+                    <td className={`py-2.5 px-4 font-mono text-[10px] ${t.textSecondary}`} title={tx.uid}>
+                      {tx.uid ? tx.uid.slice(0, 10) : tx.counterparty || 'System'}
+                    </td>
                     <td className={`py-2.5 px-4 font-semibold ${t.textPrimary}`}>{tx.direction}</td>
                     <td className={`py-2.5 px-4 font-bold ${tx.direction === 'CREDIT' ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {tx.amount} {tx.currency}

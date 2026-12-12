@@ -60,6 +60,24 @@ export const AdminGamesTab: React.FC<AdminSharedProps> = ({ theme, currentUser, 
               {gfConfig.enabled ? 'Active' : 'Paused'}
             </p>
           </div>
+          <div className={`${t.subCard} p-3`}>
+            <label className={`text-[10px] mb-1 block ${t.textSecondary}`}>
+              Round open time (seconds)
+            </label>
+            <input
+              type="number"
+              min={5}
+              max={120}
+              value={Math.round(gfConfig.openMs / 1000)}
+              onChange={(e) =>
+                setGfConfig({
+                  ...gfConfig,
+                  openMs: Math.max(5, Math.min(120, Number(e.target.value) || 0)) * 1000,
+                })
+              }
+              className={t.input}
+            />
+          </div>
         </div>
       </div>
 

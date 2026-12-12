@@ -2,7 +2,7 @@
   "indexes": [
     {
       "collectionGroup": "agencyMembers",
-      "queryScope": "collection",
+      "queryScope": "COLLECTION",
       "fields": [
         {"fieldPath": "superAgentUid", "order": "ASCENDING"},
         {"fieldPath": "memberType", "order": "ASCENDING"}
