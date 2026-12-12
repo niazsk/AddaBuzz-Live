@@ -141,7 +141,6 @@ const BD_AGENT_TILES: Tile[] = [
   { id: 'coins-trading', label: 'Coins Trading', icon: Coins, tone: 'amber', section: 'coins-trading' },
   { id: 'super-agent-list', label: 'SP List', icon: BadgeCheck, tone: 'sky', section: 'super-agent-list' },
   { id: 'agent-list', label: 'Agent List', icon: Users, tone: 'indigo', section: 'agent-list' },
-  { id: 'my-agent', label: 'My Agent', icon: Users, tone: 'violet', section: 'my-agent' },
   { id: 'my-host', label: 'My Host', icon: Mic, tone: 'rose', section: 'my-host' },
   { id: 'agent-promote', label: 'SP Promote / Demote', icon: TrendingUp, tone: 'emerald', section: 'agent-promote' },
   { id: 'invite-agent', label: 'Invite Agent', icon: UserPlus, tone: 'cyan', section: 'invite-agent' },
@@ -261,7 +260,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const blockedUsers = allUsers.filter((u) => blockedUids.includes(u.uid));
   const isAgentUser =
     currentUser.accountType === 'AGENT' ||
-    currentUser.accountType === 'SP';
+    currentUser.accountType === 'SP' ||
+    currentUser.accountType === 'BD Agent';
   const isBdAgent = isBdAgentProfile(currentUser);
   const roleLabel = accountRoleLabel(currentUser);
 
