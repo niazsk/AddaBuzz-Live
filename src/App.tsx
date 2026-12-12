@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { WifiOff, RefreshCw, Loader2, Megaphone, X } from 'lucide-react';
+import { useHidePercentText } from './hooks/useHidePercentText';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   AccountPromotionRecord,
@@ -173,6 +174,8 @@ import {
 import { ToastContainer } from './components/ui/ToastContainer';
 
 export default function App() {
+  // Global cleanup: no percentage indicator is shown in the UI.
+  useHidePercentText();
   const [activeSection, setActiveSection] = useState<AppSection>('discover');
 
   // Firebase Auth & Profile State

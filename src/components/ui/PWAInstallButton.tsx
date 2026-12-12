@@ -29,7 +29,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           e.preventDefault();
           // Tell the user what happens next before the native download starts.
           window.alert(
-            'Update শুরু হচ্ছে:\n১. নতুন APK ডাউনলোড হবে।\n২. অনুমতি চাইলে “Allow installs from AddaBuzz” দিন।\n৩. এরপর Install চাপুন।'
+            'Starting update:\n1. The new APK will download.\n2. If asked, allow "Install from AddaBuzz".\n3. Then tap Install.'
           );
           nativeUpdater.installUpdate();
         }

@@ -106,7 +106,7 @@ export const RewardTrackingView: React.FC<RewardTrackingViewProps> = ({ currentU
 
       {members.length === 0 ? (
         <p className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-3 py-6 text-center text-[11px] text-slate-400">
-          আপনার অধীনে কোনো {tab === 'AGENT' ? 'Agent' : 'Host'} নেই।
+          You have no {tab === 'AGENT' ? 'Agents' : 'Hosts'} yet.
         </p>
       ) : (
         <ul className="space-y-1.5">
@@ -129,7 +129,7 @@ export const RewardTrackingView: React.FC<RewardTrackingViewProps> = ({ currentU
                     {member.memberDisplayName || member.memberUsername || member.memberUid.slice(0, 8)}
                   </p>
                   <p className="truncate font-mono text-[10px] text-slate-400">
-                    ID {member.memberPlatformId || '—'} · আজ Daily Reward: {diamond.toLocaleString()} 💎
+                    ID {member.memberPlatformId || '—'} · Daily Reward today: {diamond.toLocaleString()} 💎
                   </p>
                   {share && (
                     <p className="truncate text-[10px] text-amber-300">
@@ -151,8 +151,8 @@ export const RewardTrackingView: React.FC<RewardTrackingViewProps> = ({ currentU
       )}
 
       <p className="text-[10px] leading-relaxed text-slate-500">
-        Taken = আজ Reward নিয়েছে বা এই সদস্য থেকে Commission এসেছে। Not taken = আজও কোনো Reward
-        ক্লেইম হয়নি।
+        Taken = claimed a Reward today or commission came from this member. Not taken = no Reward
+        claimed yet today.
       </p>
     </section>
   );

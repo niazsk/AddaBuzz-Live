@@ -36,7 +36,7 @@ interface MultiGuestRewardViewProps {
 }
 
 const todayKey = () => new Date().toISOString().slice(0, 10);
-const formatLakh = (n: number) => `${(n / 100000).toLocaleString('en-US')} লাখ`;
+const formatLakh = (n: number) => `${(n / 100000).toLocaleString('en-US')}L`;
 
 /**
  * Multi-Guest Broad Reward page (SP / Agent / User): 15-day pack, daily
@@ -128,7 +128,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
       await takeMultiGuestReward(currentUser, record);
       onToast?.('Broad Reward started', `${MULTI_GUEST_TERM_DAYS}-day pack activated.`, 'success');
     } catch (err) {
-      onToast?.('Broad Reward failed', err instanceof Error ? err.message : 'আবার চেষ্টা করুন।', 'warning');
+      onToast?.('Broad Reward failed', err instanceof Error ? err.message : 'Please try again.', 'warning');
     } finally {
       setBusy(false);
     }
@@ -136,7 +136,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
 
   const handleDailyClaim = async () => {
     if (!packRecord) {
-      onToast?.('No deposit', 'Pack চালু করার জন্য একটি deposit দরকার।', 'warning');
+      onToast?.('No deposit', 'You need a deposit before starting a pack.', 'warning');
       return;
     }
     setBusy(true);
@@ -144,7 +144,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
       const res = await claimMultiGuestDailyReward(currentUser, packRecord);
       onToast?.('Daily claim successful', `+${res.claimDiamonds.toLocaleString()} Diamonds credited.`, 'success');
     } catch (err) {
-      onToast?.('Claim failed', err instanceof Error ? err.message : 'শর্ত পূরণ হয়নি।', 'warning');
+      onToast?.('Claim failed', err instanceof Error ? err.message : 'Conditions are not met yet.', 'warning');
     } finally {
       setBusy(false);
     }
@@ -159,7 +159,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
     <div className="space-y-4">
       <PageBanner
         src="/multiguest-reward-banner.jpeg"
-        alt="Multi-Guest Broad Reward — ১৫ দিনের মাবডার Reward"
+        alt="Multi-Guest Broad Reward - 15-day member reward"
       />
 
       {locked && (
@@ -194,36 +194,37 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
           Multi-Guest Broad Reward
         </h2>
         <p className="text-xs leading-relaxed text-slate-300">
-          মেয়াদ {MULTI_GUEST_TERM_DAYS} দিন · একসাথে একটাই প্যাক। প্রতিদিন multi-guest বোর্ডে{' '}
-          {MULTI_GUEST_DAILY_BOARD_MINUTES / 60} ঘণ্টা (প্রতি সেশন অন্তত {MULTI_GUEST_MIN_SESSION_MINUTES}{' '}
-          মিনিট) + tier-এর gift শর্ত পূরণ করে ডায়মন্ড ক্লেইম। মেয়াদ শেষে deposit + ৫% ডায়মন্ড।
+          Term {MULTI_GUEST_TERM_DAYS} days, one pack at a time. Stay{' '}
+          {MULTI_GUEST_DAILY_BOARD_MINUTES / 60} hours on a multi-guest board each day (each session at
+          least {MULTI_GUEST_MIN_SESSION_MINUTES} minutes) and meet the tier gift requirement to claim
+          Diamonds. At the end of the term the deposit matures with a 5 percent Diamond bonus.
         </p>
 
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
-            <p className="text-[10px] uppercase tracking-wide text-slate-400">আপনার জমা</p>
+            <p className="text-[10px] uppercase tracking-wide text-slate-400">Your deposit</p>
             <p className="font-mono text-xs font-bold text-white">{accumulated.toLocaleString()} 🪙</p>
           </div>
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
-            <p className="text-[10px] uppercase tracking-wide text-slate-400">আপনার tier</p>
+            <p className="text-[10px] uppercase tracking-wide text-slate-400">Your tier</p>
             <p className="text-xs font-bold text-emerald-300">
-              {tier ? `${formatLakh(tier.deposit)} · ${tier.claimDiamonds.toLocaleString()} 💎/দিন` : 'Tier হয়নি'}
+              {tier ? `${formatLakh(tier.deposit)} · ${tier.claimDiamonds.toLocaleString()} 💎/day` : 'No tier yet'}
             </p>
           </div>
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
-            <p className="text-[10px] uppercase tracking-wide text-slate-400">প্যাক স্ট্যাটাস</p>
+            <p className="text-[10px] uppercase tracking-wide text-slate-400">Pack status</p>
             <p className="inline-flex items-center gap-1 text-xs font-bold text-white">
               {locked ? (
                 <>
-                  <Lock className="h-3 w-3 text-emerald-400" /> চলছে · {remainingDays} দিন বাকি
+                  <Lock className="h-3 w-3 text-emerald-400" /> Active · {remainingDays} day(s) left
                 </>
               ) : (
-                'কোনো প্যাক চলছে না'
+                'No active pack'
               )}
             </p>
           </div>
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
-            <p className="text-[10px] uppercase tracking-wide text-slate-400">Maturity (deposit + ৫%)</p>
+            <p className="text-[10px] uppercase tracking-wide text-slate-400">Maturity (deposit + 5)</p>
             <p className="font-mono text-xs font-bold text-amber-300">
               {maturityDiamonds.toLocaleString()} 💎
             </p>
@@ -232,7 +233,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
 
         {locked && (
           <p className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.08] px-3 py-2.5 text-[11px] text-emerald-200">
-            ✅ একটি Broad Reward চলছে — {MULTI_GUEST_TERM_DAYS} দিন মেয়াদ শেষ না হওয়া পর্যন্ত নতুনটি নেওয়া যাবে না।
+            ✅ A Broad Reward is running. You cannot start another until the {MULTI_GUEST_TERM_DAYS}-day term ends.
           </p>
         )}
         {!locked && active.length > 0 && (
@@ -245,13 +246,13 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
             {busy
               ? '…'
               : now < active[0].maturesAt
-                ? `মেয়াদ শেষ হলে প্যাক নিন (${Math.ceil((active[0].maturesAt - now) / 86400000)} দিন)`
-                : `Broad Reward প্যাক নিন (${MULTI_GUEST_TERM_DAYS} দিন)`}
+                ? `Start the pack after maturity (${Math.ceil((active[0].maturesAt - now) / 86400000)} day(s))`
+                : `Start Broad Reward pack (${MULTI_GUEST_TERM_DAYS} days)`}
           </button>
         )}
         {!locked && active.length === 0 && (
           <p className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-[11px] text-slate-400">
-            প্রথমে Wallet → Deposit থেকে deposit করুন, তারপর ১৫ দিন মেয়াদে প্যাক চালু করুন।
+            Deposit first from Wallet → Deposit, then start the 15-day pack here.
           </p>
         )}
       </section>
@@ -260,25 +261,25 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
       <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-3">
         <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
           <Timer className="h-4 w-4 text-sky-400" />
-          আজকের প্রোগ্রেস
+          Today's progress
         </h3>
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="text-slate-300">বোর্ড টাইম (টার্গেট {MULTI_GUEST_DAILY_BOARD_MINUTES} মিনিট)</span>
-            <span className="font-mono text-white">{boardMinutes} মিনিট</span>
+            <span className="text-slate-300">Board time (target {MULTI_GUEST_DAILY_BOARD_MINUTES} min)</span>
+            <span className="font-mono text-white">{boardMinutes} min</span>
           </div>
           <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
             <div className="h-full bg-sky-500" style={{ width: `${boardPct}%` }} />
           </div>
           <p className="text-[10px] text-slate-500">
-            শুধু {MULTI_GUEST_MIN_SESSION_MINUTES} মিনিট বা তার বেশি সেশনের বোর্ড টাইম গণনা হবে।
+            Only sessions of at least {MULTI_GUEST_MIN_SESSION_MINUTES} minutes count toward board time.
           </p>
         </div>
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="text-slate-300">Gift / Lucky (টার্গেট {giftTarget.toLocaleString()})</span>
+            <span className="text-slate-300">Gift / Lucky (target {giftTarget.toLocaleString()})</span>
             <span className="font-mono text-white">{giftProgress.toLocaleString()}</span>
           </div>
           <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
@@ -293,13 +294,13 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
           className="w-full h-11 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-sm font-bold text-white disabled:opacity-50"
         >
           {claimedToday
-            ? 'আজ ক্লেইম হয়েছে'
+            ? 'Already claimed today'
             : eligibility.eligible
-              ? `দৈনিক ক্লেইম (+${eligibility.claimDiamonds.toLocaleString()} 💎)`
-              : 'শর্ত পূরণ হলে ক্লেইম করা যাবে'}
+              ? `Claim today (+${eligibility.claimDiamonds.toLocaleString()} 💎)`
+              : 'Claim unlocks when conditions are met'}
         </button>
         {!claimedToday && eligibility.missing.length > 0 && (
-          <p className="text-[10.5px] text-slate-500">বাকি: {eligibility.missing.join(' · ')}</p>
+          <p className="text-[10.5px] text-slate-500">Missing: {eligibility.missing.join(' · ')}</p>
         )}
       </section>
 
@@ -319,7 +320,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
             }`}
           >
             <span className="text-[11px] text-slate-300">
-              {formatLakh(t.deposit)} deposit · ≥{t.minGiftDiamonds.toLocaleString()} 💎 gift
+              {formatLakh(t.deposit)} deposit · {t.minGiftDiamonds.toLocaleString()} 💎 gift
             </span>
             <span className="font-mono text-xs font-black text-emerald-300">
               +{t.claimDiamonds.toLocaleString()} 💎
@@ -331,24 +332,24 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
       <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-2">
         <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
           <Sparkles className="h-4 w-4 text-emerald-400" />
-          কীভাবে কাজ করে
+          How it works
         </h3>
         <ul className="space-y-1.5 text-[11px] leading-relaxed text-slate-300">
           <li className="flex items-start gap-2">
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-            ২/৫/১০ লাখ deposit অনুযায়ী tier নির্ধারিত হয়।
+            Your tier is set by your deposit: 2L, 5L or 10L.
           </li>
           <li className="flex items-start gap-2">
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-            প্রতিদিন {MULTI_GUEST_DAILY_BOARD_MINUTES} মিনিট বোর্ড + gift শর্ত পূরণে একবার ক্লেইম (ডুপ্লিকেট ব্লক)।
+            One claim per day after {MULTI_GUEST_DAILY_BOARD_MINUTES} board minutes plus the gift requirement (duplicates blocked).
           </li>
           <li className="flex items-start gap-2">
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-            ক্লেইম রেকর্ড সংরক্ষিত থাকে, তাই SP/Agent-এর ১০% কমিশন হিসাব করা যায়।
+            Claim records are saved so SP/Agent commission can be calculated.
           </li>
           <li className="flex items-start gap-2">
             <CalendarClock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
-            {MULTI_GUEST_TERM_DAYS} দিন শেষে deposit + ৫% ডায়মন্ড স্বয়ংক্রিয়ভাবে যোগ হয় (ডুপ্লিকেট settlement ব্লক)।
+            After {MULTI_GUEST_TERM_DAYS} days the deposit matures with a 5 Diamond bonus, credited automatically (duplicate settlement blocked).
           </li>
         </ul>
       </section>

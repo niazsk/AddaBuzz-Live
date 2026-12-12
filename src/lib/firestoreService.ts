@@ -1422,7 +1422,11 @@ export async function updateRoomSettingsDoc(
       }
 
       if (updates.seatCount !== undefined) {
-        const next = normalizeSeatCount(updates.seatCount);
+        // 14/20 seat rooms are disabled for now ("Soon"). Only 8 seats.
+        if (Number(updates.seatCount) !== 8) {
+          throw new Error('14/20 seat rooms are coming soon.');
+        }
+        const next = 8;
         const current = normalizeSeatCount(data.seatCount);
         if (next !== current) {
           if (next > current) {
@@ -1465,6 +1469,7 @@ export async function updateRoomSettingsDoc(
       (error.message.startsWith('Room not') ||
         error.message.startsWith('Only the host') ||
         error.message.startsWith('Only live rooms') ||
+        error.message.startsWith('14/20 seat') ||
         error.message.startsWith('Remove guests'))
     ) {
       throw error;
@@ -3660,13 +3665,13 @@ export async function addAgencyMemberDoc(
   // can never turn someone into their Host.
   if (memberType === 'HOST') {
     throw new Error(
-      'Host যোগ করার জন্য ইউজারকে নিজে "My Agent"-এ আপনার ID দিতে হবে। ' +
-        'SP/Agent সরাসরি কোনো User-কে Host করতে পারেন না।'
+      'To add a Host, the User must enter your ID in "My Agency". ' +
+        'An SP/Agent cannot make a User a Host directly.'
     );
   }
 
-  // Agent যোগ করা এখন Promote ফ্লো দিয়ে হয়: Agent ID বরাদ্দ হয় এবং
-  // Demote-এর জন্য ইউজারের আসল পরিচয় সংরক্ষিত থাকে।
+  // Adding an Agent now goes through the Promote flow: an Agent ID is
+  // assigned and the original identity is saved for Demote.
   await promoteUserDoc(superAgent, targetUser, 'AGENT');
   return;
 
@@ -5530,17 +5535,17 @@ export async function claimMultiGuestDailyReward(
       tx.get(packRef),
       tx.get(recordRef),
     ]);
-    if (claimSnap.exists()) throw new Error('আজকের Broad Reward ইতিমধ্যে ক্লেইম করা হয়েছে।');
+    if (claimSnap.exists()) throw new Error('Today\'s Broad Reward has already been claimed.');
     if (!walletSnap.exists()) throw new Error('Wallet not initialized.');
     if (!recordSnap.exists()) throw new Error('Deposit record not found.');
-    if (!packSnap.exists()) throw new Error('Multi-Guest Broad Reward প্যাক সক্রিয় নয়।');
+    if (!packSnap.exists()) throw new Error('No active Multi-Guest Broad Reward pack.');
 
     const pack = packSnap.data();
     if (!multiGuestPackLocked(tsToMs(pack.termEndsAt), Date.now())) {
-      throw new Error('Multi-Guest Broad Reward প্যাক সক্রিয় নয়।');
+      throw new Error('The Multi-Guest Broad Reward pack is not active.');
     }
     if (String(pack.depositRecordId ?? '') !== record.recordId) {
-      throw new Error('এই ডিপোজিট সক্রিয় প্যাকের নয়।');
+      throw new Error('This deposit does not belong to the active pack.');
     }
 
     const rp = rpSnap.exists() ? rpSnap.data() : {};
@@ -5553,7 +5558,7 @@ export async function claimMultiGuestDailyReward(
       qualifiedSessions: boardSeconds >= MULTI_GUEST_MIN_SESSION_MINUTES * 60 ? 1 : 0,
     });
     if (!result.eligible || !result.tier) {
-      throw new Error(`শর্ত পূরণ হয়নি: ${result.missing.join(', ')}`);
+      throw new Error(`Conditions not met: ${result.missing.join(', ')}`);
     }
 
     claimDiamonds = result.claimDiamonds;

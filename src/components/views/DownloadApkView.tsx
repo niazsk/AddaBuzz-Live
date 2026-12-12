@@ -68,12 +68,12 @@ export const DownloadApkView: React.FC = () => {
           Download Android APK
         </a>
 
-        {/* সহজ ৩ ধাপের গাইড */}
+        {/* Simple 3-step guide */}
         <ol className="mt-6 space-y-2.5 text-left">
           {[
-            'Download বাটনে চাপ দিন — APK ফাইলটি ফোনে সেভ হবে।',
-            'ডাউনলোড শেষে Notification থেকে বা Files → Downloads ফোল্ডার থেকে AddabuzzLive.apk ফাইলটি খুলুন।',
-            'Android “Install unknown apps” অনুমতি চাইলে AddaBuzz/ব্রাউজারকে Allow দিন, তারপর Install চাপুন।',
+            'Tap Download - the APK file is saved to your phone.',
+            'When it finishes, open AddabuzzLive.apk from the notification or Files → Downloads.',
+            'If Android asks for "Install unknown apps", allow AddaBuzz/your browser, then tap Install.',
           ].map((step, i) => (
             <li key={step} className="flex items-start gap-3 rounded-xl border border-white/[0.07] bg-white/[0.04] px-3.5 py-2.5">
               <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-[10px] font-black text-emerald-300">

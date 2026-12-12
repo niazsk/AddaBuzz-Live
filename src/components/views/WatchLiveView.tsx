@@ -91,19 +91,19 @@ export const WatchLiveView: React.FC<WatchLiveViewProps> = ({
       </div>
 
       <p className="text-[11px] leading-relaxed text-slate-300">
-        Multi-Guest broad-এ আপনার বসার সময় ও পাওয়া Gift/Lucky এখানে লাইভ দেখা যায়। এই সংখ্যাগুলোই
-        দৈনিক Broad Reward ক্লেইমের হিসাবে ব্যবহার হয়।
+        Track your time in Multi-Guest broad and the Gift/Lucky you receive. These same numbers
+        feed the daily Broad Reward claim.
       </p>
 
       <div className="grid grid-cols-2 gap-2">
         <div className={card}>
-          <p className="text-[10px] uppercase tracking-wide text-slate-400">আজকের বোর্ড টাইম</p>
+          <p className="text-[10px] uppercase tracking-wide text-slate-400">Board time today</p>
           <p className="inline-flex items-center gap-1 font-mono text-xs font-bold text-white">
             <Clock className="h-3 w-3 text-sky-400" /> {mmss(boardSeconds)}
           </p>
         </div>
         <div className={card}>
-          <p className="text-[10px] uppercase tracking-wide text-slate-400">চলমান সেশন</p>
+          <p className="text-[10px] uppercase tracking-wide text-slate-400">Current session</p>
           <p className="inline-flex items-center gap-1 font-mono text-xs font-bold text-white">
             <Timer className="h-3 w-3 text-emerald-400" /> {mmss(sessionSeconds)}
           </p>
@@ -113,7 +113,7 @@ export const WatchLiveView: React.FC<WatchLiveViewProps> = ({
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-[11px]">
           <span className="text-slate-300">
-            দৈনিক টার্গেট {MULTI_GUEST_DAILY_BOARD_MINUTES} মিনিট (৩ ঘণ্টা)
+            Daily target {MULTI_GUEST_DAILY_BOARD_MINUTES} minutes (3 hours)
           </span>
           <span className="font-mono text-white">{boardMinutes} / {MULTI_GUEST_DAILY_BOARD_MINUTES} min</span>
         </div>
@@ -131,23 +131,23 @@ export const WatchLiveView: React.FC<WatchLiveViewProps> = ({
       >
         {sessionStartMs > 0
           ? sessionQualified
-            ? `✅ ${MULTI_GUEST_MIN_SESSION_MINUTES} মিনিট সেশন পূর্ণ — এই সেশনের সময় গণনা হচ্ছে।`
-            : `⏳ ${MULTI_GUEST_MIN_SESSION_MINUTES} মিনিট পূর্ণ হলে সেশন গণনা হবে (${Math.max(
+            ? `Session complete: ${MULTI_GUEST_MIN_SESSION_MINUTES} minutes or more counts.`
+            : `Stay ${Math.max(
                 0,
                 MULTI_GUEST_MIN_SESSION_MINUTES - Math.floor(sessionSeconds / 60)
-              )} মিনিট বাকি)।`
-          : 'কোনো চলমান সেশন নেই — Multi-Guest রুমে ঢুকলে সেশন শুরু হবে।'}
+              )} more minute(s) to count this session.`
+          : 'No active session. Enter a Multi-Guest room to start one.'}
       </div>
 
       <div className="grid grid-cols-2 gap-2">
         <div className={card}>
-          <p className="text-[10px] uppercase tracking-wide text-slate-400">Gift (সর্বশেষ লেনদেন)</p>
+          <p className="text-[10px] uppercase tracking-wide text-slate-400">Gift (recent ledger)</p>
           <p className="inline-flex items-center gap-1 font-mono text-xs font-bold text-white">
             <Gift className="h-3 w-3 text-amber-400" /> {giftCount.toLocaleString()}
           </p>
         </div>
         <div className={card}>
-          <p className="text-[10px] uppercase tracking-wide text-slate-400">Lucky (সর্বশেষ লেনদেন)</p>
+          <p className="text-[10px] uppercase tracking-wide text-slate-400">Lucky (recent ledger)</p>
           <p className="inline-flex items-center gap-1 font-mono text-xs font-bold text-white">
             <Gift className="h-3 w-3 text-fuchsia-400" /> {luckyCount.toLocaleString()}
           </p>
@@ -157,7 +157,7 @@ export const WatchLiveView: React.FC<WatchLiveViewProps> = ({
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-[11px]">
           <span className="inline-flex items-center gap-1 text-slate-300">
-            <Gift className="h-3 w-3 text-amber-400" /> আজকের Gift / Lucky (টার্গেট {giftTarget.toLocaleString()})
+            <Gift className="h-3 w-3 text-amber-400" /> Gift / Lucky today (target {giftTarget.toLocaleString()})
           </span>
           <span className="font-mono text-white">{giftsToday.toLocaleString()}</span>
         </div>
@@ -165,7 +165,7 @@ export const WatchLiveView: React.FC<WatchLiveViewProps> = ({
           <div className="h-full bg-amber-400" style={{ width: `${giftPct}%` }} />
         </div>
         <p className="text-[10px] text-slate-500">
-          মোট প্রাপ্ত gift diamond: {totalGiftDiamonds.toLocaleString()} 💎 (সর্বশেষ লেনদেন থেকে)
+          Gift diamonds received: {totalGiftDiamonds.toLocaleString()} (recent ledger)
         </p>
       </div>
 
@@ -176,12 +176,12 @@ export const WatchLiveView: React.FC<WatchLiveViewProps> = ({
           className="w-full h-10 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 text-xs font-bold text-[#04121A] inline-flex items-center justify-center gap-2"
         >
           <Users className="h-4 w-4" />
-          Live Room দেখুন
+          Open Live Room
         </button>
       )}
 
       <p className="text-[10px] text-slate-500">
-        শুধু Multi-Guest বোর্ডে থাকার সময় গণনা হয়। @{currentUser.username}
+        Only time on a Multi-Guest board counts. @{currentUser.username}
       </p>
     </section>
   );

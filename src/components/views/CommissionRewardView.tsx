@@ -100,9 +100,9 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
     setBusy(true);
     try {
       await startCommissionReward(currentUser, deposits);
-      onToast?.('Commission Reward শুরু হয়েছে', '৩০ দিনের মেয়াদ শুরু — এখন থেকে প্রতিদিন কমিশন পাবেন।', 'success');
+      onToast?.('Commission Reward started', '30-day term started. You will earn commission every day.', 'success');
     } catch (err) {
-      onToast?.('শুরু করা গেল না', err instanceof Error ? err.message : 'আবার চেষ্টা করুন।', 'warning');
+      onToast?.('Could not start', err instanceof Error ? err.message : 'Please try again.', 'warning');
     } finally {
       setBusy(false);
     }
@@ -112,9 +112,9 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
     setBusy(true);
     try {
       const result = await claimCommissionRewardMaturity(currentUser);
-      onToast?.('Maturity Reward পাওয়া গেল', `+${result.diamonds.toLocaleString()} Diamond যোগ হয়েছে।`, 'success');
+      onToast?.('Maturity Reward received', `+${result.diamonds.toLocaleString()} Diamond added.`, 'success');
     } catch (err) {
-      onToast?.('Claim করা গেল না', err instanceof Error ? err.message : 'আবার চেষ্টা করুন।', 'warning');
+      onToast?.('Could not claim', err instanceof Error ? err.message : 'Please try again.', 'warning');
     } finally {
       setBusy(false);
     }
@@ -132,25 +132,25 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
           'success'
         );
       } else {
-        onToast?.('Nothing to Settle', '৩০ দিনের সক্রিয় উইন্ডোতে নতুন কমিশন নেই।', 'info');
+        onToast?.('Nothing to Settle', 'No new commission inside the active 30-day window.', 'info');
       }
       const fresh = await fetchAgencyRewardShareStatus(currentUser);
       setStatus(fresh);
     } catch (err) {
-      onToast?.('Settlement Failed', err instanceof Error ? err.message : 'আবার চেষ্টা করুন।', 'error');
+      onToast?.('Settlement Failed', err instanceof Error ? err.message : 'Please try again.', 'error');
     } finally {
       setSettling(false);
     }
   };
 
   const tiers = role === 'SP' ? SP_DEPOSIT_TIERS : AGENT_DEPOSIT_TIERS;
-  const formatLakh = (n: number) => `${(n / 100000).toLocaleString('en-US')} লাখ`;
+  const formatLakh = (n: number) => `${(n / 100000).toLocaleString('en-US')}L`;
 
   return (
     <div className="space-y-4">
       <PageBanner
         src="/commission-reward-banner.jpeg"
-        alt="Commission Reward — SP ও Agent-এর ৩০ দিনের কমিশন Reward"
+        alt="Commission Reward - 30-day commission for SP and Agent"
       />
 
       <section className="rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] p-5 space-y-3">
@@ -159,26 +159,26 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
           Commission Reward
         </h2>
         <p className="text-xs leading-relaxed text-slate-300">
-          শুধু SP ও Agent-এর জন্য · মেয়াদ {AGENCY_DEPOSIT_TERM_DAYS} দিন। মেয়াদ শেষ না হওয়া পর্যন্ত
-          একটির বেশি Commission Reward নেওয়া যাবে না; মেয়াদ শেষে জমা হওয়া deposit-এর{' '}
-          {DEPOSIT_REWARD_PERCENT}% Diamond Balance-এ যোগ হবে।
+          For SP and Agent only · term {AGENCY_DEPOSIT_TERM_DAYS} days. Only one Commission Reward can
+          run at a time; at the end of the term the accumulated deposit earns{' '}
+          {DEPOSIT_REWARD_PERCENT} Diamond in your Diamond Balance.
         </p>
         {!role ? (
           <p className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-[11px] text-slate-400">
-            এই Reward শুধু SP ও Agent অ্যাকাউন্টের জন্য।
+            This Reward is for SP and Agent accounts only.
           </p>
         ) : (
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
-              <p className="text-[10px] uppercase tracking-wide text-slate-400">স্ট্যাটাস</p>
+              <p className="text-[10px] uppercase tracking-wide text-slate-400">Status</p>
               <p className={`text-xs font-bold ${status?.qualifies ? 'text-emerald-300' : 'text-slate-300'}`}>
                 {status?.qualifies ? 'Eligible · Active' : 'Not eligible yet'}
               </p>
             </div>
             <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
-              <p className="text-[10px] uppercase tracking-wide text-slate-400">মেয়াদ বাকি</p>
+              <p className="text-[10px] uppercase tracking-wide text-slate-400">Days left</p>
               <p className="text-xs font-bold text-white">
-                {termActive ? `${daysLeft} দিন` : status?.qualifies ? `${status.daysRemaining} দিন` : '—'}
+                {termActive ? `${daysLeft} day(s)` : status?.qualifies ? `${status.daysRemaining} day(s)` : '—'}
               </p>
             </div>
           </div>
@@ -193,12 +193,12 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
               disabled={busy}
               className="w-full h-11 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-sm font-bold text-[#111420] disabled:opacity-50"
             >
-              {busy ? '…' : 'Commission Reward শুরু করুন'}
+              {busy ? '…' : 'Start Commission Reward'}
             </button>
           )}
           {termActive && (
             <p className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.08] px-3 py-2.5 text-[11px] text-emerald-200">
-              ✅ চালু আছে — ৩০ দিন পর্যন্ত প্রতিদিন কমিশন যোগ হবে। মেয়াদ শেষ হওয়ার পর্যন্ত আরেকটি নেওয়া যাবে না।
+              ✅ Active - commission accrues daily for up to 30 days. You cannot start another until this term ends.
             </p>
           )}
           {termEnded && reward?.status === 'ACTIVE' && (
@@ -208,12 +208,12 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
               disabled={busy}
               className="w-full h-11 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-sm font-bold text-[#04120D] disabled:opacity-50"
             >
-              {busy ? '…' : '৩০ দিনের মেয়াদ শেষ — ৫% Diamond নিন'}
+              {busy ? '…' : '30-day term ended - claim 5 Diamond'}
             </button>
           )}
           {reward?.status === 'CLOSED' && (
             <p className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-[11px] text-slate-400">
-              এই মেয়াদের Reward পাওয়া হয়েছে। নতুন Deposit টিয়ারে পৌঁছালে আবার শুরু করা যাবে।
+              This term's Reward has been paid. You can start again when a new Deposit tier is reached.
             </p>
           )}
         </div>
@@ -223,17 +223,17 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
         <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-3">
           <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
             <Percent className="h-4 w-4 text-emerald-400" />
-            ১০% Commission Reward
+            10 Commission Reward
           </h3>
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
-              <p className="text-[10px] uppercase tracking-wide text-slate-400">মোট অর্জিত</p>
+              <p className="text-[10px] uppercase tracking-wide text-slate-400">Total earned</p>
               <p className="font-mono text-xs font-bold text-emerald-300">
                 {totalCommission.toLocaleString()} 💎
               </p>
             </div>
             <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
-              <p className="text-[10px] uppercase tracking-wide text-slate-400">সেটেল হয়েছে</p>
+              <p className="text-[10px] uppercase tracking-wide text-slate-400">Settled</p>
               <p className="font-mono text-xs font-bold text-amber-300">
                 {totalPayoutDiamond.toLocaleString()} 💎
               </p>
@@ -248,13 +248,13 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
             {settling ? '…' : 'Settle Now'}
           </button>
           <p className="text-[10.5px] text-slate-500">
-            ৩০ দিনের সক্রিয় উইন্ডো · একই দিনে ডুপ্লিকেট সেটেলমেন্ট ব্লক · মেয়াদ শেষে শেয়ারিং বন্ধ।
+            30-day active window · duplicate settlement on the same day is blocked · sharing stops when the term ends.
           </p>
 
           {stories.length > 0 && (
             <div className="space-y-1.5 border-t border-white/[0.06] pt-2">
               <p className="text-[10px] uppercase tracking-wider text-slate-500">
-                অধীনস্থদের Reward থেকে ব্রেকডাউন
+                Breakdown from members' rewards
               </p>
               {stories.slice(0, 5).map((s) => (
                 <div key={s.id} className="flex items-center justify-between gap-2 text-[11px]">
@@ -303,8 +303,7 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
           ))}
         </div>
         <p className="text-[11px] leading-relaxed text-slate-400">
-          জমা হওয়া deposit টিয়ারে পৌঁছালে ({formatLakh(tiers[0])} থেকে শুরু) প্রতিদিনের কমিশন
-          চালু হয়। বর্তমান টিয়ার লেভেল:{' '}
+          Daily commission starts once your accumulated deposit reaches a tier (from {formatLakh(tiers[0])}). Current tier level:{' '}
           <span className="font-bold text-white">
             {status ? agencyTierLevel(role ?? 'SP', status.threshold) : 0} / {tiers.length}
           </span>
@@ -314,19 +313,19 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
       <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-2.5">
         <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
           <Percent className="h-4 w-4 text-emerald-400" />
-          প্রতিদিনের কমিশন
+          Daily commission
         </h3>
         {role === 'SP' ? (
           <>
-            <Row label="Agent-এর Commission থেকে" value={`${agencySharePercent('SP', 'AGENT', tiers[0])}%`} />
-            <Row label="Host-এর Broad Reward claim থেকে" value={`${agencySharePercent('SP', 'HOST', tiers[0])}%`} />
+            <Row label="From Agents' commission" value={`${agencySharePercent('SP', 'AGENT', tiers[0])}`} />
+            <Row label="From Hosts' Broad Reward claim" value={`${agencySharePercent('SP', 'HOST', tiers[0])}`} />
           </>
         ) : (
-          <Row label="Host-এর Broad Reward claim থেকে" value={`${agencySharePercent('AGENT', 'HOST', tiers[0])}%`} />
+          <Row label="From Hosts' Broad Reward claim" value={`${agencySharePercent('AGENT', 'HOST', tiers[0])}`} />
         )}
         <p className="inline-flex items-center gap-1.5 text-[10.5px] text-slate-500">
           <CalendarClock className="h-3.5 w-3.5" />
-          প্রতিদিনের কমিশন স্বয়ংক্রিয়ভাবে Diamond Balance-এ যোগ হয়। একই দিনে ডুপ্লিকেট সেটেলমেন্ট ব্লক, মেয়াদ শেষে শেয়ারিং বন্ধ।
+          Daily commission is credited to your Diamond Balance automatically. Duplicate settlement on the same day is blocked and sharing stops when the term ends.
         </p>
       </section>
     </div>

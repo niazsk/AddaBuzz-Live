@@ -297,8 +297,8 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
             </h2>
             <p className="text-[11px] leading-relaxed text-slate-300">
               {pendingTransition.action === 'PROMOTE'
-                ? `@${pendingTransition.target.username} (${pendingTransition.target.platformId}) এখন Agent হবে। একটি নতুন Agent ID বরাদ্দ হবে এবং আগের User ID Demote-এর জন্য সংরক্ষিত থাকবে।`
-                : `@${pendingTransition.target.username} (${pendingTransition.target.platformId}) আবার User হবে, আগের User ID ফিরে আসবে এবং Agent মেম্বারশিপ ক্লিনআপ হবে। ব্যালেন্স ও হিস্টরি অক্ষত থাকবে।`}
+                ? `@${pendingTransition.target.username} (${pendingTransition.target.platformId}) will become an Agent. A new Agent ID will be assigned and the original User ID will be saved for Demote.`
+                : `@${pendingTransition.target.username} (${pendingTransition.target.platformId}) will return to User. The original User ID is restored and Agent membership is cleaned up. Balance and history stay intact.`}
             </p>
             <div className="flex gap-2">
               <button
@@ -336,8 +336,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
           <div className="w-full max-w-sm rounded-2xl border border-rose-500/25 bg-[#141821] p-5 space-y-4">
             <h2 className="text-sm font-bold text-white">Remove {confirmRemove.memberDisplayName}?</h2>
             <p className="text-[11px] leading-relaxed text-slate-300">
-              এই {isAgentMode ? 'Agent' : 'Host'} আপনার এজেন্সি থেকে সরিয়ে ফেলা হবে। এরপর সে অন্য
-              SP/Agent-এর কাছে যুক্ত হতে পারবে।
+              This {isAgentMode ? 'Agent' : 'Host'} will be removed from your agency and can join another SP/Agent afterwards.
             </p>
             <div className="flex gap-2">
               <button
@@ -346,7 +345,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                 disabled={isSubmitting}
                 className="flex-1 h-10 rounded-xl border border-white/15 text-xs font-semibold text-slate-300 hover:bg-white/[0.06] disabled:opacity-50"
               >
-                বাতিল
+                Cancel
               </button>
               <button
                 type="button"
@@ -413,7 +412,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
           <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Commission Rate
           </span>
-          <p className="text-2xl font-black text-violet-400 mt-1">{commissionPercent}%</p>
+          <p className="text-2xl font-black text-violet-400 mt-1">{commissionPercent}</p>
           <p className="text-[11px] text-slate-400 mt-0.5">From all received gifts</p>
         </div>
         <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-900/30 to-[#121522] border border-amber-500/20">
@@ -440,7 +439,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-emerald-400" />
-              <h2 className="text-xs font-semibold text-white">Daily Reward Sharing (10%)</h2>
+              <h2 className="text-xs font-semibold text-white">Daily Reward Sharing (10)</h2>
             </div>
             <button
               type="button"
@@ -469,7 +468,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
             </div>
           ) : (
             <p className="text-[11px] text-slate-400">
-              Deposit {shareStatus.threshold.toLocaleString()} coins for 15 days to earn 10% of
+              Deposit {shareStatus.threshold.toLocaleString()} coins for 30 days to earn a 10 share of
               your {shareRole === 'SP' ? "Agents' and Hosts'" : "Hosts'"} daily rewards.
               Sharing stops when the 30-day validity window expires.
             </p>
@@ -491,7 +490,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                   className="flex items-center justify-between gap-2 text-[11px]"
                 >
                   <span className="text-slate-300 truncate">
-                    @{p.sourceUsername} · {p.sourceRole} · {p.day} · 10% of{' '}
+                    @{p.sourceUsername} · {p.sourceRole} · {p.day} · 10 of{' '}
                     {(p.baseCoin + p.baseDiamond).toLocaleString()}
                   </span>
                   <span className="font-mono font-semibold text-emerald-400 shrink-0">
@@ -519,8 +518,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                 <h2 className="text-xs font-semibold text-white">Promote / Demote Agent</h2>
               </div>
               <p className="text-[11px] leading-relaxed text-slate-400">
-                Promote করলে User → Agent হবে এবং একটি নতুন Agent ID বরাদ্দ হবে (আগের User ID
-                সংরক্ষিত থাকবে)। Demote করলে Agent → User হবে এবং আগের User ID ফিরে আসবে।
+                Promote makes a User an Agent and assigns a new Agent ID (the original User ID is saved). Demote returns an Agent to User and restores the original User ID.
               </p>
               <div className="flex gap-2">
                 <input
@@ -555,14 +553,13 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
             <div className="p-4 rounded-2xl bg-[#111420] border border-amber-500/25 space-y-2">
               <div className="flex items-center gap-2">
                 <UserPlus className="w-4 h-4 text-amber-400" />
-                <h2 className="text-xs font-semibold text-white">Host যোগ করানো</h2>
+                <h2 className="text-xs font-semibold text-white">Adding a Host</h2>
               </div>
               <p className="text-[11px] leading-relaxed text-slate-300">
-                SP/Agent সরাসরি কোনো User-কে Host করতে পারেন না। User কে নিজে{' '}
-                <span className="font-semibold text-amber-300">My Agent</span> পেজে গিয়ে আপনার ID (
-                <span className="font-mono">{currentUser?.platformId ?? '—'}</span>) বসিয়ে{' '}
-                <span className="font-semibold text-white">Add</span> চাপতে হবে। তাহলে সে আপনার Host
-                হয়ে যাবে।
+                An SP/Agent cannot turn a User into a Host directly. The User must open{' '}
+                <span className="font-semibold text-amber-300">My Agency</span>, enter your ID (
+                <span className="font-mono">{currentUser?.platformId ?? '—'}</span>) and press{' '}
+                <span className="font-semibold text-white">Add Host</span>. Then they become your Host.
               </p>
             </div>
           )}
@@ -624,7 +621,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                     <div className="text-right shrink-0 flex items-center gap-2">
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-full">
                         <Gift className="w-3 h-3" />
-                        <span>{commissionPercent}% Comm.</span>
+                        <span>{commissionPercent} Comm.</span>
                       </span>
                       <button
                         type="button"
@@ -664,7 +661,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                 No gift commission story recorded in the last 30 days.
               </p>
               <p className="text-[11px] text-slate-500">
-                When your {isAgentMode ? 'agents' : 'hosts'} receive gifts in live streams, your {commissionPercent}% commission will be recorded here automatically!
+                When your {isAgentMode ? 'agents' : 'hosts'} receive gifts in live streams, your {commissionPercent} commission will be recorded here automatically!
               </p>
             </div>
           ) : (
@@ -683,7 +680,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                         {story.memberDisplayName} <span className="text-slate-400 font-normal">received</span> {story.giftName}
                       </p>
                       <p className="text-[11px] text-slate-400">
-                        Gift Price: {story.giftPrice.toLocaleString()} • Comm: {commissionPercent}%
+                        Gift Price: {story.giftPrice.toLocaleString()} • Comm: {commissionPercent}
                       </p>
                     </div>
                   </div>

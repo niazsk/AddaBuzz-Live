@@ -81,7 +81,6 @@ import { GiftEffectsOverlay, GiftFx } from '../ui/GiftEffectsOverlay';
 import { RoomChatMessage } from '../ui/RoomChatMessage';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { GIFT_BY_ID, giftTier, GiftTier } from '../../data/gifts';
-import { normalizeSeatCount } from '../../lib/roomLifecycle';
 import { GoldenBroadStage } from '../room/GoldenBroadStage';
 import { LuxuryThrone, SeatNumberPlaque } from '../room/LuxurySeat';
 import {
@@ -1401,6 +1400,15 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
   // Multi-guest: the chat input stays hidden until the Chat option is tapped.
   const [chatInputOpen, setChatInputOpen] = useState(false);
+  // Focus-based keyboard detection: reliable even when the WebView is in
+  // interactive-widget=overlays-content mode and the visual viewport does not
+  // shrink. Combined with the visualViewport height drop below.
+  const [chatInputFocused, setChatInputFocused] = useState(false);
+  useEffect(() => {
+    // The input unmounts when chat closes; make sure the focus flag cannot
+    // stay stuck and keep the action bar hidden forever.
+    if (!chatInputOpen) setChatInputFocused(false);
+  }, [chatInputOpen]);
   const [liveViewport, setLiveViewport] = useState<{ height: number; offsetTop: number } | null>(null);
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -1575,7 +1583,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const compactStage = seats.length > 10 && stageLayout.tile < 118;
   // On-screen keyboard shrinks the visual viewport: soften the 3D tilt and
   // scale the whole stage instead of letting the seat rows collapse.
-  const keyboardOpen = Boolean(liveViewport && window.innerHeight - liveViewport.height > 140);
+  const viewportKeyboard = Boolean(
+    liveViewport && window.innerHeight - liveViewport.height > 140
+  );
+  const keyboardOpen = chatInputFocused || viewportKeyboard;
 
   const seatPlan = useMemo(() => {
     const guests = seats.length;
@@ -1617,15 +1628,29 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     width: 380,
     height: 420,
   });
+  // Last stage height from before the keyboard opened: keeps the ring geometry
+  // stable (no squishing) while the keyboard shrinks the viewport.
+  const stageHeightClosedRef = useRef(0);
+  // Locked seat-stage layer: while the keyboard is open the stage keeps the
+  // pre-keyboard height and is scaled uniformly to fit. Uniform scale never
+  // distorts seat spacing (unlike a shrinking container). The chat input lives
+  // in its own layer below, so it stays above the keyboard independently.
+  const lockedStageH = keyboardOpen
+    ? Math.max(stageSize.height, stageHeightClosedRef.current)
+    : stageSize.height;
+  const stageScale = keyboardOpen
+    ? Math.min(1, stageSize.height / Math.max(1, lockedStageH))
+    : 1;
 
   // Three visually distinct 3D seat presets (8-seat boardroom ring, 14-seat
   // two-tier VIP lounge, 20-seat multi-tier amphitheater) with the Host
   // anchored cleanly in the center and all seats kept inside safe mobile bounds.
   const { ringPositions, ringSeatPx, ringCyPct } = useMemo(() => {
     const count = Math.max(1, seats.length);
-    const maxSeatByMode = count >= 20 ? 58 : count >= 14 ? 70 : 88;
+    const maxSeatByMode = count >= 20 ? 58 : count >= 14 ? 70 : 74;
     const w = Math.max(240, stageSize.width);
-    const h = Math.max(240, stageSize.height);
+    if (!keyboardOpen) stageHeightClosedRef.current = stageSize.height;
+    const h = Math.max(240, lockedStageH);
 
     const topSafePx = 8;
     const bottomSafePx = 14;
@@ -1636,7 +1661,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     const rxApprox = Math.max(64, w / 2 - approxSeat * 0.6);
     const ryApprox = Math.max(58, usableH / 2 - approxSeat * 0.68);
     const approxPerimeter = Math.PI * (rxApprox + ryApprox);
-    const maxSeatBySpacing = Math.floor((approxPerimeter / count) * 0.82);
+    const maxSeatBySpacing = Math.floor((approxPerimeter / count) * 0.74);
 
     // For 14-seat (2 tiers of 7) and 20-seat (8 + 6 + 6), width per row also constrains seat size.
     const maxColsInTier = count >= 20 ? 8 : count >= 14 ? 7 : 4;
@@ -1647,8 +1672,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     const seatHalfH = seatPx * 0.62 + 12;
     const rxPx = Math.max(60, w / 2 - seatHalfW - 6);
     const ryPx = Math.max(56, usableH / 2 - seatHalfH);
-    const finalRxPct = Math.min(44, Math.max(22, (rxPx / w) * 100));
-    const finalRyPct = Math.min(40, Math.max(20, (ryPx / h) * 100));
+    const finalRxPct = Math.min(count === 8 ? 46 : 44, Math.max(22, (rxPx / w) * 100));
+    const finalRyPct = Math.min(count === 8 ? 43 : 40, Math.max(20, (ryPx / h) * 100));
 
     const positions = seats.map((_, i) => {
       // 14-Seat VIP Lounge: two-tier curved arc (upper 7, lower 7)
@@ -1697,8 +1722,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         };
       }
 
-      // 8-Seat Boardroom (and fallback): circular/elliptical ring around central table
-      const angle = -Math.PI / 2 + ((Math.PI * 2) / count) * i;
+      // 8-Seat Boardroom (and fallback): circular/elliptical ring around central table.
+      // Half-step offset keeps no seat directly above the Host, so the Host name
+      // label never overlaps Seat 1. The ring is static (no auto-rotation).
+      const angle = -Math.PI / 2 + Math.PI / count + ((Math.PI * 2) / count) * i;
       return {
         angle,
         x: 50 + Math.cos(angle) * finalRxPct,
@@ -1709,7 +1736,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     });
 
     return { ringPositions: positions, ringSeatPx: seatPx, ringCyPct: cyPct };
-  }, [seats, stageSize.width, stageSize.height]);
+  }, [seats, stageSize.width, stageSize.height, keyboardOpen]);
 
   useEffect(() => {
     if (isSolo) return;
@@ -2398,15 +2425,19 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       {!isSolo && (
         <div
           ref={stageRef}
-          className="relative order-2 flex-1 min-h-0 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className={`relative order-2 flex-1 min-h-0 px-3 py-3 sm:px-5 sm:py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${keyboardOpen ? 'overflow-hidden' : 'overflow-y-auto'}`}
         >
           {(
-          <div className="flex h-full w-full items-center justify-center">
+          <div
+            className="flex w-full items-start justify-center"
+            style={{ height: `${Math.round(lockedStageH * stageScale)}px` }}
+          >
             <div
-              className="relative z-10 h-full w-full [transform-style:preserve-3d]"
+              className="relative z-10 w-full [transform-style:preserve-3d]"
               style={{
-                transform: `perspective(1400px) rotateX(${keyboardOpen ? 1 : 3}deg) scale(${keyboardOpen ? 0.94 : 1})`,
-                transformOrigin: 'center center',
+                height: `${Math.round(lockedStageH)}px`,
+                transform: `perspective(1400px) rotateX(${keyboardOpen ? 1 : 3}deg) scale(${stageScale})`,
+                transformOrigin: 'top center',
               }}
             >
             {/* Seat 1 — Host */}
@@ -2415,8 +2446,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               style={{
                 left: '50%',
                 top: `${ringCyPct}%`,
-                width: `${Math.round(ringSeatPx * 1.7)}px`,
-                height: `${Math.round(ringSeatPx * 1.25)}px`,
+                width: `${Math.round(ringSeatPx * 1.6)}px`,
+                height: `${Math.round(ringSeatPx * 1.18)}px`,
                 transform: 'translate(-50%, -50%) perspective(1000px) translateZ(60px)',
                 zIndex: 200,
               }}
@@ -2425,8 +2456,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 openGiftForUid(host.uid);
               }}
             >
-              <div className="relative z-20 flex h-5 shrink-0 items-center justify-center">
-                <SeatNameRow name={host.displayName} />
+              <div className="relative z-30 -mb-0.5 flex h-4 shrink-0 items-center justify-center">
+                <span className="rounded-full bg-black/55 px-2 py-0.5 backdrop-blur-sm">
+                  <SeatNameRow name={host.displayName} />
+                </span>
               </div>
               <div
                 className={`group relative min-h-0 flex-1 rounded-[26px] p-px transition-all duration-300 sm:rounded-[28px] ${
@@ -2516,7 +2549,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               const tinySeat = stageLayout.rowH < 60 || ringSeatPx < 70;
               const seatLabelH = tinySeat ? 17 : 22;
               const seatGiftLabelH = tinySeat ? 15 : 18;
-              const seatTileH = Math.round(ringSeatPx * 1.18);
+              const seatTileH = Math.round(ringSeatPx * 1.12);
               const seatVisualH = Math.max(
                 18,
                 seatTileH - seatLabelH - (isOccupied ? seatGiftLabelH : 0)
@@ -2780,9 +2813,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             <Radio className="w-3.5 h-3.5 text-fuchsia-400" aria-hidden="true" />
             <span>{formatDuration(room.durationSeconds)}</span>
           </span>
-          <span className="inline-flex items-center rounded-full bg-emerald-500/20 px-2 py-1 text-[9px] font-bold tracking-wider text-emerald-200 ring-1 ring-emerald-300/40">
-            v-check-1
-          </span>
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[10px] font-bold tracking-wider ${statusBadge.className}`}
           >
@@ -3035,7 +3065,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         ) : (
           <div
             ref={chatScrollRef}
-            className="min-h-0 w-auto flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_bottom,transparent,black_15%)]"
+            className={`min-h-0 w-auto flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_bottom,transparent,black_15%)] ${keyboardOpen ? 'hidden' : ''}`}
           >
               <div className="flex min-h-full flex-col justify-end gap-1.5">
                 {visibleComments.map((comment) => {
@@ -3144,8 +3174,18 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
                 onFocus={() => {
-                  // Keep the page scroll position fixed; let the keyboard
-                  // overlay the content instead of resizing/repositioning it.
+                  setChatInputFocused(true);
+                  // The root already follows visualViewport, so the action bar
+                  // stays above the keyboard. Also bring the input itself into
+                  // view in case the chat list scrolled it off-screen.
+                  window.setTimeout(() => {
+                    chatInputRef.current?.scrollIntoView({ block: 'nearest' });
+                  }, 120);
+                }}
+                onBlur={() => {
+                  // Small delay so tapping Send/emoji does not close the bar
+                  // before the click lands.
+                  window.setTimeout(() => setChatInputFocused(false), 180);
                 }}
                 disabled={isOfflineSimulated || !canComment}
                 maxLength={400}
@@ -3221,7 +3261,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           </div>
           )}
 
-          {isSolo ? (
+          {isSolo && !keyboardOpen ? (
           <div className="mx-auto flex w-fit max-w-full items-center gap-2 overflow-x-auto rounded-2xl border border-white/[0.08] bg-black/30 p-1.5 backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {isSolo && canPublishLocalMedia && room.mode !== 'AUDIO' && (
               <button
@@ -3350,14 +3390,14 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               <SlidersHorizontal className="w-4.5 h-4.5" />
             </button>
           </div>
-          ) : (
+          ) : keyboardOpen ? null : (
             renderOptionStrip()
           )}
         </form>
         )}
 
         {/* Game/gift mode keeps the same compact option strip below the board */}
-        {!isSolo && (boardTab !== 'chat' || showGiftTray) && renderOptionStrip()}
+        {!isSolo && !keyboardOpen && (boardTab !== 'chat' || showGiftTray) && renderOptionStrip()}
       </div>
 
       {viewersOpen && (
@@ -3851,19 +3891,21 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                         {occupiedCount}/{seats.length} occupied
                       </span>
                       <select
-                        value={normalizeSeatCount(room.seatCount)}
+                        value={8}
                         disabled={!canEditRoomSettings || settingsBusy || isOfflineSimulated}
-                        onChange={(event) =>
-                          void updateSetting(
-                            `Seat capacity set to ${event.target.value}.`,
-                            { seatCount: Number(event.target.value) }
-                          )
-                        }
+                        onChange={(event) => {
+                          const next = Number(event.target.value);
+                          if (next !== 8) {
+                            pushToast('Soon', '14 and 20 seat rooms are coming soon.', 'info');
+                            return;
+                          }
+                          void updateSetting('Seat capacity set to 8.', { seatCount: 8 });
+                        }}
                         className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-[11px] font-semibold text-white focus:outline-none focus:border-violet-400/60 disabled:opacity-50"
                       >
                         <option value={8}>8</option>
-                        <option value={14}>14</option>
-                        <option value={20}>20</option>
+                        <option value={14} disabled>14 · Soon</option>
+                        <option value={20} disabled>20 · Soon</option>
                       </select>
                     </span>
                   </div>
