@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Coins, Gem, RefreshCw, Search, ShieldCheck, Wallet } from 'lucide-react';
+import { Coins, Gem, RefreshCw, Search, Send, ShieldCheck, UserRound, Wallet } from 'lucide-react';
 import { adminAdjustWallet } from '../../lib/firestoreService';
 import { AdminSharedProps, getThemeClasses } from './adminTypes';
 
@@ -18,6 +18,7 @@ export const AdminWalletTab: React.FC<AdminSharedProps> = ({
   const [targetUid, setTargetUid] = useState('');
   const [currency, setCurrency] = useState<'COIN' | 'DIAMOND' | 'AGENT_POINT'>('COIN');
   const [amount, setAmount] = useState('');
+  const [direction, setDirection] = useState<'ADD' | 'REMOVE'>('ADD');
   const [reason, setReason] = useState('');
 
   const totals = useMemo(() => {
@@ -28,6 +29,10 @@ export const AdminWalletTab: React.FC<AdminSharedProps> = ({
       diamonds: wallets.reduce((s, w) => s + (w.diamondBalance || 0), 0),
     };
   }, [wallets]);
+
+  const targetUser = users.find(
+    (u) => u.uid === targetUid.trim() || u.username === targetUid.trim()
+  );
 
   const filteredTx = useMemo(() => {
     return transactions
@@ -48,7 +53,8 @@ export const AdminWalletTab: React.FC<AdminSharedProps> = ({
   const handleManualAdjust = (e: React.FormEvent) => {
     e.preventDefault();
     console.log('[AdminWallet] handleManualAdjust called', { targetUid, amount, currency, reason });
-    const num = Number(String(amount).trim());
+    const raw = Math.abs(Number(String(amount).trim()));
+    const num = direction === 'REMOVE' ? -raw : raw;
     if (!targetUid.trim()) {
       onToast('Invalid input', 'Target UID is empty.', 'warning');
       return;
@@ -112,44 +118,127 @@ export const AdminWalletTab: React.FC<AdminSharedProps> = ({
 
       {/* Manual Adjustment + Policy Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <form onSubmit={handleManualAdjust} className={`${t.card} p-4 lg:col-span-2 space-y-3`}>
-          <h3 className={`text-sm font-bold ${t.textPrimary}`}>Manual Wallet Adjustment</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <input
-              type="text"
-              value={targetUid}
-              onChange={(e) => setTargetUid(e.target.value)}
-              placeholder="Target UID or username"
-              className={t.input}
-            />
-            <select
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value as typeof currency)}
-              className={t.input}
-            >
-              <option value="COIN">Main Coins</option>
-              <option value="DIAMOND">Diamonds</option>
-            </select>
-            <input
-              type="number"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="Amount (+ or -)"
-              className={t.input}
-            />
+        <form
+          onSubmit={handleManualAdjust}
+          className={`${t.card} relative overflow-hidden p-4 lg:col-span-2 space-y-4`}
+        >
+          <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-emerald-500/10 blur-3xl" />
+
+          <div className="relative space-y-1">
+            <h3 className={`text-sm font-bold flex items-center gap-2 ${t.textPrimary}`}>
+              <span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-400/30">
+                <Wallet className="h-4 w-4 text-emerald-400" />
+              </span>
+              Manual Wallet Adjustment
+            </h3>
+            <p className={`text-[11px] ${t.textSecondary}`}>
+              Add or remove coins or diamonds from a user's wallet. Nothing changes until you
+              confirm on the next screen.
+            </p>
           </div>
-          <div className="flex gap-2.5">
-            <input
-              type="text"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Audit reason (required for compliance)..."
-              className={`${t.input} flex-1`}
-            />
-            <button type="submit" className={t.btnPrimary}>
-              Apply Adjustment
-            </button>
+
+          {/* Target account */}
+          <div className="relative space-y-1.5">
+            <label className={`text-[10px] font-semibold uppercase tracking-wider ${t.textMuted}`}>
+              1. Choose a user
+            </label>
+            <div className="relative">
+              <UserRound className={`absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${t.textMuted}`} />
+              <input
+                type="text"
+                value={targetUid}
+                onChange={(e) => setTargetUid(e.target.value)}
+                placeholder="Type UID or username"
+                className={`${t.input} pl-8`}
+              />
+            </div>
+            {targetUid.trim() && (
+              <p className={`text-[10px] ${targetUser ? 'text-emerald-400' : 'text-amber-400'}`}>
+                {targetUser
+                  ? `Found: @${targetUser.username} · ${targetUser.platformId}`
+                  : 'No match found here - the UID you typed will be used.'}
+              </p>
+            )}
           </div>
+
+          {/* Action + currency */}
+          <div className="space-y-2">
+            <label className={`text-[10px] font-semibold uppercase tracking-wider ${t.textMuted}`}>
+              2. What should happen?
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setDirection('ADD')}
+                className={`rounded-xl border px-3 py-2 text-[11px] font-bold transition-colors ${
+                  direction === 'ADD'
+                    ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-300'
+                    : `border-transparent ${t.textSecondary} hover:bg-white/[0.04]`
+                }`}
+              >
+                + Add
+              </button>
+              <button
+                type="button"
+                onClick={() => setDirection('REMOVE')}
+                className={`rounded-xl border px-3 py-2 text-[11px] font-bold transition-colors ${
+                  direction === 'REMOVE'
+                    ? 'border-rose-400/40 bg-rose-500/20 text-rose-300'
+                    : `border-transparent ${t.textSecondary} hover:bg-white/[0.04]`
+                }`}
+              >
+                − Remove
+              </button>
+            </div>
+            <div className={`grid grid-cols-2 gap-1.5 rounded-xl border p-1 ${t.border}`}>
+              {[
+                { id: 'COIN' as const, label: 'Coins', Icon: Coins },
+                { id: 'DIAMOND' as const, label: 'Diamonds', Icon: Gem },
+              ].map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setCurrency(id)}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-semibold transition-colors ${
+                    currency === id
+                      ? 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/30'
+                      : `${t.textSecondary} hover:bg-white/[0.04]`
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Amount */}
+          <div className="space-y-1.5">
+            <label className={`text-[10px] font-semibold uppercase tracking-wider ${t.textMuted}`}>
+              3. How many {currency === 'COIN' ? 'coins' : 'diamonds'}?
+            </label>
+            <div className="relative">
+              <input
+                type="number"
+                min={0}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="e.g. 5000"
+                className={`${t.input} pr-14`}
+              />
+              <span className={`absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold uppercase ${t.textMuted}`}>
+                {currency === 'COIN' ? 'Coin' : '💎'}
+              </span>
+            </div>
+            <p className={`text-[10px] ${t.textSecondary}`}>
+              Just type the number - Add or Remove above decides the direction.
+            </p>
+          </div>
+
+          <button type="submit" className={`${t.btnPrimary} w-full h-10 justify-center gap-2`}>
+            <Send className="h-3.5 w-3.5" />
+            Review &amp; Apply
+          </button>
         </form>
 
         <div className={`${t.card} p-4 space-y-2 text-xs`}>
