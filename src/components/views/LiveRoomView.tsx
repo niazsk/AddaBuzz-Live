@@ -81,7 +81,6 @@ import { GiftEffectsOverlay, GiftFx } from '../ui/GiftEffectsOverlay';
 import { RoomChatMessage } from '../ui/RoomChatMessage';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { GIFT_BY_ID, giftTier, GiftTier } from '../../data/gifts';
-import { normalizeSeatCount } from '../../lib/roomLifecycle';
 import { GoldenBroadStage } from '../room/GoldenBroadStage';
 import { SeatNumberPlaque } from '../room/LuxurySeat';
 import {
@@ -249,7 +248,8 @@ const GuestTileMedia: React.FC<{
   name: string;
   color?: string;
   speaking?: boolean;
-}> = ({ stream, muted }) => {
+  audioOnly?: boolean;
+}> = ({ stream, muted, audioOnly }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
@@ -260,7 +260,7 @@ const GuestTileMedia: React.FC<{
   return (
     <>
       <audio ref={audioRef} autoPlay muted={muted} className="hidden" />
-      {hasVideo ? (
+      {hasVideo && !audioOnly ? (
         <video
           ref={videoRef}
           autoPlay
@@ -1665,7 +1665,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     const maxSeatBySpacing = Math.floor((approxPerimeter / count) * 0.74);
 
     // For 14-seat (2 tiers of 7) and 20-seat (8 + 6 + 6), width per row also constrains seat size.
-    const maxColsInTier = count >= 20 ? 8 : count >= 14 ? 7 : 4;
+    const maxColsInTier = count >= 20 ? 8 : count >= 14 ? 8 : 4;
     const maxSeatByRowWidth = Math.floor((w * 0.9) / maxColsInTier - 4);
     const seatPx = Math.max(36, Math.min(maxSeatByMode, maxSeatBySpacing, maxSeatByRowWidth));
 
@@ -1677,11 +1677,12 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     const finalRyPct = Math.min(count === 8 ? 43 : 40, Math.max(20, (ryPx / h) * 100));
 
     const positions = seats.map((_, i) => {
-      // 14-Seat VIP Lounge: two-tier curved arc (upper 7, lower 7)
-      if (count === 14) {
-        const isUpper = i < 7;
-        const rowIdx = isUpper ? i : i - 7;
-        const t = (rowIdx / 6) * 2 - 1; // -1 .. +1
+      // 15-Seat VIP Lounge: two-tier curved arc (upper 8, lower 7)
+      if (count === 15) {
+        const isUpper = i < 8;
+        const rowIdx = isUpper ? i : i - 8;
+        const cols = isUpper ? 8 : 7;
+        const t = (rowIdx / (cols - 1)) * 2 - 1; // -1 .. +1
         const x = 50 + t * Math.min(42, finalRxPct);
         const arcLift = (1 - t * t) * 5;
         const y = isUpper
@@ -1696,23 +1697,17 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         };
       }
 
-      // 20-Seat Grand Amphitheater: 3 tiers (8 top, 6 middle, 6 bottom)
-      if (count === 20) {
-        let tierIdx = 0;
-        let colIdx = i;
-        let colsInTier = 8;
-        if (i >= 8 && i < 14) {
-          tierIdx = 1;
-          colIdx = i - 8;
-          colsInTier = 6;
-        } else if (i >= 14) {
-          tierIdx = 2;
-          colIdx = i - 14;
-          colsInTier = 6;
-        }
-        const t = colsInTier > 1 ? (colIdx / (colsInTier - 1)) * 2 - 1 : 0;
+      // 24-Seat Grand Amphitheater: 3 tiers (8 top, 8 middle, 8 bottom)
+      if (count === 24) {
+        const tierIdx = Math.floor(i / 8);
+        const colIdx = i % 8;
+        const t = (colIdx / 7) * 2 - 1;
         const x = 50 + t * Math.min(43, finalRxPct);
-        const yOffsets = [-Math.min(34, finalRyPct * 0.88), 0, Math.min(34, finalRyPct * 0.88)];
+        const yOffsets = [
+          -Math.min(32, finalRyPct * 0.88),
+          0,
+          Math.min(32, finalRyPct * 0.88),
+        ];
         const y = cyPct + yOffsets[tierIdx] - (1 - t * t) * (tierIdx === 0 ? 4 : 0);
         return {
           angle: 0,
@@ -1738,6 +1733,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
     return { ringPositions: positions, ringSeatPx: seatPx, ringCyPct: cyPct };
   }, [seats, stageSize.width, stageSize.height, keyboardOpen]);
+  const ringTiny = ringSeatPx < 70;
 
   useEffect(() => {
     if (isSolo) return;
@@ -1849,7 +1845,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           >
             {micInactive ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
           </button>
-          {room.mode !== 'AUDIO' && (
+          {isSolo && room.mode !== 'AUDIO' && (
             <>
               <button
                 type="button"
@@ -2432,7 +2428,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           <div
             className="relative z-10 grid w-full gap-2"
             style={{
-              gridTemplateColumns: `repeat(${seats.length >= 20 ? 5 : 4}, minmax(0, 1fr))`,
+              gridTemplateColumns: `repeat(${seats.length >= 15 ? 5 : 4}, minmax(0, 1fr))`,
               gridAutoRows: 'minmax(0, 1fr)',
               height: `${Math.round(lockedStageH)}px`,
               transform: `scale(${stageScale})`,
@@ -2447,13 +2443,13 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 openGiftForUid(host.uid);
               }}
             >
-              <div className="relative z-30 -mb-0.5 flex h-4 shrink-0 items-center justify-center">
+              <div className={`${ringTiny ? 'hidden' : 'relative z-30 -mb-0.5 flex h-4 shrink-0 items-center justify-center'}`}>
                 <span className="rounded-full bg-black/55 px-2 py-0.5 backdrop-blur-sm">
                   <SeatNameRow name={host.displayName} />
                 </span>
               </div>
               <div
-                className={`group relative min-h-0 flex-1 rounded-full p-px transition-all duration-300 ${
+                className={`group relative mx-auto aspect-square w-full self-center rounded-full p-px transition-all duration-300 ${
                   hostSpeaking
                     ? 'bg-gradient-to-br from-amber-200/90 via-yellow-400/40 to-amber-600/60 shadow-[0_0_0_1px_rgba(251,191,36,0.30),0_30px_70px_-28px_rgba(251,191,36,0.60)]'
                     : 'bg-gradient-to-br from-amber-200/35 via-white/[0.07] to-amber-500/25 shadow-[0_30px_70px_-36px_rgba(0,0,0,0.95)]'
@@ -2461,7 +2457,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               >
                 <div className="relative h-full w-full overflow-hidden rounded-full bg-[#0B0D16]">
                   <span className="pointer-events-none absolute inset-x-8 top-0 z-10 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
-                  {isOwnerHost && mediaActive && !cameraOff && room.mode !== 'AUDIO' ? (
+                  {isSolo && isOwnerHost && mediaActive && !cameraOff && room.mode !== 'AUDIO' ? (
                     <video
                       ref={videoRef}
                       autoPlay
@@ -2471,7 +2467,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                         cameraFacing === 'Front' && mediaPrefs.mirror ? '-scale-x-100' : ''
                       }`}
                     />
-                  ) : remoteStream && room.mode !== 'AUDIO' ? (
+                  ) : isSolo && remoteStream && room.mode !== 'AUDIO' ? (
                     <video
                       ref={remoteVideoRef}
                       autoPlay
@@ -2499,7 +2495,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                             110,
                             Math.max(
                               32,
-                              Math.round((stageLayout.rowH * 2 + stageLayout.gap - 40) * 0.75)
+                              Math.round(ringSeatPx * 0.62)
                             )
                           )}
                           speaking={hostSpeaking}
@@ -2511,7 +2507,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   )}
                 </div>
               </div>
-              <div className="relative z-20 flex h-5 shrink-0 items-center justify-center">
+              <div className={`${ringTiny ? 'hidden' : 'relative z-20 flex h-5 shrink-0 items-center justify-center'}`}>
                 <SeatGiftCounter diamonds={giftEarnings.get(host.uid) ?? 0} compact />
               </div>
             </div>
@@ -2534,13 +2530,13 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   : seat.occupantUid
                     ? guestStreams[seat.occupantUid]
                     : undefined;
-              const seatHasVideo = Boolean(
-                seatVideoStream && seatVideoStream.getVideoTracks().length > 0
-              );
-              const tinySeat = stageLayout.rowH < 60 || ringSeatPx < 70;
-              const seatLabelH = tinySeat ? 17 : 22;
-              const seatGiftLabelH = tinySeat ? 15 : 18;
-              const seatTileH = Math.round(ringSeatPx * 1.12);
+              const seatHasVideo =
+                isSolo &&
+                Boolean(seatVideoStream && seatVideoStream.getVideoTracks().length > 0);
+              const tinySeat = ringTiny || stageLayout.rowH < 60;
+              const seatLabelH = tinySeat ? 0 : 22;
+              const seatGiftLabelH = tinySeat ? 0 : 18;
+              const seatTileH = Math.round(ringSeatPx);
               const seatVisualH = Math.max(
                 18,
                 seatTileH - seatLabelH - (isOccupied ? seatGiftLabelH : 0)
@@ -2576,7 +2572,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       )}
                     </div>
                     <div
-                      className={`group relative min-h-0 flex-1 rounded-full backdrop-blur-md transition-all duration-300 ${
+                      className={`group relative mx-auto aspect-square w-full self-center rounded-full backdrop-blur-md transition-all duration-300 ${
                         isOccupied && !seatHasVideo ? 'overflow-visible' : 'overflow-hidden'
                       } ${
                         isOccupied
@@ -2635,6 +2631,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                               name={seat.occupantName ?? 'Guest'}
                               color={seat.occupantAvatarColor}
                               speaking={seat.isSpeaking && !seat.isMuted}
+                              audioOnly={!isSolo}
                             />
                           ) : null}
                           {seatHasVideo ? null : (
@@ -3882,7 +3879,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                         {occupiedCount}/{seats.length} occupied
                       </span>
                       <select
-                        value={normalizeSeatCount(room.seatCount)}
+                        value={[7, 15, 24].includes(Number(room.seatCount)) ? Number(room.seatCount) : 7}
                         disabled={!canEditRoomSettings || settingsBusy || isOfflineSimulated}
                         onChange={(event) => {
                           const next = Number(event.target.value);
@@ -3890,9 +3887,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                         }}
                         className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-[11px] font-semibold text-white focus:outline-none focus:border-violet-400/60 disabled:opacity-50"
                       >
-                        <option value={8}>8</option>
-                        <option value={14}>14</option>
-                        <option value={20}>20</option>
+                        <option value={7}>7</option>
+                        <option value={15}>15</option>
+                        <option value={24}>24</option>
                       </select>
                     </span>
                   </div>
