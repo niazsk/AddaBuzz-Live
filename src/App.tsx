@@ -870,6 +870,39 @@ export default function App() {
     return () => window.localStorage.removeItem(key);
   }, [activeRoomId]);
 
+  // Global keyboard handling: expose the visual viewport inset as a CSS
+  // variable and keep the focused input above the on-screen keyboard on every
+  // screen (chat, forms, modals), not just the live room.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const root = document.documentElement;
+    const update = () => {
+      const inset = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      root.style.setProperty('--kb-inset', `${Math.round(inset)}px`);
+      root.classList.toggle('kb-open', inset > 120);
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      const el = event.target as HTMLElement | null;
+      if (!el) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable) {
+        window.setTimeout(() => {
+          el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }, 280);
+      }
+    };
+    update();
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    document.addEventListener('focusin', onFocusIn);
+    return () => {
+      vv?.removeEventListener('resize', update);
+      vv?.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      document.removeEventListener('focusin', onFocusIn);
+    };
+  }, []);
+
   const [freshTick, setFreshTick] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => setFreshTick((t) => t + 1), 30000);

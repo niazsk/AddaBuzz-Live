@@ -655,4 +655,65 @@ html.light {
 html.light body {
   background-color: #eef5f2 !important;
 }
+
+/* =====================================================================
+   Responsive / fit-to-screen layer
+   ===================================================================== */
+:root {
+  --kb-inset: 0px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Dynamic viewport height everywhere (mobile browser chrome / WebView). */
+@supports (height: 100dvh) {
+  .min-h-screen { min-height: 100dvh; }
+  .h-screen { height: 100dvh; }
+  .max-h-screen { max-height: 100dvh; }
+  .min-h-svh { min-height: 100dvh; }
+  .h-svh { height: 100dvh; }
+}
+
+html,
+body,
+#root {
+  min-height: 100dvh;
+}
+
+body {
+  overflow-x: hidden;
+  overscroll-behavior-y: none;
+}
+
+img,
+video {
+  max-width: 100%;
+}
+
+/* Bottom sheets and drawers never exceed the visible height. */
+.gfx-sheet {
+  max-height: 85dvh;
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .gfx-sheet {
+    max-height: 92dvh;
+  }
+}
+
+/* Helpers for the global keyboard inset (visualViewport). */
+.pb-keyboard {
+  padding-bottom: var(--kb-inset);
+}
+.kb-open .hide-on-keyboard {
+  display: none !important;
+}
+
+/* Very narrow phones: trim outer gutters instead of clipping content. */
+@media (max-width: 360px) {
+  .app-gutter {
+    padding-left: 0.625rem;
+    padding-right: 0.625rem;
+  }
+}
+
    
