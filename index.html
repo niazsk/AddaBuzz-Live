@@ -1,6 +1,17 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" class="light">
   <head>
+    <script>
+      // Apply the saved theme before paint. Light is the default; Dark is only
+      // used when the user explicitly chose it.
+      try {
+        var savedTheme = localStorage.getItem('addabuzz-theme');
+        var themeMode = savedTheme === 'dark' ? 'dark' : 'light';
+        document.documentElement.classList.remove('dark', 'light');
+        document.documentElement.classList.add(themeMode);
+        document.documentElement.setAttribute('data-theme', themeMode);
+      } catch (e) {}
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=overlays-content" />
     <title>AddaBuzz Live — Connect • Stream • Chat • Enjoy</title>

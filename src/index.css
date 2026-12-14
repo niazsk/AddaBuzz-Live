@@ -40,13 +40,24 @@
 /* ============ Light Theme Base Variables ============ */
 html.light {
   color-scheme: light;
-  background-color: #f8fafc !important;
-  color: #0f172a !important;
+  background-color: #f4efe3 !important;
+  color: #1f2937 !important;
 }
 
 html.light body {
-  background-color: #f8fafc !important;
-  color: #0f172a !important;
+  background-color: #f4efe3 !important;
+  color: #1f2937 !important;
+}
+
+/* Warm ivory + a touch of gold, never a harsh pure white. */
+html.light .app-ambient::before {
+  background:
+    radial-gradient(950px 560px at 10% -10%, rgba(212, 175, 55, 0.16), transparent 62%),
+    radial-gradient(820px 520px at 92% -4%, rgba(13, 148, 136, 0.10), transparent 58%),
+    radial-gradient(760px 620px at 50% 118%, rgba(250, 204, 21, 0.12), transparent 62%);
+}
+html.light .app-ambient::after {
+  opacity: 0.18;
 }
 
 .tabular-nums {
@@ -650,11 +661,96 @@ main h1.font-display[class*="text-lg"] {
 
 /* Light theme keeps its ivory paper look. */
 html.light {
-  background-color: #eef5f2 !important;
+  background-color: #f4efe3 !important;
 }
 html.light body {
-  background-color: #eef5f2 !important;
+  background-color: #f4efe3 !important;
 }
+
+/* =====================================================================
+   LIGHT MODE SURFACE INVERSION
+   Everything here is scoped to html.light, so Dark Mode is untouched.
+   The live-media stage (.theme-dark-stage) stays dark on purpose.
+   ===================================================================== */
+html.light {
+  --lm-bg: #f4efe3;
+  --lm-surface: #ffffff;
+  --lm-surface-soft: #fbf8f1;
+  --lm-text: #1f2937;
+  --lm-text-soft: #334155;
+  --lm-muted: #64748b;
+  --lm-border: rgba(31, 41, 55, 0.12);
+}
+
+/* Page-level dark backgrounds -> warm light. */
+html.light [class*="bg-[#08090E]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#07080D]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#08090D]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#05070D]"]:not(.theme-dark-stage):not(.theme-dark-stage *) {
+  background-color: var(--lm-bg) !important;
+}
+
+/* Cards / sheets / panels -> clean white surfaces. */
+html.light [class*="bg-[#111420]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#0B0D16]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#0B0D14]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#0B0E17]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#0A0C13]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#0F111D]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#101321]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#121522]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#141821]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#141827]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#0D1120]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="bg-[#090B12]"]:not(.theme-dark-stage):not(.theme-dark-stage *) {
+  background-color: var(--lm-surface) !important;
+}
+
+/* Translucent white overlays become a subtle ink tint. */
+html.light [class*="bg-white/"]:not(.theme-dark-stage):not(.theme-dark-stage *) {
+  background-color: rgba(31, 41, 55, 0.05) !important;
+}
+
+/* Black scrims become soft light scrims. */
+html.light [class*="bg-black/"]:not(.theme-dark-stage):not(.theme-dark-stage *) {
+  background-color: rgba(255, 255, 255, 0.72) !important;
+}
+
+/* Text: white and dark-slate labels -> ink; muted stays muted. */
+html.light .text-white:not(.theme-dark-stage *),
+html.light [class*="text-[#F4F6FB]"]:not(.theme-dark-stage *),
+html.light [class*="text-[#E9F5F2]"]:not(.theme-dark-stage *) {
+  color: var(--lm-text) !important;
+}
+html.light .text-slate-100:not(.theme-dark-stage *),
+html.light .text-slate-200:not(.theme-dark-stage *),
+html.light .text-slate-300:not(.theme-dark-stage *) {
+  color: var(--lm-text-soft) !important;
+}
+html.light .text-slate-400:not(.theme-dark-stage *),
+html.light .text-slate-500:not(.theme-dark-stage *) {
+  color: var(--lm-muted) !important;
+}
+
+/* Borders and rings. */
+html.light [class*="border-white/"]:not(.theme-dark-stage *) {
+  border-color: var(--lm-border) !important;
+}
+html.light [class*="ring-white/"]:not(.theme-dark-stage *) {
+  --tw-ring-color: var(--lm-border) !important;
+}
+
+/* Inputs and selects keep clear contrast in light mode. */
+html.light input:not(.theme-dark-stage *),
+html.light textarea:not(.theme-dark-stage *),
+html.light select:not(.theme-dark-stage *) {
+  color: var(--lm-text) !important;
+}
+html.light input:not(.theme-dark-stage *)::placeholder,
+html.light textarea:not(.theme-dark-stage *)::placeholder {
+  color: var(--lm-muted) !important;
+}
+
 
 /* =====================================================================
    Responsive / fit-to-screen layer
