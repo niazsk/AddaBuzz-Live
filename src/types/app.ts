@@ -93,6 +93,10 @@ export interface UserProfile {
   promotedAtMillis?: number;
   frameId?: string;
   nameFrameId?: string;
+  /** Profile cover banner height in px (112-240). */
+  coverHeight?: number;
+  /** Profile avatar size token. */
+  avatarSize?: 'md' | 'lg' | 'xl';
   ownedFrameIds?: string[];
   ownedNameFrameIds?: string[];
 }

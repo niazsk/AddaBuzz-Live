@@ -33,7 +33,7 @@ export const ProfileNamePlate: React.FC<ProfileNamePlateProps> = ({ frameId, cla
         className="pointer-events-none block h-auto w-full select-none"
         style={{ filter: artFilter }}
       />
-      <span className="absolute inset-0 flex items-center justify-center px-[15%] [text-shadow:0_1px_6px_rgba(0,0,0,0.85)]">
+      <span className="absolute inset-0 flex items-center justify-center overflow-hidden px-[12%] [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] [&_*]:!text-[#FFE08A] [&_*]:[text-shadow:0_1px_0_rgba(180,83,9,0.95),0_0_10px_rgba(251,191,36,0.6)]">
         {children}
       </span>
     </span>

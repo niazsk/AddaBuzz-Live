@@ -40,24 +40,22 @@
 /* ============ Light Theme Base Variables ============ */
 html.light {
   color-scheme: light;
-  background-color: #f4efe3 !important;
+  background-color: #ffffff !important;
   color: #1f2937 !important;
 }
 
 html.light body {
-  background-color: #f4efe3 !important;
+  background-color: #ffffff !important;
   color: #1f2937 !important;
 }
 
-/* Warm ivory + a touch of gold, never a harsh pure white. */
+/* Plain white light mode: no golden tint, only a faint neutral lift. */
 html.light .app-ambient::before {
   background:
-    radial-gradient(950px 560px at 10% -10%, rgba(212, 175, 55, 0.16), transparent 62%),
-    radial-gradient(820px 520px at 92% -4%, rgba(13, 148, 136, 0.10), transparent 58%),
-    radial-gradient(760px 620px at 50% 118%, rgba(250, 204, 21, 0.12), transparent 62%);
+    radial-gradient(900px 520px at 50% -10%, rgba(148, 163, 184, 0.10), transparent 62%);
 }
 html.light .app-ambient::after {
-  opacity: 0.18;
+  opacity: 0.14;
 }
 
 .tabular-nums {
@@ -661,13 +659,21 @@ main h1.font-display[class*="text-lg"] {
 
 /* Light theme keeps its ivory paper look. */
 html.light {
-  background-color: #f4efe3 !important;
+  background-color: #ffffff !important;
 }
 html.light body {
-  background-color: #f4efe3 !important;
+  background-color: #ffffff !important;
 }
 
-/* Keep focused inputs above the on-screen keyboard. */
+/* Profile header panel: a soft jade tint instead of a flat white block. */
+html.light .profile-wall {
+  background: linear-gradient(180deg, rgba(13, 148, 136, 0.07), rgba(255, 255, 255, 0.6));
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  border-top: 0;
+  border-radius: 0 0 24px 24px;
+  box-shadow: 0 22px 48px -34px rgba(15, 23, 42, 0.55);
+}
+
 input,
 textarea,
 select {
@@ -686,7 +692,7 @@ html.kb-open .dm-gift-tray {
    The live-media stage (.theme-dark-stage) stays dark on purpose.
    ===================================================================== */
 html.light {
-  --lm-bg: #f4efe3;
+  --lm-bg: #ffffff;
   --lm-surface: #ffffff;
   --lm-surface-soft: #fbf8f1;
   --lm-text: #1f2937;

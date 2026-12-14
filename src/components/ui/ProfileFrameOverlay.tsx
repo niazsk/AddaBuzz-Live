@@ -35,10 +35,10 @@ export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({ frameI
     const softGlow = /^#[0-9a-f]{6}$/i.test(glow) ? `${glow}66` : glow;
     const artFilter = [
       frame.filter,
-      'saturate(1.45) contrast(1.15) brightness(1.08)',
-      `drop-shadow(0 0 3px ${glow})`,
-      `drop-shadow(0 0 10px ${softGlow})`,
-      'drop-shadow(0 10px 16px rgba(0,0,0,0.55))',
+      'saturate(1.6) contrast(1.25) brightness(0.98)',
+      `drop-shadow(0 0 2px rgba(0,0,0,0.55))`,
+      `drop-shadow(0 0 8px ${softGlow})`,
+      'drop-shadow(0 10px 16px rgba(0,0,0,0.6))',
     ]
       .filter(Boolean)
       .join(' ');
@@ -54,7 +54,7 @@ export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({ frameI
           style={{
             background: `conic-gradient(from 220deg, transparent 0deg, ${softGlow} 42deg, transparent 96deg, transparent 186deg, ${softGlow} 232deg, transparent 292deg)`,
             mixBlendMode: 'screen',
-            opacity: 0.85,
+            opacity: 0.28,
           }}
         />
         <img
@@ -72,7 +72,7 @@ export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({ frameI
         />
         <span
           aria-hidden="true"
-          className="profile-frame-shine pointer-events-none absolute left-1/2 top-1/2 h-[112%] w-[112%] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-45 mix-blend-screen transition-opacity duration-300 group-hover:opacity-70"
+          className="profile-frame-shine pointer-events-none absolute left-1/2 top-1/2 h-[112%] w-[112%] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-15 mix-blend-screen transition-opacity duration-300 group-hover:opacity-25"
           style={{
             background:
               'radial-gradient(circle at 30% 20%, rgba(255,255,255,0.9), transparent 22%), radial-gradient(circle at 72% 82%, rgba(255,255,255,0.35), transparent 26%)',

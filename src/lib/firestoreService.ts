@@ -781,6 +781,8 @@ export async function updateOwnProfile(
     showPresence?: boolean;
     avatarUrl?: string;
     coverUrl?: string;
+    coverHeight?: number;
+    avatarSize?: 'md' | 'lg' | 'xl';
     superAgentUid?: string;
     hostAgencyUid?: string;
     isHost?: boolean;
@@ -796,6 +798,14 @@ export async function updateOwnProfile(
     if (updates.showPresence !== undefined) payload.showPresence = updates.showPresence;
     if (updates.avatarUrl !== undefined) payload.avatarUrl = updates.avatarUrl;
     if (updates.coverUrl !== undefined) payload.coverUrl = updates.coverUrl;
+    if (updates.coverHeight !== undefined) {
+      payload.coverHeight = Math.max(112, Math.min(240, Math.round(updates.coverHeight)));
+    }
+    if (updates.avatarSize !== undefined) {
+      payload.avatarSize = ['md', 'lg', 'xl'].includes(updates.avatarSize)
+        ? updates.avatarSize
+        : 'xl';
+    }
 
     if (updates.superAgentUid !== undefined) {
       const agentUid = updates.superAgentUid.trim();

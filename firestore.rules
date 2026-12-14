@@ -307,6 +307,7 @@ service cloud.firestore {
           'followersCount', 'followingCount', 'visitorsCount', 'isOnline', 'showPresence',
           'lastActiveLabel', 'isNewCreator', 'isSuspended', 'isHost',
           'superAgentUid', 'hostAgencyUid', 'frameId', 'nameFrameId',
+          'coverHeight', 'avatarSize',
           'ownedFrameIds', 'ownedNameFrameIds', 'createdAt', 'updatedAt'
         ]) &&
         data.uid == uid &&
@@ -334,6 +335,8 @@ service cloud.firestore {
         (!('superAgentUid' in data) || (data.superAgentUid is string && data.superAgentUid.size() <= 128 && (data.superAgentUid == '' || isValidId(data.superAgentUid)))) &&
         (!('hostAgencyUid' in data) || (data.hostAgencyUid is string && data.hostAgencyUid.size() <= 128 && (data.hostAgencyUid == '' || isValidId(data.hostAgencyUid)))) &&
         (!('frameId' in data) || (data.frameId is string && data.frameId.size() <= 48)) &&
+        (!('coverHeight' in data) || (data.coverHeight is int && data.coverHeight >= 112 && data.coverHeight <= 240)) &&
+        (!('avatarSize' in data) || data.avatarSize in ['md', 'lg', 'xl']) &&
         (!('nameFrameId' in data) || (data.nameFrameId is string && data.nameFrameId.size() <= 48)) &&
         (!('ownedFrameIds' in data) || (data.ownedFrameIds is list && data.ownedFrameIds.size() <= 200)) &&
         (!('ownedNameFrameIds' in data) || (data.ownedNameFrameIds is list && data.ownedNameFrameIds.size() <= 200)) &&
@@ -647,6 +650,8 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64 &&
         (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 24)) &&
         (!('frameId' in data) || (data.frameId is string && data.frameId.size() <= 48)) &&
+        (!('coverHeight' in data) || (data.coverHeight is int && data.coverHeight >= 112 && data.coverHeight <= 240)) &&
+        (!('avatarSize' in data) || data.avatarSize in ['md', 'lg', 'xl']) &&
         (!('preferredSeatNumber' in data) || (data.preferredSeatNumber is int && data.preferredSeatNumber >= 1 && data.preferredSeatNumber <= 26)) &&
         data.createdAt == request.time;
     }
@@ -1130,6 +1135,7 @@ service cloud.firestore {
               'isOnline', 'showPresence',
               'lastActiveLabel', 'followingCount', 'updatedAt',
               'superAgentUid', 'hostAgencyUid', 'isHost', 'frameId', 'nameFrameId',
+              'coverHeight', 'avatarSize',
               'ownedFrameIds', 'ownedNameFrameIds'
             ]) &&
             (

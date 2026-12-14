@@ -3,6 +3,7 @@ import { Copy, MessageSquare, ShieldAlert, ShieldBan, X } from 'lucide-react';
 import { UserProfile } from '../../types/app';
 import { Avatar } from '../ui/Avatar';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
+import { PROFILE_PREVIEW_AVATAR_SIZE } from '../profile/profileConstants';
 import { ProfileNamePlate } from '../ui/ProfileNamePlate';
 import { accountRoleLabel, fetchCoverImage, subscribeUserProfile } from '../../lib/firestoreService';
 import { visibleBio } from '../../lib/profileBio';
@@ -92,12 +93,12 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
         <div className="px-6 pb-6">
           <div className="-mt-6 flex items-end justify-between gap-3">
-            <span className="relative inline-flex shrink-0">
+            <span className="relative inline-flex h-24 w-24 shrink-0 items-center justify-center">
               <Avatar
                 name={user.displayName}
                 color={user.avatarColor}
                 src={user.avatarUrl}
-                size="xl"
+                size={PROFILE_PREVIEW_AVATAR_SIZE}
                 className="ring-2 ring-[#111420]"
               />
               <ProfileFrameOverlay frameId={user.frameId} />
@@ -119,7 +120,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <ProfileNamePlate frameId={user.nameFrameId} className="w-[min(80%,240px)]">
               <h2
                 id="user-profile-modal-title"
-                className="max-w-full truncate font-display text-base font-bold text-white"
+                className="max-w-full truncate font-display text-[15px] font-bold leading-none text-[#FFE08A] [text-shadow:0_1px_0_rgba(180,83,9,0.95),0_0_10px_rgba(251,191,36,0.6)]"
               >
                 {user.displayName}
               </h2>

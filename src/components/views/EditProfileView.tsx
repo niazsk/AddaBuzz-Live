@@ -224,14 +224,6 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
           <h1 className="font-display text-xl font-bold text-white">Edit Profile</h1>
           <p className="text-[11px] text-slate-400">Photo, identity and preferences</p>
         </div>
-        <button
-          type="submit"
-          disabled={saving || isOffline || photoBusy !== null}
-          className="ml-auto h-9 px-3.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
-        >
-          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-          <span>{saving ? 'Updating…' : 'Update'}</span>
-        </button>
       </div>
 
       {/* Photos */}
@@ -287,6 +279,10 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
             Photos are compressed on this device and uploaded when you tap Update.
           </p>
         </div>
+
+        <p className="px-5 pb-4 text-[10px] leading-relaxed text-slate-500">
+          Display size: cover banner 144px · profile avatar 80px (fixed).
+        </p>
       </section>
 
       <input

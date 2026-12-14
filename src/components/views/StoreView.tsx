@@ -24,6 +24,7 @@ import {
   setEquippedNameFrame,
 } from '../../data/profileNameFrames';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
+import { PROFILE_PREVIEW_AVATAR_SIZE } from '../profile/profileConstants';
 import { ProfileNamePlate } from '../ui/ProfileNamePlate';
 import { Avatar } from '../ui/Avatar';
 
@@ -218,7 +219,9 @@ export const StoreView: React.FC<StoreViewProps> = ({
     }
     setBusy(frameId);
     try {
-      await gameCoinDebit(uid, price, `${FRAME_REASON_PREFIX}${name}`, `frame_${frameId}_${uid}`);
+      if (price > 0) {
+        await gameCoinDebit(uid, price, `${FRAME_REASON_PREFIX}${name}`, `frame_${frameId}_${uid}`);
+      }
       addOwnedFrame(uid, frameId);
       setEquippedFrame(uid, frameId);
       setOwned(getOwnedFrames(uid));
@@ -263,7 +266,9 @@ export const StoreView: React.FC<StoreViewProps> = ({
     }
     setBusy(frameId);
     try {
-      await gameCoinDebit(uid, price, `${NAME_FRAME_REASON_PREFIX}${name}`, `nameframe_${frameId}_${uid}`);
+      if (price > 0) {
+        await gameCoinDebit(uid, price, `${NAME_FRAME_REASON_PREFIX}${name}`, `nameframe_${frameId}_${uid}`);
+      }
       addOwnedNameFrame(uid, frameId);
       setEquippedNameFrame(uid, frameId);
       setNameOwned(getNameFramesOwned(uid));
@@ -492,7 +497,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                   )}
 
                   <div
-                    className="relative grid h-28 place-items-center overflow-hidden rounded-2xl border bg-[#090D16]"
+                    className="relative grid h-36 place-items-center overflow-hidden rounded-2xl border bg-[#090D16]"
                     style={{
                       borderColor: 'rgba(255,255,255,0.08)',
                     }}
@@ -502,12 +507,12 @@ export const StoreView: React.FC<StoreViewProps> = ({
                       style={{ background: accent }}
                       aria-hidden="true"
                     />
-                    <div className="relative transition-transform duration-300 ease-out group-hover:-translate-y-1 group-hover:scale-[1.045]">
+                    <div className="relative flex h-24 w-24 items-center justify-center transition-transform duration-300 ease-out group-hover:-translate-y-1 group-hover:scale-[1.045]">
                       <Avatar
                         name={currentUser?.displayName ?? 'AddaBuzz'}
                         color={currentUser?.avatarColor}
                         src={currentUser?.avatarUrl}
-                        size="lg"
+                        size={PROFILE_PREVIEW_AVATAR_SIZE}
                         className="border border-white/10 shadow-[0_10px_24px_rgba(0,0,0,0.5)]"
                       />
                       <ProfileFrameOverlay frameId={frame.id} />
@@ -643,7 +648,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                     style={{ borderColor: 'rgba(255,255,255,0.08)' }}
                   >
                     <ProfileNamePlate frameId={frame.id} className="w-[94%]">
-                      <span className="truncate text-[15px] font-extrabold tracking-wide text-white">
+                      <span className="truncate text-[13px] font-extrabold tracking-wide text-[#FFE08A] [text-shadow:0_1px_0_rgba(180,83,9,0.95),0_0_10px_rgba(251,191,36,0.6)]">
                         {isNone ? 'Your Name' : (currentUser?.displayName ?? 'Your Name')}
                       </span>
                     </ProfileNamePlate>

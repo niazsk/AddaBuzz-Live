@@ -38,6 +38,10 @@ import { ProfileNamePlate } from '../ui/ProfileNamePlate';
 import { FRAME_CHANGE_EVENT, getEquippedFrame } from '../../data/profileFrames';
 import { NAME_FRAME_CHANGE_EVENT, getEquippedNameFrame } from '../../data/profileNameFrames';
 import { computeLevel, trackedGiftedCoins } from '../../lib/honor';
+import { useTheme } from '../../context/ThemeContext';
+import { OPTION_TILES, OptionKey } from '../profile/optionTilesData';
+import { GlassClayOptionCard } from '../profile/GlassClayOptionCard';
+import { PROFILE_PREVIEW_AVATAR_SIZE } from '../profile/profileConstants';
 import { Avatar } from '../ui/Avatar';
 import { ProfileImageKind, compressProfileImage } from '../../lib/profileImages';
 import {
@@ -147,7 +151,71 @@ const BD_AGENT_TILES: Tile[] = [
   { id: 'agent-ranking', label: 'Agent Ranking', icon: TrendingUp, tone: 'emerald', section: 'agent-ranking' },
 ];
 
+export const OPTION_CARD_STYLE = {
+  cardClass: "rounded-2xl bg-[#F8F9FB] border border-slate-200/70 shadow-sm p-3 flex flex-col items-center justify-center gap-2",
+  iconBoxClass: "w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center shadow-md",
+  labelClass: "text-[13px] font-medium text-slate-800 text-center leading-tight",
+  items: {
+    reward: { accentBg: "from-[#FF8A65]/25 to-[#FF5722]/15", tint: "#FF6B4A" },
+    rank: { accentBg: "from-[#FFD54F]/30 to-[#FFB300]/15", tint: "#F5A623" },
+    level: { accentBg: "from-[#69F0AE]/25 to-[#00BFA5]/15", tint: "#10B981" },
+    games: { accentBg: "from-[#4DD0E1]/25 to-[#00ACC1]/15", tint: "#06B6D4" },
+    invite: { accentBg: "from-[#4DB6AC]/25 to-[#00897B]/15", tint: "#14B8A6" },
+    wallet: { accentBg: "from-[#FFB74D]/25 to-[#F57C00]/15", tint: "#F97316" },
+    deposit: { accentBg: "from-[#4FC3F7]/25 to-[#0288D1]/15", tint: "#0EA5E9" },
+    store: { accentBg: "from-[#7986CB]/25 to-[#3949AB]/15", tint: "#4F46E5" },
+    myAgency: { accentBg: "from-[#80CBC4]/25 to-[#26A69A]/15", tint: "#0D9488" },
+    coinsTrading: { accentBg: "from-[#FFCC80]/30 to-[#FB8C00]/15", tint: "#EA580C" },
+    myHost: { accentBg: "from-[#81C784]/25 to-[#43A047]/15", tint: "#16A34A" },
+    agentList: { accentBg: "from-[#4DD0E1]/25 to-[#0097A7]/15", tint: "#0891B2" },
+    inviteAgent: { accentBg: "from-[#64B5F6]/25 to-[#1E88E5]/15", tint: "#2563EB" },
+    agentRanking: { accentBg: "from-[#66BB6A]/25 to-[#2E7D32]/15", tint: "#15803D" },
+  },
+} as const;
+
+type OptionStyleKey = keyof typeof OPTION_CARD_STYLE.items;
+
+const TILE_STYLE_KEY: Record<string, OptionStyleKey> = {
+  reward: 'reward',
+  rank: 'rank',
+  honor: 'level',
+  games: 'games',
+  invite: 'invite',
+  wallet: 'wallet',
+  deposit: 'deposit',
+  store: 'store',
+  'my-agent': 'myAgency',
+  'coins-trading': 'coinsTrading',
+  'my-host': 'myHost',
+  'agent-list': 'agentList',
+  'invite-agent': 'inviteAgent',
+  'agent-ranking': 'agentRanking',
+  'super-agent-list': 'agentList',
+  'agent-promote': 'agentRanking',
+};
+
+const FALLBACK_OPTION = { accentBg: 'from-slate-300/25 to-slate-500/15', tint: '#64748B' };
+
+// Option key -> existing app route. Handlers/routes stay exactly as before.
+const OPTION_SECTION: Record<OptionKey, AppSection> = {
+  reward: 'reward',
+  rank: 'rank',
+  level: 'honor',
+  games: 'games',
+  invite: 'invite',
+  wallet: 'wallet',
+  deposit: 'deposit',
+  store: 'store',
+  my_agency: 'my-agent',
+  coins_trading: 'coins-trading',
+  my_host: 'my-host',
+  agent_list: 'agent-list',
+  invite_agent: 'invite-agent',
+  agent_ranking: 'agent-ranking',
+};
+
 export const ProfileView: React.FC<ProfileViewProps> = ({
+
   currentUser,
   allUsers,
   transactions = [],
@@ -211,6 +279,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return () => window.removeEventListener(NAME_FRAME_CHANGE_EVENT, handler);
   }, [currentUser?.uid]);
   const levelInfo = computeLevel(currentUser ? trackedGiftedCoins(currentUser.uid, transactions) : 0);
+  const { theme } = useTheme();
+  const isLight = theme === 'light';
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
@@ -350,26 +420,41 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const renderTile = (tile: Tile) => {
     const Icon = tile.icon;
-    const tone = TONE_STYLES[tile.tone];
+    const styleKey = TILE_STYLE_KEY[tile.id];
+    const opt = styleKey ? OPTION_CARD_STYLE.items[styleKey] : FALLBACK_OPTION;
+    const cardClass = isLight
+      ? OPTION_CARD_STYLE.cardClass
+      : 'rounded-2xl bg-[#111420] border border-white/[0.08] shadow-sm p-3 flex flex-col items-center justify-center gap-2';
+    const labelClass = isLight
+      ? OPTION_CARD_STYLE.labelClass
+      : 'text-[13px] font-medium text-slate-200 text-center leading-tight';
     return (
       <button
         key={tile.id}
         type="button"
         onClick={() => onOpenSection(tile.section)}
-        className="group flex flex-col items-center gap-2 rounded-2xl px-1 py-3 transition-colors hover:bg-white/[0.035] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+        className={`group ${cardClass} transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60`}
       >
         <span
-          className={`relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br ${tone.chip} ring-1 ring-white/20 shadow-lg ${tone.glow} transition-transform duration-200 group-hover:scale-105`}
+          className={`relative ${OPTION_CARD_STYLE.iconBoxClass} bg-gradient-to-br ${opt.accentBg}`}
+          style={{
+            boxShadow: `inset 0 1px 0 rgba(255,255,255,0.9), inset 0 -3px 8px ${opt.tint}22, 0 10px 22px -12px ${opt.tint}aa`,
+          }}
         >
           <span
             aria-hidden="true"
-            className="absolute inset-0 rounded-full bg-gradient-to-b from-white/35 via-white/0 to-black/15"
+            className="absolute inset-0 rounded-2xl bg-gradient-to-b from-white/70 via-white/10 to-transparent opacity-80"
           />
-          <Icon className="relative h-[18px] w-[18px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
+          <span
+            aria-hidden="true"
+            className="absolute inset-x-1 bottom-0.5 h-1/2 rounded-b-2xl"
+            style={{ background: `linear-gradient(to top, ${opt.tint}26, transparent)` }}
+          />
+          <span className="relative" style={{ color: opt.tint }}>
+            <Icon className="h-7 w-7 sm:h-8 sm:w-8 drop-shadow-[0_2px_3px_rgba(0,0,0,0.25)]" />
+          </span>
         </span>
-        <span className="text-center text-[10.5px] font-medium leading-tight text-slate-300 transition-colors group-hover:text-white">
-          {tile.label}
-        </span>
+        <span className={labelClass}>{tile.label}</span>
       </button>
     );
   };
@@ -388,7 +473,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   );
 
   return (
-    <div className="relative space-y-6 pb-10">
+    <div className="relative space-y-6 pb-24">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-24 left-1/2 h-56 w-80 -translate-x-1/2 rounded-full bg-violet-600/[0.1] blur-3xl"
@@ -397,28 +482,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <section className="relative">
         <div
           className="theme-dark-stage relative h-36 w-full overflow-hidden rounded-[24px] sm:h-44"
-          style={{
-            background: coverImage
-              ? `center / cover no-repeat url(${coverImage})`
-              : currentUser.coverUrl
-              ? `center / cover no-repeat url(${currentUser.coverUrl})`
-              : currentUser.coverGradient,
-          }}
+          style={{ background: '#0F766E' }}
+          data-has-cover={coverImage ? 'true' : 'false'}
         >
-          <div className="profile-cover-fade absolute inset-0 bg-gradient-to-t from-[#0A0D16] via-[#0A0D16]/20 to-black/10" />
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-            <div className="absolute -left-10 -top-16 h-40 w-40 rounded-full bg-fuchsia-500/[0.18] blur-3xl" />
-            <div className="absolute -right-12 top-4 h-36 w-36 rounded-full bg-cyan-400/[0.14] blur-3xl" />
-            <div
-              className="absolute inset-0 opacity-40"
-              style={{
-                backgroundImage: 'radial-gradient(rgba(255,255,255,0.35) 1px, transparent 1px)',
-                backgroundSize: '16px 16px',
-                maskImage: 'radial-gradient(ellipse at 70% 10%, black 15%, transparent 70%)',
-                WebkitMaskImage: 'radial-gradient(ellipse at 70% 10%, black 15%, transparent 70%)',
-              }}
-            />
-          </div>
+          <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/30 to-transparent" />
           <button
             type="button"
             onClick={() => coverInputRef.current?.click()}
@@ -465,14 +533,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </div>
 
-        <div className="relative px-1 pb-1 sm:px-2">
+        <div className="profile-wall relative px-1 pb-1 sm:px-2">
           <div className="-mt-6 flex items-center justify-between gap-3">
-            <span className="relative inline-flex shrink-0 rounded-full bg-gradient-to-br from-cyan-400 via-violet-500 to-fuchsia-500 p-[2px] shadow-[0_22px_48px_-20px_rgba(0,0,0,0.95)]">
+            <span className="relative inline-flex h-24 w-24 shrink-0 items-center justify-center rounded-full ring-2 ring-cyan-400/50 shadow-[0_22px_48px_-20px_rgba(0,0,0,0.95)]">
               <Avatar
                 name={currentUser.displayName}
                 color={currentUser.avatarColor}
                 src={currentUser.avatarUrl}
-                size="xl"
+                size={PROFILE_PREVIEW_AVATAR_SIZE}
                 className="relative z-0 border-2 border-[#0A0D16]"
               />
               <ProfileFrameOverlay frameId={equippedFrame} />
@@ -495,7 +563,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
             {equippedNameFrame !== 'none' ? (
               <ProfileNamePlate frameId={equippedNameFrame} className="w-[min(90vw,260px)] py-0.5">
-                <h1 className="max-w-full truncate font-display text-[26px] font-bold leading-tight text-white sm:text-[29px]">
+                <h1 className="max-w-full truncate font-display text-[20px] font-bold leading-none text-[#FFE08A] [text-shadow:0_1px_0_rgba(180,83,9,0.95),0_0_10px_rgba(251,191,36,0.6)] sm:text-[22px]">
                   {currentUser.displayName}
                 </h1>
               </ProfileNamePlate>
@@ -567,7 +635,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
           ) : (
             <>
-              <div className="mt-5 grid grid-cols-4 divide-x divide-white/[0.06] border-y border-white/[0.06] py-1 text-center">
+              <div className="mt-4 grid grid-cols-4 divide-x divide-white/[0.06] rounded-t-2xl border border-b-0 border-white/[0.06] bg-white/[0.015] py-1 text-center">
                 <button
                   type="button"
                   onClick={() => setStatsList('followers')}
@@ -618,11 +686,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </button>
               </div>
 
-              <div className="mt-4 grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 divide-x divide-white/[0.06] rounded-b-2xl border border-white/[0.06] bg-white/[0.015]">
                 <button
                   type="button"
                   onClick={() => (onOpenCoinsPage ? onOpenCoinsPage() : onOpenSection('wallet'))}
-                  className="group flex items-center gap-2.5 border-t border-white/[0.07] pt-3 text-left transition-colors hover:bg-white/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                  className="group flex items-center gap-2.5 px-3 py-3 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400/[0.12]">
                     <Coins className="h-4 w-4 text-amber-300" />
@@ -640,7 +708,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={() => (onOpenDiamondsPage ? onOpenDiamondsPage() : onOpenSection('wallet'))}
-                  className="group flex items-center gap-2.5 border-t border-white/[0.07] pt-3 text-left transition-colors hover:bg-white/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                  className="group flex items-center gap-2.5 px-3 py-3 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-400/[0.12]">
                     <Gem className="h-4 w-4 text-sky-300" />
@@ -742,23 +810,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <section className="space-y-2.5">
           {renderSectionHeading('Creator & Social')}
           <div className="grid grid-cols-4 gap-2">
-            {CREATOR_TILES.map(renderTile)}
-            {currentUser.accountType === 'USER' && (
-              <button
-                key="my-reward"
-                type="button"
-                onClick={() => onOpenSection('reward')}
-                className="group flex flex-col items-center gap-2 rounded-2xl px-1 py-3 transition-colors hover:bg-white/[0.035] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
-              >
-                <span className="relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-orange-500 to-pink-600 ring-1 ring-white/20 shadow-lg shadow-amber-500/40 transition-transform duration-200 group-hover:scale-105">
-                  <span aria-hidden="true" className="absolute inset-0 rounded-full bg-gradient-to-b from-white/35 via-white/0 to-black/15" />
-                  <Gift className="relative h-[18px] w-[18px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
-                </span>
-                <span className="text-center text-[10.5px] font-medium leading-tight text-slate-300 transition-colors group-hover:text-white">
-                  My Reward
-                </span>
-              </button>
-            )}
+            {OPTION_TILES.filter((item) => item.section === 'top').map((item) => (
+              <GlassClayOptionCard
+                key={item.key}
+                item={item}
+                isDark={theme === 'dark'}
+                onClick={() => onOpenSection(OPTION_SECTION[item.key])}
+              />
+            ))}
           </div>
         </section>
       )}
@@ -768,30 +827,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <section className="space-y-2.5">
           {renderSectionHeading('Wallet & Store', 'from-amber-300 to-orange-500')}
           <div className="grid grid-cols-4 gap-2">
-            {COMMERCE_TILES.map(renderTile)}
-            {currentUser.accountType === 'USER' && (
-              <button
-                key="my-agent"
-                type="button"
-                onClick={() => onOpenSection('my-agent')}
-                className="group flex flex-col items-center gap-2 rounded-2xl px-1 py-3 transition-colors hover:bg-white/[0.035] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
-              >
-                <span
-                  className="relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-300 via-pink-500 to-rose-600 ring-1 ring-white/20 shadow-lg shadow-fuchsia-500/40 transition-transform duration-200 group-hover:scale-105"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-full bg-gradient-to-b from-white/35 via-white/0 to-black/15"
-                  />
-                  <Users
-                    className="relative h-[18px] w-[18px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
-                  />
-                </span>
-                <span className="text-center text-[10.5px] font-medium leading-tight text-slate-300 transition-colors group-hover:text-white">
-                  My Agency
-                </span>
-              </button>
-            )}
+            {OPTION_TILES.filter((item) => item.section === 'wallet_store').map((item) => (
+              <GlassClayOptionCard
+                key={item.key}
+                item={item}
+                isDark={theme === 'dark'}
+                onClick={() => onOpenSection(OPTION_SECTION[item.key])}
+              />
+            ))}
           </div>
         </section>
       )}
@@ -801,12 +844,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <section className="space-y-2.5">
           {renderSectionHeading('Agent Management', 'from-fuchsia-400 to-violet-500')}
           <div className="grid grid-cols-4 gap-2">
-            {(isBdAgent
-              ? BD_AGENT_TILES
-              : currentUser.accountType === 'SP'
-              ? SP_TILES
-              : AGENT_TILES
-            ).map(renderTile)}
+            {OPTION_TILES.filter((item) => item.section === 'agent_management').map((item) => (
+              <GlassClayOptionCard
+                key={item.key}
+                item={item}
+                isDark={theme === 'dark'}
+                onClick={() => onOpenSection(OPTION_SECTION[item.key])}
+              />
+            ))}
           </div>
         </section>
       )}
