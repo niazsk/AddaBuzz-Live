@@ -86,6 +86,9 @@ type StreamState = {
 };
 const streams = new Map<string, StreamState>();
 
+const sleepMs = (ms: number) =>
+  new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
 function getStream(): StreamState {
   let state = streams.get('dm');
   if (state) return state;
@@ -96,37 +99,53 @@ function getStream(): StreamState {
   };
   streams.set('dm', created);
 
-  void (async () => {
-    const idToken = await auth.currentUser?.getIdToken();
-    if (!idToken) return;
-    const res = await fetch(apiUrl('/api/dm/events'), {
-      headers: { Authorization: `Bearer ${idToken}` },
-      signal: created.controller.signal,
-    });
-    if (!res.ok || !res.body) return;
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const chunks = buffer.split('\n\n');
-      buffer = chunks.pop() ?? '';
-      for (const chunk of chunks) {
-        const line = chunk.split('\n').find((l) => l.startsWith('data:'));
-        if (!line) continue;
-        try {
-          const event = JSON.parse(line.slice(5).trim()) as StreamEvent;
-          for (const listener of created.listeners) listener(event);
-        } catch {
-          /* ignore malformed / heartbeat frames */
+  // Reconnect loop: Android WebView drops the SSE connection when the app is
+  // backgrounded or the network changes. Without this the dead stream stayed
+  // cached and messages never appeared in realtime until a full reload.
+  const connect = async () => {
+    while (!created.controller.signal.aborted) {
+      try {
+        const idToken = await auth.currentUser?.getIdToken();
+        if (!idToken) {
+          await sleepMs(2000);
+          continue;
         }
+        const res = await fetch(apiUrl('/api/dm/events'), {
+          headers: { Authorization: `Bearer ${idToken}` },
+          signal: created.controller.signal,
+        });
+        if (!res.ok || !res.body) {
+          await sleepMs(2500);
+          continue;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (!created.controller.signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const chunks = buffer.split('\n\n');
+          buffer = chunks.pop() ?? '';
+          for (const chunk of chunks) {
+            const line = chunk.split('\n').find((l) => l.startsWith('data:'));
+            if (!line) continue;
+            try {
+              const event = JSON.parse(line.slice(5).trim()) as StreamEvent;
+              for (const listener of created.listeners) listener(event);
+            } catch {
+              /* ignore malformed / heartbeat frames */
+            }
+          }
+        }
+      } catch {
+        if (created.controller.signal.aborted) break;
       }
+      if (!created.controller.signal.aborted) await sleepMs(2500);
     }
-  })().catch(() => undefined);
+  };
+  void connect();
 
   return created;
 }

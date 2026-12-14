@@ -667,6 +667,19 @@ html.light body {
   background-color: #f4efe3 !important;
 }
 
+/* Keep focused inputs above the on-screen keyboard. */
+input,
+textarea,
+select {
+  scroll-margin-bottom: calc(96px + var(--kb-inset));
+}
+
+/* Compact the in-chat gift tray while the keyboard is open. */
+html.kb-open .dm-gift-tray {
+  max-height: 112px;
+  overflow-y: auto;
+}
+
 /* =====================================================================
    LIGHT MODE SURFACE INVERSION
    Everything here is scoped to html.light, so Dark Mode is untouched.

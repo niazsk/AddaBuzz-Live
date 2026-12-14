@@ -1064,7 +1064,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
               ) : (
                 <>
                   {showGiftTray && (
-                    <div className="space-y-2.5 border-t border-white/[0.08] bg-[#0b0e17]/95 p-3">
+                    <div className="dm-gift-tray space-y-2.5 border-t border-white/[0.08] bg-[#0b0e17]/95 p-3">
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="flex items-center gap-1.5 font-display text-xs font-bold text-white">
                           <Gift className="h-3.5 w-3.5 text-amber-300" />
