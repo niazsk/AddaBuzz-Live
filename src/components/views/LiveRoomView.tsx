@@ -2740,9 +2740,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
       {/* Top overlay bar */}
       <div className={`${isSolo ? 'absolute top-0 inset-x-0' : 'relative order-1 shrink-0'} z-20 px-3 sm:px-4 ${
-        isSolo ? 'pt-[calc(env(safe-area-inset-top)+0.75rem)]' : 'pt-3'
-      } flex items-center justify-between gap-2`}>
-        <div className="flex items-center gap-2 min-w-0">
+        isSolo
+          ? 'pt-[calc(env(safe-area-inset-top)+0.75rem)]'
+          : 'pt-[calc(env(safe-area-inset-top)+0.5rem)]'
+      } flex items-center justify-between gap-1.5 sm:gap-2`}>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => onOpenProfile(host)}
@@ -2760,10 +2762,10 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               isLiveRing={streamIsLive}
             />
             <span className="min-w-0 text-left">
-              <span className="block text-xs font-bold text-white truncate max-w-[130px]">
+              <span className="block text-xs font-bold text-white truncate max-w-[84px] sm:max-w-[130px]">
                 {host.displayName}
               </span>
-              <span className="block text-[10px] font-medium text-slate-300 truncate max-w-[130px]">
+              <span className="block text-[10px] font-medium text-slate-300 truncate max-w-[84px] sm:max-w-[130px]">
                 @{host.username}
                 {isOwnerHost ? ' · You' : ''}
               </span>
@@ -2773,7 +2775,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             <button
               type="button"
               onClick={() => onToggleFollow(host.uid)}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+              className={`hidden min-[400px]:inline-flex shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
                 isFollowingHost
                   ? 'bg-white/10 text-slate-200 ring-1 ring-white/15'
                   : 'bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white shadow-lg shadow-violet-950/40'
@@ -2784,28 +2786,28 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           <button
             type="button"
             onClick={() => setViewersOpen(true)}
             title="View connected viewers"
             aria-label={`Viewer list, ${room.viewerCount.toLocaleString()} watching`}
-            className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold tabular-nums text-white/85 ring-1 ring-white/10 backdrop-blur-xl transition-colors hover:bg-white/[0.1]"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/[0.05] px-2 py-1.5 text-[10px] font-semibold tabular-nums text-white/85 ring-1 ring-white/10 backdrop-blur-xl transition-colors hover:bg-white/[0.1] sm:px-2.5 sm:text-[11px]"
           >
             <Eye className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
             <span>{room.viewerCount.toLocaleString()}</span>
           </button>
-          <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2 py-1.5 text-[10px] font-semibold tabular-nums text-white/85 ring-1 ring-white/10 backdrop-blur-xl sm:px-2.5 sm:text-[11px]">
+          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/[0.05] px-2 py-1.5 text-[10px] font-semibold tabular-nums text-white/85 ring-1 ring-white/10 backdrop-blur-xl sm:px-2.5 sm:text-[11px]">
             <Radio className="w-3.5 h-3.5 text-fuchsia-400" aria-hidden="true" />
             <span>{formatDuration(room.durationSeconds)}</span>
           </span>
           <span
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[10px] font-bold tracking-wider ${statusBadge.className}`}
+            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1.5 text-[9px] font-bold tracking-wider sm:px-2.5 sm:text-[10px] ${statusBadge.className}`}
           >
             {streamIsLive && (
               <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" aria-hidden="true" />
             )}
-            {statusBadge.label}
+            <span className="max-[380px]:hidden">{statusBadge.label}</span>
           </span>
           <button
             type="button"
