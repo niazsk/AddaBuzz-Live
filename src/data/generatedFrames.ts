@@ -13,13 +13,8 @@ export interface FrameDesign {
 }
 
 export const FRAME_DESIGNS: FrameDesign[] = [
-  { key: 'royal', name: 'Royal', accent: '#F59E0B', zoom: 1.61, offsetY: -2.5 },
   { key: 'neon', name: 'Neon', accent: '#8B5CF6', zoom: 1.44, offsetY: 1.0 },
-  { key: 'sakura', name: 'Sakura', accent: '#F9A8D4', zoom: 1.52, offsetY: 0 },
   { key: 'dragon', name: 'Dragon', accent: '#F97316', zoom: 1.39, offsetY: 3.9 },
-  { key: 'crystal', name: 'Crystal', accent: '#7DD3FC', zoom: 1.46, offsetY: 2.8 },
-  { key: 'angel', name: 'Angel', accent: '#E2E8F0', zoom: 1.61, offsetY: 2.3 },
-  { key: 'jade', name: 'Jade', accent: '#10B981', zoom: 1.38, offsetY: 1.8 },
   { key: 'cyber', name: 'Cyber', accent: '#22D3EE', zoom: 1.28, offsetY: 0.3 },
   { key: 'cosmic', name: 'Cosmic', accent: '#818CF8', zoom: 1.42, offsetY: 2.2 },
   { key: 'heart', name: 'Heart', accent: '#F43F5E', zoom: 1.44, offsetY: 0.5 },

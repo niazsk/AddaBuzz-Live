@@ -485,11 +485,6 @@ export const StoreView: React.FC<StoreViewProps> = ({
                       : 'border-white/[0.07] hover:-translate-y-0.5 hover:border-white/20'
                   }`}
                 >
-                  <span
-                    className="pointer-events-none absolute -top-10 left-1/2 h-24 w-24 -translate-x-1/2 rounded-full opacity-30 blur-2xl transition-opacity duration-300 group-hover:opacity-60"
-                    style={{ background: accent }}
-                    aria-hidden="true"
-                  />
                   {isEquipped && (
                     <span className="absolute right-2 top-2 z-10 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-1.5 py-0.5 text-[8px] font-black tracking-wider text-[#1A1206]">
                       EQUIPPED
@@ -500,16 +495,10 @@ export const StoreView: React.FC<StoreViewProps> = ({
                     className="relative grid h-28 place-items-center overflow-hidden rounded-2xl border bg-[#090D16]"
                     style={{
                       borderColor: 'rgba(255,255,255,0.08)',
-                      background: `radial-gradient(circle at 50% 42%, ${accent} 0%, transparent 62%), #090D16`,
                     }}
                   >
                     <span
-                      className="pointer-events-none absolute left-1/2 top-1/2 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-25 blur-2xl transition-opacity duration-300 group-hover:opacity-45"
-                      style={{ background: accent }}
-                      aria-hidden="true"
-                    />
-                    <span
-                      className="pointer-events-none absolute bottom-3 left-1/2 h-px w-16 -translate-x-1/2 rounded-full opacity-50 blur-[1px]"
+                      className="pointer-events-none absolute bottom-3 left-1/2 h-px w-16 -translate-x-1/2 rounded-full opacity-50"
                       style={{ background: accent }}
                       aria-hidden="true"
                     />
@@ -519,7 +508,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                         color={currentUser?.avatarColor}
                         src={currentUser?.avatarUrl}
                         size="lg"
-                        className="border-2 border-white/20 shadow-[0_10px_24px_rgba(0,0,0,0.45)]"
+                        className="border border-white/10 shadow-[0_10px_24px_rgba(0,0,0,0.5)]"
                       />
                       <ProfileFrameOverlay frameId={frame.id} />
                     </div>
@@ -643,11 +632,6 @@ export const StoreView: React.FC<StoreViewProps> = ({
                       : 'border-white/[0.07] hover:-translate-y-0.5 hover:border-white/20'
                   }`}
                 >
-                  <span
-                    className="pointer-events-none absolute -top-10 left-1/2 h-24 w-24 -translate-x-1/2 rounded-full opacity-30 blur-2xl transition-opacity duration-300 group-hover:opacity-60"
-                    style={{ background: accent }}
-                    aria-hidden="true"
-                  />
                   {isEquipped && (
                     <span className="absolute right-2 top-2 z-10 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-1.5 py-0.5 text-[8px] font-black tracking-wider text-[#1A1206]">
                       EQUIPPED
@@ -655,7 +639,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                   )}
 
                   <div
-                    className="relative grid h-24 place-items-center overflow-hidden rounded-xl border bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.08),rgba(255,255,255,0.01)_62%)]"
+                    className="relative grid h-24 place-items-center overflow-hidden rounded-xl border border-white/[0.08] bg-[#090D16]"
                     style={{ borderColor: 'rgba(255,255,255,0.08)' }}
                   >
                     <ProfileNamePlate frameId={frame.id} className="w-[94%]">

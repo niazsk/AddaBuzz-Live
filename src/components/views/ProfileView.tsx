@@ -466,14 +466,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         <div className="relative px-1 pb-1 sm:px-2">
-          <div className="-mt-11 flex items-center justify-between gap-3">
-            <span className="relative inline-flex shrink-0 rounded-full bg-gradient-to-br from-cyan-400 via-violet-500 to-fuchsia-500 p-[2.5px] shadow-[0_22px_48px_-20px_rgba(0,0,0,0.95)]">
+          <div className="-mt-6 flex items-center justify-between gap-3">
+            <span className="relative inline-flex shrink-0 rounded-full bg-gradient-to-br from-cyan-400 via-violet-500 to-fuchsia-500 p-[2px] shadow-[0_22px_48px_-20px_rgba(0,0,0,0.95)]">
               <Avatar
                 name={currentUser.displayName}
                 color={currentUser.avatarColor}
                 src={currentUser.avatarUrl}
                 size="xl"
-                className="border-[3px] border-[#0A0D16]"
+                className="relative z-0 border-2 border-[#0A0D16]"
               />
               <ProfileFrameOverlay frameId={equippedFrame} />
               <button
@@ -481,7 +481,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onClick={() => avatarInputRef.current?.click()}
                 disabled={photoBusy !== null}
                 aria-label="Change profile photo"
-                className="absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#0A0D16] bg-violet-600 text-white transition-colors hover:bg-violet-500 disabled:opacity-50"
+                className="absolute bottom-1 right-1 z-30 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#0A0D16] bg-violet-600 text-white shadow-lg transition-colors hover:bg-violet-500 disabled:opacity-50"
               >
                 <Camera className="h-3 w-3" />
               </button>
@@ -492,7 +492,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </span>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <div className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
             {equippedNameFrame !== 'none' ? (
               <ProfileNamePlate frameId={equippedNameFrame} className="w-[min(90vw,260px)] py-0.5">
                 <h1 className="max-w-full truncate font-display text-[26px] font-bold leading-tight text-white sm:text-[29px]">
@@ -515,7 +515,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span>Lv {levelInfo.level}</span>
             </button>
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-slate-400">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-slate-400">
             <span>@{currentUser.username}</span>
             <span aria-hidden="true" className="text-slate-600">
               ·

@@ -91,14 +91,14 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         </div>
 
         <div className="px-6 pb-6">
-          <div className="-mt-10 flex items-end justify-between gap-3">
+          <div className="-mt-6 flex items-end justify-between gap-3">
             <span className="relative inline-flex shrink-0">
               <Avatar
                 name={user.displayName}
                 color={user.avatarColor}
                 src={user.avatarUrl}
                 size="xl"
-                className="ring-4 ring-[#111420]"
+                className="ring-2 ring-[#111420]"
               />
               <ProfileFrameOverlay frameId={user.frameId} />
             </span>

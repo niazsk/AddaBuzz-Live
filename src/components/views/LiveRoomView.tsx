@@ -1646,7 +1646,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   // Three visually distinct 3D seat presets (8-seat boardroom ring, 14-seat
   // two-tier VIP lounge, 20-seat multi-tier amphitheater) with the Host
   // anchored cleanly in the center and all seats kept inside safe mobile bounds.
-  const { ringSeatPx } = useMemo(() => {
+  useMemo(() => {
     const count = Math.max(1, seats.length);
     const maxSeatByMode = count >= 20 ? 58 : count >= 14 ? 70 : 74;
     const w = Math.max(240, stageSize.width);
@@ -1665,7 +1665,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     const maxSeatBySpacing = Math.floor((approxPerimeter / count) * 0.74);
 
     // For 14-seat (2 tiers of 7) and 20-seat (8 + 6 + 6), width per row also constrains seat size.
-    const maxColsInTier = count >= 20 ? 8 : count >= 14 ? 8 : 4;
+    const maxColsInTier = count >= 20 ? 8 : 4;
     const maxSeatByRowWidth = Math.floor((w * 0.9) / maxColsInTier - 4);
     const seatPx = Math.max(36, Math.min(maxSeatByMode, maxSeatBySpacing, maxSeatByRowWidth));
 
@@ -1677,11 +1677,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     const finalRyPct = Math.min(count === 8 ? 43 : 40, Math.max(20, (ryPx / h) * 100));
 
     const positions = seats.map((_, i) => {
-      // 15-Seat VIP Lounge: two-tier curved arc (upper 8, lower 7)
-      if (count === 15) {
-        const isUpper = i < 8;
-        const rowIdx = isUpper ? i : i - 8;
-        const cols = isUpper ? 8 : 7;
+      // 14-Seat VIP Lounge: two-tier curved arc (upper 7, lower 7)
+      if (count === 14) {
+        const isUpper = i < 7;
+        const rowIdx = isUpper ? i : i - 7;
+        const cols = 7;
         const t = (rowIdx / (cols - 1)) * 2 - 1; // -1 .. +1
         const x = 50 + t * Math.min(42, finalRxPct);
         const arcLift = (1 - t * t) * 5;
@@ -1733,7 +1733,16 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
     return { ringPositions: positions, ringSeatPx: seatPx, ringCyPct: cyPct };
   }, [seats, stageSize.width, stageSize.height, keyboardOpen]);
-  const ringTiny = ringSeatPx < 70;
+  // Grid cells for the unified stage: 15 seats -> 4x4 (16 cells: Host + 15),
+  // 24 seats -> 5 columns, 7 seats -> 4 columns.
+  const stageCols = seats.length === 15 ? 4 : seats.length >= 20 ? 5 : 4;
+  const stageRows = Math.max(1, Math.ceil((seats.length + 1) / stageCols));
+  const stageCellW = Math.floor((stageSize.width - 24) / stageCols);
+  const stageCellH = Math.floor(lockedStageH / stageRows);
+  // One shared circle diameter for Host, occupied guests and empty seats.
+  // Use nearly the full cell width; reserve a small band for name + gift.
+  const stageSeatCirclePx = Math.max(30, Math.min(stageCellW - 8, stageCellH - 26));
+  const stageTiny = stageSeatCirclePx < 64;
 
   useEffect(() => {
     if (isSolo) return;
@@ -2105,16 +2114,21 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   {selected && (
                     <span className="absolute right-1 top-1 h-1 w-1 rounded-full bg-amber-300 shadow-[0_0_5px_rgba(251,191,36,0.9)]" />
                   )}
-                  <GiftArtwork
-                    src={(box as LuckyGiftBox).imageUrl}
-                    alt={box.name}
-                    size={24}
-                    className={affordable ? '' : 'opacity-40 saturate-50'}
-                  />
-                  <p className="w-full truncate text-center text-[8px] font-bold leading-tight text-white">
+                  <span
+                    aria-hidden="true"
+                    className="relative grid h-9 w-9 shrink-0 place-items-center rounded-2xl text-white"
+                    style={{
+                      background: `radial-gradient(circle at 32% 24%, rgba(255,255,255,0.55), transparent 44%), linear-gradient(150deg, ${box.accentHex ?? '#F59E0B'}, #0B0D16 130%)`,
+                      boxShadow: `inset 0 1px 0 rgba(255,255,255,0.55), 0 6px 14px -6px ${box.accentHex ?? '#F59E0B'}cc`,
+                    }}
+                  >
+                    <Gift className="relative h-4 w-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)]" />
+                    <Sparkles className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 text-amber-100 drop-shadow" />
+                  </span>
+                  <p className="w-full truncate text-center text-[8.5px] font-bold leading-tight text-white">
                     {box.name}
                   </p>
-                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/10 px-1 py-px font-mono text-[7px] font-bold leading-none tabular-nums text-amber-200">
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/10 px-1.5 py-0.5 font-mono text-[9px] font-bold leading-none tabular-nums text-amber-200">
                     <span className="h-0.5 w-0.5 rounded-full bg-gradient-to-br from-amber-300 to-yellow-600" />
                     {box.price.toLocaleString()}
                   </span>
@@ -2197,7 +2211,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             })}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-5 gap-2">
             {visibleGifts.map((gift) => {
               const selected = gift.giftId === selectedGiftId;
               const affordable =
@@ -2211,15 +2225,17 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   onClick={() => setSelectedGiftId(gift.giftId)}
                   aria-label={`Select ${gift.name}, ${gift.price} coins`}
                   title={gift.name}
-                  className={`relative flex w-full flex-col items-center gap-0.5 rounded-xl border px-1 py-1.5 transition-all duration-150 disabled:opacity-45 ${
-                    selected ? '' : 'border-white/[0.06] bg-white/[0.03] hover:bg-white/[0.06]'
+                  className={`relative flex w-full flex-col items-center gap-1 rounded-2xl border px-1 py-2 transition-all duration-150 disabled:opacity-45 ${
+                    selected
+                      ? 'scale-[1.02]'
+                      : 'border-white/[0.07] bg-[linear-gradient(160deg,rgba(255,255,255,0.07),rgba(255,255,255,0.015))] shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_6px_14px_-8px_rgba(0,0,0,0.9)] hover:-translate-y-0.5 hover:border-white/20 hover:bg-[linear-gradient(160deg,rgba(255,255,255,0.10),rgba(255,255,255,0.02))]'
                   }`}
                   style={
                     selected
                       ? {
                           borderColor: `${gift.accentHex}99`,
-                          background: `linear-gradient(180deg, ${gift.accentHex}1A, rgba(255,255,255,0.03))`,
-                          boxShadow: `0 0 0 1px ${gift.accentHex}55, 0 6px 16px ${gift.accentHex}26`,
+                          background: `linear-gradient(180deg, ${gift.accentHex}26, rgba(255,255,255,0.03))`,
+                          boxShadow: `inset 0 1px 0 rgba(255,255,255,0.18), 0 0 0 1px ${gift.accentHex}55, 0 8px 20px ${gift.accentHex}33`,
                         }
                       : undefined
                   }
@@ -2232,14 +2248,14 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   <GiftArtwork
                     src={gift.imageUrl}
                     alt={gift.name}
-                    size={24}
-                    className={affordable ? '' : 'opacity-40 saturate-50'}
+                    size={36}
+                    className={`drop-shadow-[0_6px_8px_rgba(0,0,0,0.55)] ${affordable ? '' : 'opacity-40 saturate-50'}`}
                   />
-                  <p className="w-full truncate text-center text-[8px] font-bold leading-tight text-white">
+                  <p className="w-full truncate text-center text-[8.5px] font-bold leading-tight text-white">
                     {gift.name}
                   </p>
                   <span
-                    className={`inline-flex items-center gap-0.5 rounded-full px-1 py-px font-mono text-[7px] font-bold leading-none tabular-nums ${
+                    className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono text-[9px] font-bold leading-none tabular-nums ${
                       affordable ? 'bg-amber-400/10 text-amber-200' : 'bg-rose-500/10 text-rose-300/80'
                     }`}
                   >
@@ -2261,7 +2277,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     background: `radial-gradient(circle at 50% 40%, ${selectedGift.accentHex}33, rgba(10,13,22,0.7))`,
                   }}
                 >
-                  <GiftArtwork src={selectedGift.imageUrl} alt={selectedGift.name} size={24} />
+                  <GiftArtwork src={selectedGift.imageUrl} alt={selectedGift.name} size={28} />
                 </span>
                 <div className="min-w-0 flex-1 leading-tight">
                   <p className="truncate text-[10px] font-bold text-white">{selectedGift.name}</p>
@@ -2426,9 +2442,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         >
           {(
           <div
-            className="relative z-10 grid w-full gap-2"
+            className="relative z-10 grid w-full gap-x-2 gap-y-3"
             style={{
-              gridTemplateColumns: `repeat(${seats.length >= 15 ? 5 : 4}, minmax(0, 1fr))`,
+              gridTemplateColumns: `repeat(${stageCols}, minmax(0, 1fr))`,
               gridAutoRows: 'minmax(0, 1fr)',
               height: `${Math.round(lockedStageH)}px`,
               transform: `scale(${stageScale})`,
@@ -2437,23 +2453,24 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           >
             {/* Seat 1 — Host (inside the same unified grid) */}
             <div
-              className="relative flex min-h-0 min-w-0 flex-col"
+              className="relative flex min-h-0 min-w-0 flex-col items-center justify-center gap-1"
               onClick={(event) => {
                 if ((event.target as HTMLElement).closest('button')) return;
                 openGiftForUid(host.uid);
               }}
             >
-              <div className={`${ringTiny ? 'hidden' : 'relative z-30 -mb-0.5 flex h-4 shrink-0 items-center justify-center'}`}>
-                <span className="rounded-full bg-black/55 px-2 py-0.5 backdrop-blur-sm">
+              <div className="order-2 z-30 w-full min-w-0 text-center">
+                <span className="inline-block max-w-full truncate align-middle">
                   <SeatNameRow name={host.displayName} />
                 </span>
               </div>
               <div
-                className={`group relative mx-auto aspect-square w-full self-center rounded-full p-px transition-all duration-300 ${
+                className={`group relative order-1 shrink-0 rounded-full p-px transition-all duration-300 ${
                   hostSpeaking
                     ? 'bg-gradient-to-br from-amber-200/90 via-yellow-400/40 to-amber-600/60 shadow-[0_0_0_1px_rgba(251,191,36,0.30),0_30px_70px_-28px_rgba(251,191,36,0.60)]'
                     : 'bg-gradient-to-br from-amber-200/35 via-white/[0.07] to-amber-500/25 shadow-[0_30px_70px_-36px_rgba(0,0,0,0.95)]'
                 }`}
+                style={{ width: stageSeatCirclePx, height: stageSeatCirclePx }}
               >
                 <div className="relative h-full w-full overflow-hidden rounded-full bg-[#0B0D16]">
                   <span className="pointer-events-none absolute inset-x-8 top-0 z-10 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
@@ -2491,13 +2508,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           name={host.displayName}
                           color={host.avatarColor}
                           avatarUrl={host.avatarUrl}
-                          sizePx={Math.min(
-                            110,
-                            Math.max(
-                              32,
-                              Math.round(ringSeatPx * 0.62)
-                            )
-                          )}
+                          sizePx={Math.max(20, stageSeatCirclePx - 2)}
                           speaking={hostSpeaking}
                           frameId={host.frameId}
                           showCrown
@@ -2507,7 +2518,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   )}
                 </div>
               </div>
-              <div className={`${ringTiny ? 'hidden' : 'relative z-20 flex h-5 shrink-0 items-center justify-center'}`}>
+              <div className="order-3 flex h-3.5 items-center justify-center">
                 <SeatGiftCounter diamonds={giftEarnings.get(host.uid) ?? 0} compact />
               </div>
             </div>
@@ -2533,18 +2544,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               const seatHasVideo =
                 isSolo &&
                 Boolean(seatVideoStream && seatVideoStream.getVideoTracks().length > 0);
-              const tinySeat = ringTiny || stageLayout.rowH < 60;
-              const seatLabelH = tinySeat ? 0 : 22;
-              const seatGiftLabelH = tinySeat ? 0 : 18;
-              const seatTileH = Math.round(ringSeatPx);
-              const seatVisualH = Math.max(
-                18,
-                seatTileH - seatLabelH - (isOccupied ? seatGiftLabelH : 0)
-              );
-              const avatarPx = Math.max(
-                18,
-                Math.min(80, (seatVisualH - 4) / 1.05, ringSeatPx - 4)
-              );
+              const tinySeat = stageTiny || stageLayout.rowH < 60;
+              const avatarPx = Math.max(20, stageSeatCirclePx - 2);
 
               return (
                 <div
@@ -2559,20 +2560,19 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     if (profile) onOpenProfile(profile);
                   }}
                 >
-                  <div className="flex h-full min-w-0 flex-col">
-                    <div
-                      className="relative z-20 flex shrink-0 items-center justify-center"
-                      style={{ height: seatLabelH }}
-                    >
+                  <div className="flex h-full min-w-0 flex-col items-center justify-center gap-1">
+                    <div className="order-2 w-full min-w-0 text-center">
                       {isOccupied && (
-                        <SeatNameRow
-                          name={seat.occupantName ?? 'Guest'}
-                          compact={compactStage || tinySeat}
-                        />
+                        <span className="inline-block max-w-full truncate align-middle">
+                          <SeatNameRow
+                            name={seat.occupantName ?? 'Guest'}
+                            compact={compactStage || tinySeat}
+                          />
+                        </span>
                       )}
                     </div>
                     <div
-                      className={`group relative mx-auto aspect-square w-full self-center rounded-full backdrop-blur-md transition-all duration-300 ${
+                      className={`group relative order-1 shrink-0 rounded-full backdrop-blur-md transition-all duration-300 ${
                         isOccupied && !seatHasVideo ? 'overflow-visible' : 'overflow-hidden'
                       } ${
                         isOccupied
@@ -2589,6 +2589,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                               ? 'border border-amber-300/45 bg-gradient-to-b from-amber-400/[0.14] to-black/[0.10]'
                               : 'border border-amber-300/20 bg-gradient-to-b from-amber-200/[0.06] to-black/[0.10] hover:-translate-y-0.5 hover:border-amber-200/50 hover:from-amber-300/[0.14] hover:shadow-[0_18px_38px_-24px_rgba(251,191,36,0.55)]'
                       } ${canControlSeat || isMySeat ? 'cursor-pointer' : ''}`}
+                      style={{ width: stageSeatCirclePx, height: stageSeatCirclePx }}
                       role={canControlSeat || isMySeat ? 'button' : undefined}
                       tabIndex={canControlSeat || isMySeat ? 0 : undefined}
                       aria-label={
@@ -2621,7 +2622,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       {!(isOccupied && !seatHasVideo) && (
                         <span className="pointer-events-none absolute inset-x-5 top-0 z-10 h-px bg-gradient-to-r from-transparent via-amber-200/25 to-transparent" />
                       )}
-                      <SeatNumberPlaque n={seat.seatNumber} />
+                      {!isOccupied && <SeatNumberPlaque n={seat.seatNumber} />}
                       {isOccupied ? (
                         <>
                           {seatVideoStream ? (
@@ -2680,7 +2681,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                       ) : canControlSeat ? (
                         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
                           <span
-                            className={`flex h-[62%] w-[62%] items-center justify-center rounded-full border-2 text-xl font-black ${
+                            className={`flex h-full w-full items-center justify-center rounded-full border-2 text-xl font-black ${
                               isLocked
                                 ? 'border-slate-300/40 bg-slate-500/10 text-slate-300'
                                 : 'border-amber-300/60 bg-amber-400/10 text-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.35)]'
@@ -2705,7 +2706,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           className={`absolute inset-0 h-full w-full transition-all active:scale-[0.98] disabled:opacity-40 ${seatBadgeTone.gold.glow}`}
                         >
                           <span className="absolute inset-0 flex flex-col items-center justify-center gap-1">
-                            <span className="flex h-[62%] w-[62%] items-center justify-center rounded-full border-2 border-amber-300/60 bg-amber-400/10 text-xl font-black text-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.35)]">
+                            <span className="flex h-full w-full items-center justify-center rounded-full border border-amber-300/60 bg-amber-400/10 text-xl font-black text-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.35)]">
                               +
                             </span>
                             <span className="text-[9px] font-semibold text-amber-200/90">Join</span>
@@ -2713,7 +2714,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                         </button>
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center">
-                          <span className="flex h-[62%] w-[62%] items-center justify-center rounded-full border-2 border-white/15 bg-white/[0.04] text-xl font-black text-slate-500">
+                          <span className="flex h-full w-full items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-xl font-black text-slate-500">
                             +
                           </span>
                         </div>
@@ -2721,10 +2722,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
                     </div>
                     {isOccupied ? (
-                      <div
-                        className="relative z-20 flex shrink-0 items-center justify-center"
-                        style={{ height: seatGiftLabelH }}
-                      >
+                      <div className="order-3 flex h-3.5 items-center justify-center">
                         <SeatGiftCounter
                           diamonds={seat.occupantUid ? giftEarnings.get(seat.occupantUid) ?? 0 : 0}
                           compact={compactStage || tinySeat}
@@ -2926,11 +2924,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           </div>
         )}
 
-        {!isSolo && showGiftTray ? (
-          <div className="gfx-sheet flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
-            {giftTrayContent}
-          </div>
-        ) : !isSolo && boardTab !== 'chat' ? (
+        {!isSolo && showGiftTray ? null : !isSolo && boardTab !== 'chat' ? (
           <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/90 shadow-2xl backdrop-blur-2xl">
             {gameBoardContent}
           </div>
@@ -3128,7 +3122,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
         {/* Gift / Lucky tray (solo rooms; compact in-flow panel) */}
         {isSolo && showGiftTray && (
-          <div className="gfx-sheet mx-auto flex max-h-[46vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
+          <div className="gfx-sheet mx-auto flex max-h-[52dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
             {giftTrayContent}
           </div>
         )}
@@ -3387,6 +3381,15 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         {/* Game/gift mode keeps the same compact option strip below the board */}
         {!isSolo && !keyboardOpen && (boardTab !== 'chat' || showGiftTray) && renderOptionStrip()}
       </div>
+
+      {/* Gift / Lucky tray is its own layer, separate from the seat/chat page */}
+      {!isSolo && showGiftTray && (
+        <div className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-md px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+          <div className="gfx-sheet flex max-h-[52dvh] min-h-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
+            {giftTrayContent}
+          </div>
+        </div>
+      )}
 
       {viewersOpen && (
         <div className="gfx-sheet absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-[#0F111D]/95 backdrop-blur-2xl border-t border-white/15 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] max-h-[65vh] overflow-y-auto space-y-3">

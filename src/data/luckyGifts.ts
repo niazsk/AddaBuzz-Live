@@ -20,7 +20,8 @@ export type LuckyGiftBox = {
 /** Original lucky box catalog - kept for backward compatibility.
  *  Artwork (imageUrl/accentHex/effect) is required so the Lucky tab in the
  *  live room can render each box icon. */
-export const LUCKY_GIFTS: Record<string, LuckyGiftBox> = {
+const ALL_LUCKY_GIFTS: Record<string, LuckyGiftBox> = {
+  lucky_spark: { giftId: 'lucky_spark', name: 'Lucky Spark', price: 100, accentHex: '#FDE047', imageUrl: '/gifts/fireworks.png', effect: 'stars' },
   lucky_bag: { giftId: 'lucky_bag', name: 'Lucky Bag', price: 200, accentHex: '#F0A92E', imageUrl: '/gifts/balloon_gift_box.png', effect: 'confetti' },
   lucky_bell: { giftId: 'lucky_bell', name: 'Lucky Bell', price: 300, accentHex: '#F59E0B', imageUrl: '/gifts/blooming_ribbons.png', effect: 'confetti' },
   lucky_clover: { giftId: 'lucky_clover', name: 'Lucky Clover', price: 500, accentHex: '#22C55E', imageUrl: '/gifts/love_drop.png', effect: 'hearts' },
@@ -45,6 +46,11 @@ export const LUCKY_GIFTS: Record<string, LuckyGiftBox> = {
   lucky_jackpot: { giftId: 'lucky_jackpot', name: 'Lucky Jackpot', price: 100000, accentHex: '#FDE047', imageUrl: '/gifts/fireworks.png', effect: 'fireworks' },
   lucky_legend: { giftId: 'lucky_legend', name: 'Lucky Legend', price: 200000, accentHex: '#EC4899', imageUrl: '/gifts/cyber_heart.png', effect: 'aurora' },
 };
+
+// Lucky tab shows only boxes priced at or below 5,000 coins.
+export const LUCKY_GIFTS: Record<string, LuckyGiftBox> = Object.fromEntries(
+  Object.entries(ALL_LUCKY_GIFTS).filter(([, box]) => box.price <= 5000)
+);
 
 /** Original LUCKY_MAX_MULTIPLIER - kept for backward compatibility. */
 export const LUCKY_MAX_MULTIPLIER = 520;
@@ -116,7 +122,7 @@ export const LUCKY_BY_ID: Record<string, AppGiftCatalogItem & {
   tier: LuckyTier;
   label: string;
 }> = Object.fromEntries(
-  Object.values(LUCKY_GIFTS).map((box) => [
+  Object.values(ALL_LUCKY_GIFTS).map((box) => [
     box.giftId,
     {
       giftId: box.giftId,
@@ -135,7 +141,7 @@ export const LUCKY_BY_ID: Record<string, AppGiftCatalogItem & {
 /** Original GIFT_BY_ID - kept for backward compatibility.
  *  Populated so any code importing it from here resolves Lucky artwork too. */
 export const GIFT_BY_ID: Record<string, LuckyGiftBox> = Object.fromEntries(
-  Object.values(LUCKY_GIFTS).map((box) => [box.giftId, box])
+  Object.values(ALL_LUCKY_GIFTS).map((box) => [box.giftId, box])
 );
 
 /**

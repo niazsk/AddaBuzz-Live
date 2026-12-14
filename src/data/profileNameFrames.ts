@@ -86,7 +86,9 @@ export function addOwnedNameFrame(uid: string, frameId: string): void {
 
 export function getEquippedNameFrame(uid: string): string {
   try {
-    return localStorage.getItem(equippedKey(uid)) || 'none';
+    const raw = localStorage.getItem(equippedKey(uid)) || 'none';
+    // Removed/legacy name-frame ids resolve safely to the default.
+    return raw === 'none' || PROFILE_NAME_FRAME_BY_ID.has(raw) ? raw : 'none';
   } catch {
     return 'none';
   }
