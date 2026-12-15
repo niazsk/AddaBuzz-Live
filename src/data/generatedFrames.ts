@@ -17,7 +17,6 @@ export const FRAME_DESIGNS: FrameDesign[] = [
   { key: 'dragon', name: 'Dragon', accent: '#F97316', zoom: 1.39, offsetY: 3.9 },
   { key: 'cyber', name: 'Cyber', accent: '#22D3EE', zoom: 1.28, offsetY: 0.3 },
   { key: 'cosmic', name: 'Cosmic', accent: '#818CF8', zoom: 1.42, offsetY: 2.2 },
-  { key: 'heart', name: 'Heart', accent: '#F43F5E', zoom: 1.85, offsetY: 0 },
 ];
 
 const EDITION_LABELS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
@@ -64,7 +63,7 @@ export const GENERATED_FRAMES: ProfileFrame[] = FRAME_DESIGNS.flatMap((design, d
     return {
       id: `art_${design.key}_${ei + 1}`,
       name: `${design.name} ${label}`,
-      price: design.key === 'cosmic' || design.key === 'heart' ? 0 : 10000 + di * 900 + ei * 550,
+      price: design.key === 'cosmic' ? 0 : 10000 + di * 900 + ei * 550,
       ring: design.accent,
       glow: rotateHue(design.accent, hue),
       image: `/frames/modern/${design.key}.png`,
