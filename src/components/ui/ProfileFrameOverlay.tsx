@@ -45,7 +45,7 @@ export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({ frameI
     return (
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 ${className}`}
+        className={`pointer-events-none absolute -inset-2 z-10 overflow-visible ${className}`}
       >
         {/* Metallic rim light: crisp conic sheen, no blurry halo. */}
         <span

@@ -96,6 +96,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
   const [description, setDescription] = useState('');
   const [privacy, setPrivacy] = useState<'public' | 'followers'>('public');
   const [allowGuestRequests, setAllowGuestRequests] = useState(false);
+  const [hostApprovalForGuests, setHostApprovalForGuests] = useState(false);
   const [allowViewerComments, setAllowViewerComments] = useState(true);
   const [allowGifts, setAllowGifts] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
@@ -205,7 +206,8 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
     setTitle(DEFAULT_ROOM_TITLE);
     setDescription('');
     setPrivacy('public');
-    setAllowGuestRequests(true);
+    setAllowGuestRequests(false);
+    setHostApprovalForGuests(false);
     setAllowViewerComments(true);
     setAllowGifts(true);
     setFormError(null);
@@ -726,6 +728,14 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
                       hint="Viewers can ask to join the seat grid."
                       checked={allowGuestRequests}
                       onChange={setAllowGuestRequests}
+                    />
+                  )}
+                  {mode === 'MULTI_GUEST' && (
+                    <ToggleRow
+                      label="Seat approval"
+                      hint="On = you approve each guest. Off = seats are open to join."
+                      checked={hostApprovalForGuests}
+                      onChange={setHostApprovalForGuests}
                     />
                   )}
                   <ToggleRow

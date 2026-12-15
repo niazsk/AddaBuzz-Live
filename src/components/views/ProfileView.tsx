@@ -41,7 +41,6 @@ import { computeLevel, trackedGiftedCoins } from '../../lib/honor';
 import { useTheme } from '../../context/ThemeContext';
 import { OPTION_TILES, OptionKey } from '../profile/optionTilesData';
 import { GlassClayOptionCard } from '../profile/GlassClayOptionCard';
-import { PROFILE_PREVIEW_AVATAR_SIZE } from '../profile/profileConstants';
 import { GlassClayRoleBadge, ProfileRoleType } from '../profile/RoleBadge';
 import { Avatar } from '../ui/Avatar';
 import { ProfileImageKind, compressProfileImage } from '../../lib/profileImages';
@@ -553,13 +552,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         <div className="profile-wall relative px-1 pb-1 sm:px-2">
           <div className="-mt-6 flex items-center justify-between gap-3">
-            <span className="relative inline-flex h-24 w-24 shrink-0 items-center justify-center rounded-full ring-2 ring-cyan-400/50 shadow-[0_22px_48px_-20px_rgba(0,0,0,0.95)]">
+            <span
+              className={`relative z-10 inline-flex h-20 w-20 shrink-0 items-center justify-center overflow-visible rounded-full shadow-[0_22px_48px_-20px_rgba(0,0,0,0.95)] ${
+                equippedFrame === 'none' ? 'ring-2 ring-cyan-400/50' : ''
+              }`}
+            >
               <Avatar
                 name={currentUser.displayName}
                 color={currentUser.avatarColor}
                 src={currentUser.avatarUrl}
-                size={PROFILE_PREVIEW_AVATAR_SIZE}
-                className="relative z-0 border-2 border-[#0A0D16]"
+                size="xl"
+                className="relative z-0"
               />
               <ProfileFrameOverlay frameId={equippedFrame} />
               <button
@@ -567,7 +570,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onClick={() => avatarInputRef.current?.click()}
                 disabled={photoBusy !== null}
                 aria-label="Change profile photo"
-                className="absolute bottom-1 right-1 z-30 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#0A0D16] bg-violet-600 text-white shadow-lg transition-colors hover:bg-violet-500 disabled:opacity-50"
+                className="absolute -bottom-1 -right-1 z-30 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#0A0D16] bg-violet-600 text-white shadow-lg transition-colors hover:bg-violet-500 disabled:opacity-50"
               >
                 <Camera className="h-3 w-3" />
               </button>
@@ -577,15 +580,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </span>
           </div>
 
-          <div className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <div className="mt-4 flex min-w-0 items-center gap-2 py-0.5">
             {equippedNameFrame !== 'none' ? (
-              <ProfileNamePlate frameId={equippedNameFrame} className="w-[min(90vw,260px)] py-0.5">
+              <ProfileNamePlate
+                frameId={equippedNameFrame}
+                className="w-[min(70vw,230px)] shrink py-0.5"
+              >
                 <h1 className="max-w-full truncate font-display text-[20px] font-bold leading-none text-[#FFE08A] [text-shadow:0_1px_0_rgba(180,83,9,0.95),0_0_10px_rgba(251,191,36,0.6)] sm:text-[22px]">
                   {currentUser.displayName}
                 </h1>
               </ProfileNamePlate>
             ) : (
-              <h1 className="font-display text-[22px] font-bold leading-tight text-white">
+              <h1 className="min-w-0 truncate font-display text-[22px] font-bold leading-tight text-white">
                 {currentUser.displayName}
               </h1>
             )}
@@ -594,13 +600,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               onClick={() => onOpenSection('honor')}
               title={`${levelInfo.coinsToNextLevel.toLocaleString()} coins to Level ${levelInfo.nextLevel}`}
               aria-label={`Level ${levelInfo.level}. Open level details`}
-              className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-amber-200 transition-colors hover:bg-amber-500/20"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-amber-200 transition-colors hover:bg-amber-500/20"
             >
               <Crown className="h-3 w-3 text-amber-300" />
               <span>Lv {levelInfo.level}</span>
             </button>
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-slate-400">
+          <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-slate-400">
             <span>@{currentUser.username}</span>
             <span aria-hidden="true" className="text-slate-600">
               ·

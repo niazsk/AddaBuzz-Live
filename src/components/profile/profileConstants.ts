@@ -1,5 +1,5 @@
 /**
- * Profile preview avatars match the 96x96 frame box.
- * Avatar "xxl" = w-24 h-24 (96px) in src/components/ui/Avatar.tsx.
+ * Profile preview avatars use the 80x80 circle.
+ * Avatar "xl" = w-20 h-20 (80px) in src/components/ui/Avatar.tsx.
  */
-export const PROFILE_PREVIEW_AVATAR_SIZE = 'xxl' as const;
+export const PROFILE_PREVIEW_AVATAR_SIZE = 'xl' as const;

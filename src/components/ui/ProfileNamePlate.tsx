@@ -24,16 +24,18 @@ export const ProfileNamePlate: React.FC<ProfileNamePlateProps> = ({ frameId, cla
     .join(' ');
 
   return (
-    <span className={`relative inline-flex max-w-full items-center justify-center ${className}`}>
+    <span
+      className={`relative inline-flex max-w-full items-center justify-center overflow-visible align-middle ${className}`}
+    >
       <img
         src={frame.image}
         alt=""
         aria-hidden="true"
         draggable={false}
-        className="pointer-events-none block h-auto w-full select-none"
+        className="pointer-events-none block h-auto max-h-full w-full max-w-full select-none object-contain"
         style={{ filter: artFilter }}
       />
-      <span className="absolute inset-0 flex items-center justify-center overflow-hidden px-[12%] [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] [&_*]:!text-[#FFE08A] [&_*]:[text-shadow:0_1px_0_rgba(180,83,9,0.95),0_0_10px_rgba(251,191,36,0.6)]">
+      <span className="absolute inset-0 flex items-center justify-center overflow-hidden px-[13%] [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] [&_*]:!text-[#FFE08A] [&_*]:[text-shadow:0_1px_0_rgba(180,83,9,0.95),0_0_10px_rgba(251,191,36,0.6)]">
         {children}
       </span>
     </span>

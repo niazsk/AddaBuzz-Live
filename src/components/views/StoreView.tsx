@@ -497,7 +497,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                   )}
 
                   <div
-                    className="relative grid h-36 place-items-center overflow-hidden rounded-2xl border bg-[#090D16]"
+                    className="relative grid h-44 place-items-center overflow-hidden rounded-2xl border bg-[#090D16]"
                     style={{
                       borderColor: 'rgba(255,255,255,0.08)',
                     }}
@@ -507,7 +507,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                       style={{ background: accent }}
                       aria-hidden="true"
                     />
-                    <div className="relative flex h-24 w-24 items-center justify-center transition-transform duration-300 ease-out group-hover:-translate-y-1 group-hover:scale-[1.045]">
+                    <div className="relative flex h-20 w-20 items-center justify-center transition-transform duration-300 ease-out group-hover:-translate-y-1 group-hover:scale-[1.045]">
                       <Avatar
                         name={currentUser?.displayName ?? 'AddaBuzz'}
                         color={currentUser?.avatarColor}
