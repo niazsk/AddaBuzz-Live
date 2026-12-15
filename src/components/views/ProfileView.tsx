@@ -42,6 +42,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { OPTION_TILES, OptionKey } from '../profile/optionTilesData';
 import { GlassClayOptionCard } from '../profile/GlassClayOptionCard';
 import { PROFILE_PREVIEW_AVATAR_SIZE } from '../profile/profileConstants';
+import { GlassClayRoleBadge, ProfileRoleType } from '../profile/RoleBadge';
 import { Avatar } from '../ui/Avatar';
 import { ProfileImageKind, compressProfileImage } from '../../lib/profileImages';
 import {
@@ -335,6 +336,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     currentUser.accountType === 'BD Agent';
   const isBdAgent = isBdAgentProfile(currentUser);
   const roleLabel = accountRoleLabel(currentUser);
+  const profileRole: ProfileRoleType =
+    currentUser.accountType === 'BD Agent'
+      ? 'BD AGENT'
+      : currentUser.accountType === 'SP'
+        ? 'SP'
+        : currentUser.accountType === 'AGENT'
+          ? 'AGENCY'
+          : currentUser.isHost
+            ? 'AGENCY'
+            : 'USER';
 
   const friendUids = followingUids.filter((uid) => followersUids.includes(uid));
   const statsListUids: Record<NonNullable<typeof statsList>, string[]> = {
@@ -561,9 +572,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <Camera className="h-3 w-3" />
               </button>
             </span>
-            <span className="inline-flex items-center gap-1 self-center rounded-full border border-white/[0.1] bg-white/[0.05] px-2.5 py-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-slate-200 backdrop-blur">
-              <BadgeCheck className="h-3 w-3 text-fuchsia-300" />
-              <span>{roleLabel}</span>
+            <span className="self-center">
+              <GlassClayRoleBadge role={profileRole} />
             </span>
           </div>
 
