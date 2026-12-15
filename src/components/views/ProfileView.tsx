@@ -281,6 +281,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const levelInfo = computeLevel(currentUser ? trackedGiftedCoins(currentUser.uid, transactions) : 0);
   const { theme } = useTheme();
   const isLight = theme === 'light';
+  const myAgencyOption = OPTION_TILES.find((item) => item.key === 'my_agency');
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
@@ -482,7 +483,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <section className="relative">
         <div
           className="theme-dark-stage relative h-36 w-full overflow-hidden rounded-[24px] sm:h-44"
-          style={{ background: '#0F766E' }}
+          style={{
+            background: coverImage
+              ? `center / cover no-repeat url(${coverImage})`
+              : currentUser.coverUrl
+                ? `center / cover no-repeat url(${currentUser.coverUrl})`
+                : '#0F766E',
+          }}
           data-has-cover={coverImage ? 'true' : 'false'}
         >
           <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10" />
@@ -827,7 +834,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <section className="space-y-2.5">
           {renderSectionHeading('Wallet & Store', 'from-amber-300 to-orange-500')}
           <div className="grid grid-cols-4 gap-2">
-            {OPTION_TILES.filter((item) => item.section === 'wallet_store').map((item) => (
+            {OPTION_TILES.filter(
+              (item) =>
+                item.section === 'wallet_store' &&
+                !(item.key === 'my_agency' && currentUser.accountType !== 'USER')
+            ).map((item) => (
               <GlassClayOptionCard
                 key={item.key}
                 item={item}
@@ -844,6 +855,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <section className="space-y-2.5">
           {renderSectionHeading('Agent Management', 'from-fuchsia-400 to-violet-500')}
           <div className="grid grid-cols-4 gap-2">
+            {myAgencyOption &&
+              (currentUser.accountType === 'SP' ||
+                currentUser.accountType === 'AGENT' ||
+                currentUser.accountType === 'BD Agent') && (
+                <GlassClayOptionCard
+                  key="my-agent"
+                  item={{ ...myAgencyOption, label: 'My Agent' }}
+                  isDark={theme === 'dark'}
+                  onClick={() => onOpenSection('my-agent')}
+                />
+              )}
             {OPTION_TILES.filter((item) => item.section === 'agent_management').map((item) => (
               <GlassClayOptionCard
                 key={item.key}
