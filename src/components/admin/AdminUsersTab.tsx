@@ -111,7 +111,7 @@ export const AdminUsersTab: React.FC<AdminSharedProps & { globalSearch?: string 
           <option value="ALL">All Roles</option>
           <option value="USER">Normal User</option>
           <option value="AGENT">Agent</option>
-          <option value="SP">Super Agent</option>
+          <option value="SP">SP</option>
           <option value="BD_AGENT">BD Agent</option>
         </select>
         <select

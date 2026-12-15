@@ -53,7 +53,7 @@ export const AdminAgentsTab: React.FC<AdminSharedProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search agents or super agents..."
+            placeholder="Search agents or SPs..."
             className={`${t.input} pl-8`}
           />
         </div>
@@ -134,17 +134,17 @@ export const AdminAgentsTab: React.FC<AdminSharedProps> = ({
                   <button
                     onClick={() =>
                       onConfirm({
-                        title: 'Promote to Super Agent',
+                        title: 'Promote to SP',
                         body: `Promote @${u.username} to SP?`,
                         confirmLabel: 'Promote',
                         run: async () => {
                           await adminSetRole(currentUser!, u, 'SP');
-                          onToast('Promoted to Super Agent', `@${u.username}`, 'success');
+                          onToast('Promoted to SP', `@${u.username}`, 'success');
                         },
                       })
                     }
                     className={t.btnGhost}
-                    title="Promote to Super Agent"
+                    title="Promote to SP"
                   >
                     <Award className="w-3.5 h-3.5 text-amber-400" />
                   </button>

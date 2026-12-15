@@ -80,7 +80,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       setLoading(false);
     });
     const unsubWallets = subscribeAllWallets((list) => setWallets(list));
-    const unsubTx = subscribeAllTransactions((list: WalletTransaction[]) => setTransactions(list));
+    const unsubTx = subscribeAllTransactions(
+      (list: WalletTransaction[]) => setTransactions(list),
+      200,
+      currentUser?.uid
+    );
     const unsubAudit = subscribeAdminAudit((list) => setAuditLogs(list));
     const unsubAnn = subscribeActiveAnnouncement((ann) => setActiveAnnouncement(ann));
 
@@ -95,7 +99,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
   const openReportsCount = reports.filter((r) => r.status !== 'RESOLVED').length;
   const activeRoomsCount = rooms.filter((r) => r.status === 'LIVE').length;
-  const pendingTxCount = 0;
+  const pendingTxCount = transactions.filter((tx) => /pending/i.test(tx.reason)).length;
 
   const sharedProps = {
     theme,
@@ -144,7 +148,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         globalSearch={globalSearch}
         onGlobalSearchChange={(q) => {
           setGlobalSearch(q);
-          if (q.trim() && activeTab === 'overview') setActiveTab('users');
+          // Global search works from any tab: it opens User Management,
+          // which filters by the same query.
+          if (q.trim()) setActiveTab('users');
         }}
         currentUser={currentUser}
         openReportsCount={openReportsCount}

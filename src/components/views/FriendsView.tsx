@@ -68,7 +68,7 @@ const CreatorBadge: React.FC<{ user: UserProfile }> = ({ user }) => {
   if (user.accountType === 'SP') {
     return (
       <span className="rounded-full border border-amber-300/30 bg-amber-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-200">
-        Super Agent
+        SP
       </span>
     );
   }

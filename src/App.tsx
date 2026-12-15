@@ -269,9 +269,7 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  const isAdminUser = Boolean(
-    isEmailVerified && isAdminBootstrapEmail(firebaseUser?.email)
-  );
+  const isAdminUser = Boolean(isAdminBootstrapEmail(firebaseUser?.email));
   const isBdAgent = isBdAgentProfile(currentUser);
   // Verification is offered inside Profile > Settings instead of blocking the app.
   const needsEmailVerification = false;

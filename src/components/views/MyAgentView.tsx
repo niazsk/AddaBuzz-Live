@@ -159,7 +159,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
       return;
     }
     if (!resolvedAgent) {
-      onToast?.('Select Agent', 'Please look up and select a valid Agent, Super Agent or Host.', 'warning');
+      onToast?.('Select Agent', 'Please look up and select a valid Agent, SP or Host.', 'warning');
       return;
     }
 
@@ -284,7 +284,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
                 ID: {currentAgent.platformId} • @{currentAgent.username}
               </p>
               <span className="text-[9px] px-2 py-0.5 rounded font-bold uppercase bg-emerald-500/20 text-emerald-300">
-                {currentAgent.accountType === 'SP' ? 'Super Agent' : currentAgent.accountType === 'AGENT' ? 'Agent' : 'Host'}
+                {currentAgent.accountType === 'SP' ? 'SP' : currentAgent.accountType === 'AGENT' ? 'Agent' : 'Host'}
               </span>
             </div>
           </div>
@@ -295,7 +295,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
       <form onSubmit={handleSubmit} className="rounded-2xl bg-[#111420] border border-white/[0.08] p-5 space-y-4">
         <h2 className="font-display text-sm font-semibold text-white flex items-center gap-2">
           <Search className="w-4 h-4 text-fuchsia-400" />
-          <span>Set Your Agent / Super Agent / Host</span>
+          <span>Set Your Agent / SP / Host</span>
         </h2>
 
         <div className="space-y-2">
@@ -342,7 +342,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
               </div>
             </div>
             <span className="text-[9px] px-2 py-0.5 rounded font-bold uppercase bg-fuchsia-500/20 text-fuchsia-300">
-              {resolvedAgent.accountType === 'SP' ? 'Super Agent' : resolvedAgent.accountType === 'AGENT' ? 'Agent' : 'Host'}
+              {resolvedAgent.accountType === 'SP' ? 'SP' : resolvedAgent.accountType === 'AGENT' ? 'Agent' : 'Host'}
             </span>
           </div>
         )}
@@ -358,7 +358,7 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
       </form>
 
       <p className="text-center text-xs text-slate-500">
-        Only Agents, Super Agents and Hosts can be added. Ask your agent for their ID.
+        Only Agents, SPs and Hosts can be added. Ask your agent for their ID.
       </p>
     </div>
   );

@@ -202,15 +202,15 @@ export const AgentPromoteView: React.FC<AgentPromoteViewProps> = ({
           <div className="flex items-start gap-2.5">
             <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">1</span>
             <p>
-              <strong className="text-white">Main BD Agent → Super Agent:</strong>{' '}
-              The main BD Agent can promote any USER to Super Agent, granting them full agency management rights.
+              <strong className="text-white">Main BD Agent → SP:</strong>{' '}
+              The main BD Agent can promote any USER to SP, granting them full agency management rights.
             </p>
           </div>
           <div className="flex items-start gap-2.5">
             <span className="w-5 h-5 rounded-full bg-violet-500/20 text-violet-400 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">2</span>
             <p>
-              <strong className="text-white">Super Agent → Agent:</strong>{' '}
-              A Super Agent can promote any USER to Agent. Only the main BD Agent can create new Super Agents.
+              <strong className="text-white">SP → Agent:</strong>{' '}
+              An SP can promote any USER to Agent. Only the main BD Agent can create new SPs.
             </p>
           </div>
           <div className="flex items-start gap-2.5">

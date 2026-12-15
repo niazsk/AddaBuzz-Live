@@ -51,7 +51,6 @@ export const AdminWalletTab: React.FC<AdminSharedProps> = ({
 
   const handleManualAdjust = (e: React.FormEvent) => {
     e.preventDefault();
-    console.log('[AdminWallet] handleManualAdjust called', { targetUid, amount, currency, reason });
     const raw = Math.abs(Number(String(amount).trim()));
     const num = direction === 'REMOVE' ? -raw : raw;
     if (!targetUid.trim()) {
@@ -246,7 +245,7 @@ export const AdminWalletTab: React.FC<AdminSharedProps> = ({
           </h3>
           <p className={t.textSecondary}>• Coin → Diamond: 1,000 Coins = 300 Diamonds</p>
           <p className={t.textSecondary}>• Diamond → Agent Point: Backend-configured deduction</p>
-          <p className={t.textSecondary}>• Super Agent: Point Wallet only (no Diamonds)</p>
+          <p className={t.textSecondary}>• SP: Point Wallet only (no Diamonds)</p>
           <p className={t.textSecondary}>• Agent: Main Coin + Point Trading (no Diamonds)</p>
         </div>
       </div>

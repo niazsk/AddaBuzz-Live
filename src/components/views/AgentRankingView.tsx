@@ -89,7 +89,7 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
               filterType === 'SP' ? 'bg-amber-500 text-[#111420] shadow-sm' : 'text-slate-400 hover:text-white'
             }`}
           >
-            BD Agent &amp; Super Agents
+            BD Agent &amp; SP
           </button>
           <button
             type="button"
@@ -154,7 +154,7 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
                           isSuper ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-violet-500/20 text-violet-300'
                         }`}
                       >
-                        {isBdAgentProfile(agent) ? 'BD Agent' : isSuper ? 'Super Agent' : 'Agent'}
+                        {isBdAgentProfile(agent) ? 'BD Agent' : isSuper ? 'SP' : 'Agent'}
                       </span>
                     </p>
                     <p className="text-xs text-slate-400 font-mono">

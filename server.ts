@@ -775,6 +775,32 @@ async function startServer() {
       }
     });
 
+    app.post('/api/users/delete', async (req, res) => {
+      const callerUid = await requireDmUid(req, res);
+      if (!callerUid) return;
+      const sb = getDmSupabase();
+      if (!sb) return userDirectoryUnavailable(res, 'Supabase is not configured.');
+
+      const targetUid = String((req.body as { uid?: unknown })?.uid ?? '').trim() || callerUid;
+      if (targetUid !== callerUid) {
+        const admin = await isFirestoreAdmin(callerUid).catch(() => false);
+        if (!admin) {
+          res.status(403).json({ error: 'Only admins can delete another user.' });
+          return;
+        }
+      }
+
+      const { error } = await sb.from('users').delete().eq('uid', targetUid);
+      if (error && !isMissingUsersTable(error)) {
+        // Best effort: keep the Firestore deletion valid even if the read model
+        // cannot be cleaned (e.g. FK from DM rows).
+        console.warn('[users] directory delete failed:', error.message);
+        res.json({ ok: true, deleted: false, uid: targetUid });
+        return;
+      }
+      res.json({ ok: true, deleted: !error, uid: targetUid });
+    });
+
     if (!isUserDirectoryConfigured()) {
       console.warn(
         '[users] FIREBASE_SERVICE_ACCOUNT_KEY missing — directory lookup will return 503.'

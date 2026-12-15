@@ -235,7 +235,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
                 : currentUser?.accountType === 'USER'
                 ? 'Select an Agent to receive the withdrawal'
                 : currentUser?.accountType === 'AGENT'
-                ? 'Select a Super Agent (SP) to receive the withdrawal'
+                ? 'Select an SP to receive the withdrawal'
                 : 'Select the BD Agent to receive the withdrawal'}
             </span>
           </h2>
@@ -294,7 +294,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
             <div className="max-h-48 overflow-y-auto rounded-xl border border-white/[0.06] divide-y divide-white/[0.04] bg-[#0B0D14]">
               {filteredAgents.length === 0 ? (
                 <div className="p-4 text-center text-xs text-slate-500">
-                  No registered BD Agent, Super Agents or Agents found.
+                  No registered BD Agent, SPs or Agents found.
                 </div>
               ) : (
                 filteredAgents.map((agent) => {
@@ -320,7 +320,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
                               isSuper ? 'bg-amber-500/20 text-amber-300' : 'bg-violet-500/20 text-violet-300'
                             }`}
                           >
-                            {isBdAgentProfile(agent) ? 'BD Agent' : isSuper ? 'Super Agent' : 'Agent'}
+                            {isBdAgentProfile(agent) ? 'BD Agent' : isSuper ? 'SP' : 'Agent'}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-400 font-mono">

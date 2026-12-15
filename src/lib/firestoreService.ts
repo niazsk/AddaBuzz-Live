@@ -44,7 +44,7 @@ import {
 } from './firebase';
 import { classifySyncError, listenWithRetry } from './sync';
 import { sendNotificationDoc } from './chatService';
-import { fetchUserCapacity, syncUserDirectory } from './userDirectoryService';
+import { fetchUserCapacity, deleteUserDirectoryEntry, syncUserDirectory } from './userDirectoryService';
 import {
   AGENCY_SHARE_AGENT_DEPOSIT,
   AGENCY_SHARE_PERCENT,
@@ -265,10 +265,10 @@ export function withdrawTargetErrorMessage(sender: UserProfile): string {
     return 'Users can only withdraw diamonds to an Agent.';
   }
   if (sender.accountType === 'AGENT') {
-    return 'Agents can only withdraw diamonds to a Super Agent (SP).';
+    return 'Agents can only withdraw diamonds to an SP.';
   }
   if (sender.accountType === 'SP') {
-    return 'Super Agents can only withdraw diamonds to the BD Agent.';
+    return 'SP can only withdraw diamonds to the BD Agent.';
   }
   return 'You cannot withdraw diamonds to this account.';
 }
@@ -1146,7 +1146,7 @@ export function mapLiveRoomDoc(roomId: string, d: DocumentData): LiveRoom {
     allowGuestRequests: d.allowGuestRequests !== false,
     allowViewerComments: d.allowViewerComments !== false,
     allowGifts: d.allowGifts !== false,
-    hostApprovalForGuests: d.hostApprovalForGuests !== false,
+    hostApprovalForGuests: Boolean(d.hostApprovalForGuests),
     seatCount,
     seats: Array.from({ length: seatCount }, (_, idx) => ({
       seatNumber: idx + 1,
@@ -2154,7 +2154,8 @@ export function subscribeWalletTransactions(
  */
 export function subscribeAllTransactions(
   onTransactions: (txs: WalletTransaction[]) => void,
-  max = 200
+  max = 200,
+  fallbackUid?: string
 ): () => void {
   return listenWithRetry(
     query(collectionGroup(db, 'transactions'), orderBy('createdAt', 'desc'), limit(max)),
@@ -2176,8 +2177,16 @@ export function subscribeAllTransactions(
         })
       );
     },
-    (error) =>
-      handleFirestoreError(error, OperationType.LIST, 'collectionGroup/transactions')
+    (error) => {
+      // Missing collection-group index (or similar) must not leave the admin
+      // wallet tab silently empty: fall back to the caller's own ledger.
+      console.warn('[admin] all-transactions query failed, using own ledger:', error);
+      if (fallbackUid) {
+        subscribeWalletTransactions(fallbackUid, onTransactions);
+      } else {
+        onTransactions([]);
+      }
+    }
   );
 }
 
@@ -3003,7 +3012,7 @@ export async function withdrawDiamondsToAgency(
     if (error instanceof Error && error.message.startsWith('Insufficient')) throw error;
     if (error instanceof Error && error.message.startsWith('Users can only')) throw error;
     if (error instanceof Error && error.message.startsWith('Agents can only')) throw error;
-    if (error instanceof Error && error.message.startsWith('Super Agents can only')) throw error;
+    if (error instanceof Error && error.message.startsWith('SP can only')) throw error;
     if (error instanceof Error && error.message.startsWith('You cannot withdraw')) throw error;
     if (error instanceof Error && error.message.startsWith('Minimum withdrawal')) throw error;
     handleFirestoreError(error, OperationType.WRITE, `wallets/${sender.uid}`);
@@ -3106,7 +3115,7 @@ export async function exchangeTradingCoinsToMainBalance(
     isBdAgentProfile(sender);
   if (!isAgency) {
     throw new Error(
-      'Only the BD Agent, Super Agents and Agents can exchange Trading Coins into their Main Balance.'
+      'Only the BD Agent, SPs and Agents can exchange Trading Coins into their Main Balance.'
     );
   }
 
@@ -4174,14 +4183,19 @@ export async function adminAdjustWallet(
   try {
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(walletRef);
-      if (!snap.exists()) throw new Error('Wallet not initialized.');
-      const cur = Number(snap.data()?.[field] ?? 0);
+      const cur = snap.exists() ? Number(snap.data()?.[field] ?? 0) : 0;
       const next = direction === 'CREDIT' ? cur + value : cur - value;
       if (next < 0) throw new Error('Insufficient balance for this deduction.');
-      tx.update(walletRef, {
-        [field]: next,
-        updatedAt: serverTimestamp(),
-      });
+      // merge-set creates the wallet when it is missing and updates otherwise.
+      tx.set(
+        walletRef,
+        {
+          uid: targetUid,
+          [field]: next,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
       tx.set(txRef, {
         transactionId: txId,
         uid: targetUid,
@@ -4240,6 +4254,9 @@ export async function adminDeleteUserCascade(
       addAudit(batch, actor, 'DELETE_USER', target.uid, `@${target.username} (${target.platformId}) + wallet, follows, blocks`)
     );
     await commitInChunks(ops);
+    // Remove the Supabase read-model row so the deleted user does not linger
+    // in directory/DM listings. Best effort: a failure never blocks deletion.
+    await deleteUserDirectoryEntry(target.uid).catch(() => undefined);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `users/${target.uid}`);
   }

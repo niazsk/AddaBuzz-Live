@@ -194,3 +194,11 @@ export async function syncUserDirectory(uid?: string): Promise<void> {
 export function isUserDirectoryIssue(err: unknown): boolean {
   return err instanceof UserDirectoryUnavailableError;
 }
+
+/** Removes a deleted user from the Supabase read model (admin or self). */
+export async function deleteUserDirectoryEntry(uid: string): Promise<void> {
+  await requestJson<{ ok?: boolean; deleted?: boolean }>('/api/users/delete', {
+    method: 'POST',
+    body: JSON.stringify({ uid }),
+  });
+}
