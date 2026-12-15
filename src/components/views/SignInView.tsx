@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { GenderOption, UserProfile } from '../../types/app';
 import { COUNTRIES } from '../../data/countries';
+import { useTheme } from '../../context/ThemeContext';
 import {
   isAdminBootstrapEmail,
   isSuperAgentBootstrapEmail,
@@ -97,6 +98,17 @@ export const SignInView: React.FC<SignInViewProps> = ({
   showBackToDiscover = true,
 }) => {
   const [authTab, setAuthTab] = useState<'signin' | 'register'>('signin');
+  const { theme } = useTheme();
+  const isLight = theme === 'light';
+  const authInput = isLight
+    ? 'w-full h-10 rounded-2xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 placeholder:text-slate-400 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50'
+    : 'w-full h-10 px-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none';
+  const authPasswordInput = isLight
+    ? 'w-full h-10 rounded-2xl border border-slate-200 bg-white pl-3.5 pr-10 text-sm text-slate-800 placeholder:text-slate-400 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50'
+    : 'w-full h-10 pl-3.5 pr-10 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none';
+  const authSelect = isLight
+    ? 'w-full h-10 truncate rounded-2xl border border-slate-200 bg-white pl-3.5 pr-9 text-sm text-slate-800 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50'
+    : 'w-full h-10 px-3 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -132,7 +144,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
 
   useEffect(() => {
     const cleaned = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
-    if (!needsOnboarding || cleaned.length < 3) {
+    if ((!needsOnboarding && authTab !== 'register') || cleaned.length < 3) {
       setUsernameStatus('idle');
       return;
     }
@@ -177,9 +189,22 @@ export const SignInView: React.FC<SignInViewProps> = ({
         await onEmailSignIn(cleanEmail, password);
       } else {
         await onEmailRegister(cleanEmail, password, registerName);
-        setInfoMsg(
-          'Account created! A verification email was sent to your inbox. Click the link in that email, then click Refresh Status.'
-        );
+        const cleaned = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+        if (cleaned.length < 3) {
+          setError('Username must be at least 3 characters (letters, numbers or _).');
+          return;
+        }
+        if (usernameStatus === 'taken') {
+          setError(`Username @${cleaned} is already taken. Please choose another.`);
+          return;
+        }
+        await onCompleteOnboarding({
+          username: cleaned,
+          displayName: registerName.trim() || cleaned,
+          country: country.trim() || 'United States',
+          gender,
+        });
+        setInfoMsg('Account created! You are in.');
       }
     } catch (err) {
       setError(formatAuthError(err));
@@ -252,7 +277,9 @@ export const SignInView: React.FC<SignInViewProps> = ({
 
       <div className="max-w-5xl mx-auto">
         {/* Auth Card */}
-        <section className="relative rounded-3xl bg-gradient-to-br from-[#151A2B] via-[#111420] to-[#0B0E16] border border-white/[0.09] overflow-hidden shadow-[0_50px_120px_-60px_rgba(56,189,248,0.45)] grid lg:grid-cols-[1.05fr_1fr]">
+        <section className={isLight
+          ? "relative grid overflow-hidden rounded-[28px] border border-[rgba(255,255,255,0.7)] bg-[rgba(255,255,255,0.85)] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_20px_45px_rgba(15,23,42,0.08)] backdrop-blur-xl lg:grid-cols-[1.05fr_1fr]"
+          : "relative rounded-3xl bg-gradient-to-br from-[#151A2B] via-[#111420] to-[#0B0E16] border border-white/[0.09] overflow-hidden shadow-[0_50px_120px_-60px_rgba(56,189,248,0.45)] grid lg:grid-cols-[1.05fr_1fr]"}>
           <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/60 to-transparent" />
 
           {/* Brand showcase */}
@@ -486,7 +513,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="e.g., faysel_admin"
-                    className="w-full h-10 px-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none"
+                    className={authInput}
                   />
                   {usernameStatus === 'checking' && (
                     <span className="text-[11px] text-slate-400">
@@ -515,7 +542,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="Your display name"
-                    className="w-full h-10 px-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none"
+                    className={authInput}
                   />
                 </label>
 
@@ -527,7 +554,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                     <select
                       value={country}
                       onChange={(e) => setCountry(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none"
+                      className={authSelect}
                     >
                       {(COUNTRIES.includes(country) ? COUNTRIES : [country, ...COUNTRIES]).map(
                         (c) => (
@@ -546,7 +573,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                     <select
                       value={gender}
                       onChange={(e) => setGender(e.target.value as GenderOption)}
-                      className="w-full h-10 px-3 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none"
+                      className={authSelect}
                     >
                       <option value="Male">Male</option>
                       <option value="Female">Female</option>
@@ -584,7 +611,9 @@ export const SignInView: React.FC<SignInViewProps> = ({
                 </div>
 
                 {/* Mode Tabs */}
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#090B12] border border-white/[0.07]">
+                <div className={isLight
+                  ? "grid grid-cols-2 gap-1.5 rounded-2xl border border-white/80 bg-slate-100/80 p-1"
+                  : "grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#090B12] border border-white/[0.07]"}>
                   <button
                     type="button"
                     onClick={() => {
@@ -594,7 +623,9 @@ export const SignInView: React.FC<SignInViewProps> = ({
                     }}
                     className={`h-9 rounded-lg text-xs font-semibold transition-colors ${
                       authTab === 'signin'
-                        ? 'bg-gradient-to-r from-violet-600 to-sky-500 text-white shadow-[0_8px_20px_-12px_rgba(99,102,241,0.9)]'
+                        ? isLight
+                          ? 'rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 font-semibold text-[#FFFFFF] shadow-md shadow-emerald-500/25'
+                          : 'bg-gradient-to-r from-violet-600 to-sky-500 text-white shadow-[0_8px_20px_-12px_rgba(99,102,241,0.9)]'
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
@@ -609,7 +640,9 @@ export const SignInView: React.FC<SignInViewProps> = ({
                     }}
                     className={`h-9 rounded-lg text-xs font-semibold transition-colors ${
                       authTab === 'register'
-                        ? 'bg-gradient-to-r from-violet-600 to-sky-500 text-white shadow-[0_8px_20px_-12px_rgba(99,102,241,0.9)]'
+                        ? isLight
+                          ? 'rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 font-semibold text-[#FFFFFF] shadow-md shadow-emerald-500/25'
+                          : 'bg-gradient-to-r from-violet-600 to-sky-500 text-white shadow-[0_8px_20px_-12px_rgba(99,102,241,0.9)]'
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
@@ -628,8 +661,29 @@ export const SignInView: React.FC<SignInViewProps> = ({
                         value={registerName}
                         onChange={(e) => setRegisterName(e.target.value)}
                         placeholder="e.g., Faysel SK"
-                        className="w-full h-10 px-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none"
+                        className={authInput}
                       />
+                    </label>
+                  )}
+                  {authTab === 'register' && (
+                    <label className="block space-y-1">
+                      <span className="text-xs font-medium text-slate-300">Username</span>
+                      <input
+                        type="text"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        placeholder="e.g., faysel_sk"
+                        className={authInput}
+                      />
+                      {usernameStatus === 'checking' && (
+                        <span className="text-[11px] text-slate-400">Checking availability...</span>
+                      )}
+                      {usernameStatus === 'available' && (
+                        <span className="text-[11px] text-emerald-400">Username is available</span>
+                      )}
+                      {usernameStatus === 'taken' && (
+                        <span className="text-[11px] text-rose-400">Username is already taken</span>
+                      )}
                     </label>
                   )}
 
@@ -644,7 +698,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="name@example.com"
-                      className="w-full h-10 px-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none"
+                      className={authInput}
                     />
                   </label>
 
@@ -676,7 +730,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="Enter password (min 6 characters)"
-                        className="w-full h-10 pl-3.5 pr-10 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none"
+                        className={authPasswordInput}
                       />
                       <button
                         type="button"
@@ -695,10 +749,47 @@ export const SignInView: React.FC<SignInViewProps> = ({
                     </div>
                   </label>
 
+                  {authTab === 'register' && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="block space-y-1">
+                        <span className="text-xs font-medium text-slate-300">Country</span>
+                        <select
+                          value={country}
+                          onChange={(e) => setCountry(e.target.value)}
+                          className={authSelect}
+                        >
+                          {(COUNTRIES.includes(country) ? COUNTRIES : [country, ...COUNTRIES]).map(
+                            (c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            )
+                          )}
+                        </select>
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-xs font-medium text-slate-300">Gender</span>
+                        <select
+                          value={gender}
+                          onChange={(e) => setGender(e.target.value as GenderOption)}
+                          className={authSelect}
+                        >
+                          <option value="Male">Male</option>
+                          <option value="Female">Female</option>
+                          <option value="Prefer not to say">Prefer not to say</option>
+                        </select>
+                      </label>
+                    </div>
+                  )}
+
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full h-11 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-sky-500 hover:from-violet-500 hover:via-indigo-500 hover:to-sky-400 disabled:opacity-50 text-sm font-semibold text-white inline-flex items-center justify-center gap-2 transition-all"
+                    className={
+                      isLight
+                        ? 'w-full h-11 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 text-sm font-semibold text-[#FFFFFF] shadow-lg shadow-emerald-500/25 transition inline-flex items-center justify-center gap-2 hover:brightness-105 active:scale-[0.99] disabled:opacity-50'
+                        : 'w-full h-11 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-sky-500 hover:from-violet-500 hover:via-indigo-500 hover:to-sky-400 disabled:opacity-50 text-sm font-semibold text-white inline-flex items-center justify-center gap-2 transition-all'
+                    }
                   >
                     {busy ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -720,7 +811,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                     <div className="w-full border-t border-white/[0.08]" />
                   </div>
                   <div className="relative flex justify-center text-[11px] uppercase">
-                    <span className="bg-[#0B0E16] px-2.5 text-slate-500">
+                    <span className={`px-2.5 ${isLight ? 'bg-[rgba(255,255,255,0.9)] text-slate-400' : 'bg-[#0B0E16] text-slate-500'}`}>
                       or continue with
                     </span>
                   </div>
@@ -740,7 +831,11 @@ export const SignInView: React.FC<SignInViewProps> = ({
                       setBusy(false);
                     }
                   }}
-                  className="w-full h-11 rounded-xl bg-white text-[#08090E] hover:bg-slate-100 disabled:opacity-50 text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition-colors"
+                  className={
+                    isLight
+                      ? 'w-full h-11 rounded-2xl border border-slate-200/80 bg-[rgba(255,255,255,0.95)] text-sm font-semibold text-[#0F172A] shadow-sm transition hover:bg-white inline-flex items-center justify-center gap-2.5 disabled:opacity-50'
+                      : 'w-full h-11 rounded-xl bg-white text-[#08090E] hover:bg-slate-100 disabled:opacity-50 text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition-colors'
+                  }
                 >
                   <LogIn className="w-4 h-4" />
                   <span>Continue with Google</span>

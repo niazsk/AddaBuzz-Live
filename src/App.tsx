@@ -273,7 +273,8 @@ export default function App() {
     isEmailVerified && isAdminBootstrapEmail(firebaseUser?.email)
   );
   const isBdAgent = isBdAgentProfile(currentUser);
-  const needsEmailVerification = Boolean(firebaseUser && !isEmailVerified);
+  // Verification is offered inside Profile > Settings instead of blocking the app.
+  const needsEmailVerification = false;
 
   // Connectivity listeners
   useEffect(() => {
@@ -289,11 +290,8 @@ export default function App() {
 
   const syncSignedInProfile = async (fbUser: User) => {
     setIsEmailVerified(Boolean(fbUser.emailVerified));
-    if (!fbUser.emailVerified) {
-      setCurrentUser(null);
-      setNeedsOnboarding(false);
-      return;
-    }
+    // Email verification no longer blocks entry: unverified users can use the
+    // app and verify later from Profile > Settings.
     const profile = await fetchUserProfile(fbUser.uid);
     if (profile) {
       setCurrentUser(profile);

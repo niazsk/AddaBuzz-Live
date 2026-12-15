@@ -725,6 +725,9 @@ export async function completeUserOnboarding(
     updatedAt: serverTimestamp(),
   });
 
+  // The welcome audit ledger is a verified-only write in the rules. Unverified
+  // users still get the profile + wallet; the ledger entries are skipped.
+  if (firebaseUser.emailVerified) {
   const welcomeTxId = `tx_welcome_${firebaseUser.uid.slice(0, 16)}`;
   batch.set(
     doc(db, 'wallets', firebaseUser.uid, 'transactions', welcomeTxId),
@@ -756,6 +759,7 @@ export async function completeUserOnboarding(
       createdAt: serverTimestamp(),
     }
   );
+  }
 
   try {
     await batch.commit();
