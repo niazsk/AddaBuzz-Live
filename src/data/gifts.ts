@@ -1,6 +1,6 @@
 import { GiftCatalogItem } from '../types/app';
 
-export const GIFT_CATALOG: GiftCatalogItem[] = [
+const ALL_GIFTS: GiftCatalogItem[] = [
   { giftId: 'balloon_gift_box', name: 'Balloon gift box', currency: 'COIN', price: 500, accentHex: '#D76E85', imageUrl: '/gifts/balloon_gift_box.png', effect: 'confetti' },
   { giftId: 'bear_love', name: 'Bear love', currency: 'COIN', price: 550, accentHex: '#D76240', imageUrl: '/gifts/bear_love.png', effect: 'hearts' },
   { giftId: 'confetti', name: 'Confetti', currency: 'COIN', price: 600, accentHex: '#ACBAA2', imageUrl: '/gifts/confetti.png', effect: 'confetti' },
@@ -47,7 +47,12 @@ export const GIFT_CATALOG: GiftCatalogItem[] = [
   { giftId: 'aurora_dragon', name: 'Aurora Dragon', currency: 'COIN', price: 1000000, accentHex: '#30B7E9', imageUrl: '/gifts/aurora_dragon.png', effect: 'aurora' },
 ];
 
-export const GIFT_BY_ID = new Map(GIFT_CATALOG.map((g) => [g.giftId, g]));
+// Storefront catalog: only gifts priced at or below 5,000 coins.
+export const GIFT_CATALOG: GiftCatalogItem[] = ALL_GIFTS.filter((g) => g.price <= 5000);
+
+// Every gift id (including retired expensive ones) stays resolvable so
+// historical gift events and counters never break.
+export const GIFT_BY_ID = new Map(ALL_GIFTS.map((g) => [g.giftId, g]));
 
 export type GiftTier = 'classic' | 'premium' | 'luxury';
 

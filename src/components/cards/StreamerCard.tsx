@@ -63,7 +63,7 @@ export const StreamerCard: React.FC<StreamerCardProps> = ({
           {user.followersCount.toLocaleString()} followers
         </span>
         <span>
-          {user.accountType === 'SUPER_AGENT'
+          {user.accountType === 'SP'
             ? isBdAgentProfile(user)
               ? 'BD Agent'
               : 'SP'

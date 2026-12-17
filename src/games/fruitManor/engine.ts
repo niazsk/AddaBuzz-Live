@@ -1,18 +1,18 @@
 import { FRUIT_MANOR_CONFIG, FruitId, fruitProbability } from './config';
 import { classifySyncError } from '../../lib/sync';
 import {
-  advanceFruitManorBoard,
-  claimFruitManorLeadership,
-  FRUIT_MANOR_LEADER_LEASE_MS,
-  gameCoinCredit,
-  placeFruitManorBetAtomic,
-  resolveFruitManorBet,
+  confirmFruitManorBet,
+  createFruitManorBetIntent,
+  markFruitManorCredit,
+  refundFruitManorBet,
   SharedBet,
   SharedBoard,
   SharedBoardPhase,
   subscribeFruitManorBets,
   subscribeFruitManorBoard,
-} from '../../lib/firestoreService';
+  voidFruitManorBet,
+} from '../../services/fruitManorService';
+import { gameCoinCredit, gameCoinDebit } from '../../lib/firestoreService';
 
 export type RoundPhase = SharedBoardPhase;
 
@@ -24,7 +24,7 @@ export interface FmBet {
   fruitId: FruitId;
   stake: number;
   multiplier: number;
-  status: 'ACCEPTED' | 'WON' | 'LOST' | 'REFUNDED';
+  status: 'PENDING' | 'ACCEPTED' | 'WON' | 'LOST' | 'REFUNDED' | 'VOIDED';
   payout: number;
   debitRef: string;
   creditRef?: string;
@@ -105,6 +105,7 @@ interface PendingCredit {
   key: string;
   amount: number;
   reason: string;
+  betId?: string;
 }
 
 const CFG = FRUIT_MANOR_CONFIG;
@@ -416,25 +417,9 @@ export class FruitManorEngine {
 
     if (this.paused) return;
 
-    if (!this.board) {
-      if (now - this.lastAttempt > 1500) {
-        this.lastAttempt = now;
-        void this.claimLeadership();
-      }
-      return;
-    }
-
-    if (this.board.leaderUid === this.uid) {
-      const leaseLeft = this.board.leaderLeaseUntil - now;
-      if (leaseLeft < FRUIT_MANOR_LEADER_LEASE_MS / 2) {
-        void this.claimLeadership();
-      }
-      if (now >= this.board.phaseEndsAt + 250) {
-        void this.advancePhase();
-      }
-    } else if (this.board.leaderLeaseUntil <= now) {
-      void this.claimLeadership();
-    }
+    // The server owns the round clock and leader lease now; clients only
+    // observe the board and settle their own bets.
+    if (!this.board) return;
 
     if (this.board.resultFruitId || this.board.phase === 'VOIDED') {
       void this.settleMyBets();
@@ -446,103 +431,23 @@ export class FruitManorEngine {
     }
   }
 
-  private async claimLeadership() {
-    if (this.leaderBusy || this.destroyed) return;
-    const now = Date.now();
-    if (now - this.lastClaimAttempt < 2500) return;
-    this.lastClaimAttempt = now;
-    this.leaderBusy = true;
-    try {
-      await claimFruitManorLeadership(this.uid, {
-        roundId: `FM-${FIRST_SEQ}`,
-        seq: FIRST_SEQ,
-        configVersion: CFG.configVersion,
-        phaseEndsAtMs: Date.now() + CFG.scheduledMs,
-      });
-      this.lastError = null;
-      this.noteSyncResult();
-    } catch (error) {
-      this.lastError = this.describeError(error);
-      this.noteSyncResult(error);
-      this.emit();
-      // Another client holds the lease or the write was rejected — retry later.
-    } finally {
-      this.leaderBusy = false;
-    }
-  }
-
-  private async advancePhase() {
-    if (this.leaderBusy || this.destroyed) return;
-    const now = Date.now();
-    if (now - this.lastAdvanceAttempt < 700) return;
-    const board = this.board;
-    if (!board || board.leaderUid !== this.uid) return;
-    const phase = board.phase;
-    let patch: Parameters<typeof advanceFruitManorBoard>[3] | null = null;
-
-    if (phase === 'SCHEDULED') {
-      patch = { phase: 'OPEN', phaseEndsAt: now + CFG.openMs, recentResults: board.recentResults };
-    } else if (phase === 'OPEN') {
-      patch = { phase: 'LOCKED', phaseEndsAt: now + CFG.lockedMs, recentResults: board.recentResults };
-    } else if (phase === 'LOCKED') {
-      const result = drawFruit();
-      patch = {
-        phase: 'DRAWN',
-        resultFruitId: result,
-        phaseEndsAt: now + CFG.spinMs,
-        recentResults: board.recentResults,
-      };
-    } else if (phase === 'DRAWN') {
-      patch = { phase: 'SETTLING', phaseEndsAt: now + CFG.settlingMs, recentResults: board.recentResults };
-    } else if (phase === 'SETTLING') {
-      patch = { phase: 'SETTLED', phaseEndsAt: now + CFG.settledDisplayMs, recentResults: board.recentResults };
-    } else if (phase === 'SETTLED' || phase === 'VOIDED') {
-      const recent = board.recentResults.slice();
-      if (phase === 'SETTLED' && board.resultFruitId) {
-        recent.unshift({
-          roundId: board.roundId,
-          seq: board.seq,
-          fruitId: board.resultFruitId,
-        });
-      }
-      const seq = board.seq + 1;
-      patch = {
-        roundId: `FM-${seq}`,
-        seq,
-        phase: 'SCHEDULED',
-        phaseEndsAt: now + CFG.scheduledMs,
-        resultFruitId: null,
-        recentResults: recent.slice(0, RESULTS_CAP),
-      };
-    }
-
-    if (!patch) return;
-    this.lastAdvanceAttempt = now;
-    this.leaderBusy = true;
-    try {
-      await advanceFruitManorBoard(this.uid, board.roundId, phase, patch);
-      this.lastError = null;
-      this.noteSyncResult();
-    } catch (error) {
-      this.lastError = this.describeError(error);
-      this.noteSyncResult(error);
-      this.emit();
-      // Phase write rejected (locked / stale) — the next tick retries.
-    } finally {
-      this.leaderBusy = false;
-    }
-  }
-
   private async settleMyBets() {
     const board = this.board;
     if (!board || this.settleBusy || this.destroyed) return;
     const roundId = board.roundId;
-    const mine = this.watchBetsFor(roundId).filter((b) => b.status === 'ACCEPTED');
-    if (!mine.length) return;
-
     const voided = board.phase === 'VOIDED';
     const result = (board.resultFruitId as FruitId | null) ?? null;
     if (!voided && !result) return;
+
+    // The server resolves statuses in Supabase. Each player credits their
+    // own wins/refunds on the Firebase wallet with an idempotency key, then
+    // writes the credit reference back to the bet slip.
+    const mine = this.watchBetsFor(roundId).filter((b) => {
+      if (this.settledBetIds.includes(b.betId)) return false;
+      if (b.status === 'ACCEPTED') return true;
+      return (b.status === 'WON' || b.status === 'REFUNDED') && !b.creditRef;
+    });
+    if (!mine.length) return;
 
     this.settleBusy = true;
     try {
@@ -554,9 +459,14 @@ export class FruitManorEngine {
       for (const bet of mine) {
         totalStake += bet.stake;
         const at = Date.now();
-        if (voided) {
+        const shouldRefund = voided || bet.status === 'REFUNDED';
+
+        if (shouldRefund) {
           const key = `fm-r-${bet.betId}`;
-          this.creditOrQueue(bet.stake, `Fruit Manor refund ${roundId} (round voided)`, key);
+          if (bet.status === 'ACCEPTED') {
+            await refundFruitManorBet(bet.betId).catch(() => undefined);
+          }
+          this.creditOrQueue(bet.betId, bet.stake, `Fruit Manor refund ${roundId} (round voided)`, key);
           this.recordHistory({
             historyId: randId('FM-H-'),
             roundId,
@@ -569,13 +479,15 @@ export class FruitManorEngine {
             at,
           });
           this.markSettled(bet.betId);
-          await this.safeResolve(bet.betId, 'REFUNDED', bet.stake, key);
           continue;
         }
-        if (bet.fruitId === result) {
+
+        const shouldWin = bet.status === 'WON' || bet.fruitId === result;
+        if (shouldWin) {
           const payout = bet.stake * bet.multiplier;
           const key = `fm-w-${bet.betId}`;
           this.creditOrQueue(
+            bet.betId,
             payout,
             `Fruit Manor win ${roundId} · ${bet.fruitId} x${bet.multiplier}`,
             key
@@ -594,9 +506,8 @@ export class FruitManorEngine {
             at,
           });
           this.markSettled(bet.betId);
-          await this.safeResolve(bet.betId, 'WON', payout, key);
           settled.push({ ...bet, status: 'WON', payout, creditRef: key });
-        } else {
+        } else if (bet.status !== 'ACCEPTED') {
           this.recordHistory({
             historyId: randId('FM-H-'),
             roundId,
@@ -609,7 +520,6 @@ export class FruitManorEngine {
             at,
           });
           this.markSettled(bet.betId);
-          await this.safeResolve(bet.betId, 'LOST', 0);
           settled.push({ ...bet, status: 'LOST', payout: 0 });
         }
         if (this.destroyed) return;
@@ -634,19 +544,6 @@ export class FruitManorEngine {
     }
   }
 
-  private async safeResolve(
-    betId: string,
-    status: 'WON' | 'LOST' | 'REFUNDED',
-    payout: number,
-    creditRef?: string
-  ) {
-    try {
-      await resolveFruitManorBet(betId, status, payout, creditRef);
-    } catch {
-      // Retried on next pass
-    }
-  }
-
   private recordHistory(entry: FmHistoryEntry) {
     if (this.history.some((h) => h.txRef === entry.txRef && h.roundId === entry.roundId)) return;
     this.history = [entry, ...this.history].slice(0, HISTORY_CAP);
@@ -659,11 +556,16 @@ export class FruitManorEngine {
     writeJson(this.key('settledBets'), this.settledBetIds);
   }
 
-  private creditOrQueue(amount: number, reason: string, key: string) {
-    void gameCoinCredit(this.uid, amount, reason, key).catch(() => {
-      this.pending.push({ key, amount, reason });
-      this.persistLedger();
-    });
+  private creditOrQueue(betId: string, amount: number, reason: string, key: string) {
+    void (async () => {
+      try {
+        await gameCoinCredit(this.uid, amount, reason, key);
+        if (betId) await markFruitManorCredit(betId, key).catch(() => undefined);
+      } catch {
+        this.pending.push({ betId, key, amount, reason });
+        this.persistLedger();
+      }
+    })();
   }
 
   private persistLedger() {
@@ -679,6 +581,7 @@ export class FruitManorEngine {
         const item = this.pending[0];
         try {
           await gameCoinCredit(this.uid, item.amount, item.reason, item.key);
+          if (item.betId) await markFruitManorCredit(item.betId, item.key);
         } catch {
           break;
         }
@@ -745,26 +648,46 @@ export class FruitManorEngine {
 
     if (this.destroyed) return res;
     void (async () => {
+      let debitRef = '';
       try {
-        const placed = await placeFruitManorBetAtomic({
+        // 1) reserve the slip in Supabase (PENDING, server-authoritative round)
+        const intent = await createFruitManorBetIntent({
           betId,
           uid: this.uid,
           username: this.username,
           fruitId,
-          fruitLabel: fruit.label,
           stake,
           multiplier: fruit.multiplier,
           idempotencyKey,
         });
-        // Reconcile the server round id + debit ref.
+        // 2) debit the Firebase wallet with the same idempotency key
+        debitRef = await gameCoinDebit(
+          this.uid,
+          stake,
+          `Fruit Manor bet ${intent.roundId} — ${fruit.label}`,
+          idempotencyKey
+        );
+        // 3) promote the slip to ACCEPTED
+        await confirmFruitManorBet(betId, debitRef);
         this.bets = this.bets.map((b) =>
           b.betId === betId
-            ? ({ ...b, roundId: placed.roundId, debitRef: placed.debitRef } as SharedBet)
+            ? ({ ...b, roundId: intent.roundId, debitRef } as SharedBet)
             : b
         );
         this.emit();
       } catch (error) {
-        // Roll back the optimistic bet — nothing was charged (atomic).
+        if (debitRef) {
+          // Debit succeeded but confirmation failed — refund the stake.
+          await refundFruitManorBet(betId).catch(() => undefined);
+          this.creditOrQueue(
+            betId,
+            stake,
+            `Fruit Manor refund ${board.roundId} (bet failed)`,
+            `fm-r-${betId}`
+          );
+        } else {
+          await voidFruitManorBet(betId).catch(() => undefined);
+        }
         this.idempotency.delete(idempotencyKey);
         this.bets = this.bets.filter((b) => b.betId !== betId);
         this.emit();
@@ -788,7 +711,12 @@ export class FruitManorEngine {
     const at = Date.now();
     accepted.forEach((b) => {
       const key = `fm-r-${b.betId}`;
-      this.pending.push({ key, amount: b.stake, reason: `Fruit Manor refund ${b.roundId} (cancelled)` });
+      this.pending.push({
+        betId: b.betId,
+        key,
+        amount: b.stake,
+        reason: `Fruit Manor refund ${b.roundId} (cancelled)`,
+      });
       this.recordHistory({
         historyId: randId('FM-H-'),
         roundId: b.roundId,
@@ -801,7 +729,7 @@ export class FruitManorEngine {
         at,
       });
       this.markSettled(b.betId);
-      void this.safeResolve(b.betId, 'REFUNDED', b.stake, key);
+      void refundFruitManorBet(b.betId).catch(() => undefined);
     });
     this.persistLedger();
     void this.processPending();

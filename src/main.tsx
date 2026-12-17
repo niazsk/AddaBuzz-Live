@@ -1,8 +1,15 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import { DownloadApkView } from './components/views/DownloadApkView.tsx';
 import './index.css';
 import './styles/light-theme.css';
 import { ThemeProvider } from './context/ThemeContext';
+
+// Invite links (`?ref=<code>&download=apk`) open the dedicated, minimal APK
+// download page instead of the app shell.
+const isApkDownloadPage =
+  new URLSearchParams(location.search).get('download') === 'apk' ||
+  /\/download\/?$/.test(location.pathname);
 
 if (location.hostname !== 'appassets.androidplatform.net') {
   const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
@@ -16,6 +23,6 @@ if (location.hostname !== 'appassets.androidplatform.net') {
 
 createRoot(document.getElementById('root')!).render(
   <ThemeProvider>
-    <App />
+    {isApkDownloadPage ? <DownloadApkView /> : <App />}
   </ThemeProvider>
 );

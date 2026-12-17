@@ -42,7 +42,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     const hosts = new Set(rooms.map((r) => r.hostUid)).size;
     const agents = users.filter((u) => u.accountType === 'AGENT').length;
     const superAgents = users.filter(
-      (u) => u.accountType === 'SUPER_AGENT' && !isBdAgentProfile(u)
+      (u) => u.accountType === 'SP' && !isBdAgentProfile(u)
     ).length;
     const bdAgents = users.filter((u) => isBdAgentProfile(u)).length;
     const onlineUsers = users.filter((u) => !u.isSuspended).length;
@@ -97,14 +97,14 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     const counts = {
       USER: users.filter((u) => u.accountType === 'USER').length,
       AGENT: stats.agents,
-      SUPER_AGENT: stats.superAgents,
+      SP: stats.superAgents,
       BD_AGENT: stats.bdAgents,
     };
     const total = Math.max(1, users.length);
     return [
       { label: 'Normal Users', count: counts.USER, pct: Math.round((counts.USER / total) * 100), color: 'bg-teal-500' },
       { label: 'Agents', count: counts.AGENT, pct: Math.round((counts.AGENT / total) * 100), color: 'bg-emerald-500' },
-      { label: 'Super Agents', count: counts.SUPER_AGENT, pct: Math.round((counts.SUPER_AGENT / total) * 100), color: 'bg-emerald-500' },
+      { label: 'SP', count: counts.SP, pct: Math.round((counts.SP / total) * 100), color: 'bg-emerald-500' },
       { label: 'BD Agents', count: counts.BD_AGENT, pct: Math.round((counts.BD_AGENT / total) * 100), color: 'bg-amber-500' },
     ];
   }, [users, stats]);
@@ -141,7 +141,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     { label: 'Total Viewers', value: stats.totalViewers, icon: <TrendingUp className="w-4 h-4 text-cyan-400" /> },
     { label: 'Total Hosts', value: stats.hosts, icon: <UserCheck className="w-4 h-4 text-indigo-400" /> },
     { label: 'Total Agents', value: stats.agents, icon: <UserPlus className="w-4 h-4 text-emerald-400" /> },
-    { label: 'Super Agents', value: stats.superAgents, icon: <UserCheck className="w-4 h-4 text-emerald-400" /> },
+    { label: 'SP', value: stats.superAgents, icon: <UserCheck className="w-4 h-4 text-emerald-400" /> },
     { label: 'BD Agents', value: stats.bdAgents, icon: <UserCheck className="w-4 h-4 text-amber-400" /> },
     { label: 'Open Reports', value: stats.openReports, icon: <ShieldAlert className="w-4 h-4 text-rose-400" /> },
     { label: 'Suspended Users', value: stats.suspendedUsers, icon: <UserX className="w-4 h-4 text-amber-400" /> },

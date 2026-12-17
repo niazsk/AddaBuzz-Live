@@ -32,6 +32,8 @@ import { auth } from '../../lib/firebase';
 import {
   DEFAULT_NOTIFICATION_PREFS,
   LANGUAGE_OPTIONS,
+  reloadCurrentAuthUser,
+  resendVerificationEmail,
   sendPasswordReset,
   updatePresencePreference,
 } from '../../lib/firestoreService';
@@ -134,6 +136,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [confirm, setConfirm] = useState<'password' | 'logout' | null>(null);
   const [showBlocked, setShowBlocked] = useState(false);
   const [sheet, setSheet] = useState<InfoSheet>(null);
+  const [verifiedLocal, setVerifiedLocal] = useState<boolean | null>(null);
+  const [verifyBusy, setVerifyBusy] = useState<'send' | 'refresh' | null>(null);
 
   useEffect(() => {
     if (settings) {
@@ -147,6 +151,53 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [currentUser.showPresence]);
 
   const authUser = auth.currentUser;
+  const emailVerified = verifiedLocal ?? authUser?.emailVerified === true;
+
+  const handleSendVerification = async () => {
+    if (verifyBusy) return;
+    setVerifyBusy('send');
+    try {
+      await resendVerificationEmail();
+      onToast(
+        'Verification email sent',
+        'Check your inbox (and spam) then tap "I have verified".',
+        'success'
+      );
+    } catch (err) {
+      onToast(
+        'Could not send verification',
+        err instanceof Error ? err.message : 'Please try again later.',
+        'error'
+      );
+    } finally {
+      setVerifyBusy(null);
+    }
+  };
+
+  const handleRefreshVerification = async () => {
+    if (verifyBusy) return;
+    setVerifyBusy('refresh');
+    try {
+      const user = await reloadCurrentAuthUser();
+      const ok = Boolean(user?.emailVerified);
+      setVerifiedLocal(ok);
+      onToast(
+        ok ? 'Email verified' : 'Not verified yet',
+        ok
+          ? 'Your email is now verified.'
+          : 'Open the link in your email first, then try again.',
+        ok ? 'success' : 'info'
+      );
+    } catch (err) {
+      onToast(
+        'Could not refresh status',
+        err instanceof Error ? err.message : 'Please try again.',
+        'error'
+      );
+    } finally {
+      setVerifyBusy(null);
+    }
+  };
   const accountEmail = authUser?.email ?? 'Not available';
   const providerLabel = authUser?.providerData?.some((p) => p.providerId === 'google.com')
     ? 'Google sign-in'
@@ -512,6 +563,65 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <span className="text-[10px] font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-full shrink-0">
             Active
           </span>
+        </div>
+        {/* Email Verification */}
+        <div className="space-y-2 px-4 py-2 sm:px-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex min-w-0 items-center gap-2">
+              <Mail className="w-3.5 h-3.5 shrink-0 text-sky-300" />
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-medium text-slate-200">
+                  {authUser?.email ?? 'Email'}
+                </span>
+                <span
+                  className={`block text-[10px] ${
+                    emailVerified ? 'text-emerald-400' : 'text-amber-400'
+                  }`}
+                >
+                  {emailVerified ? '✓ Verified' : '• Not verified'}
+                </span>
+              </span>
+            </span>
+            {emailVerified ? (
+              <span className="shrink-0 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                Verified
+              </span>
+            ) : (
+              <span className="shrink-0 rounded-full border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-300">
+                Not verified
+              </span>
+            )}
+          </div>
+          {!emailVerified && (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => void handleSendVerification()}
+                disabled={verifyBusy !== null}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-sky-600 text-[11px] font-semibold text-white transition-colors hover:bg-sky-500 disabled:opacity-50"
+              >
+                {verifyBusy === 'send' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Mail className="h-3.5 w-3.5" />
+                )}
+                Resend Verification
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRefreshVerification()}
+                disabled={verifyBusy !== null}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] text-[11px] font-semibold text-slate-200 transition-colors hover:bg-white/[0.12] disabled:opacity-50"
+              >
+                {verifyBusy === 'refresh' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                )}
+                I have verified
+              </button>
+            </div>
+          )}
         </div>
         <p className="px-4 sm:px-5 py-2.5 text-[10px] text-slate-500">
           Session listing across other devices is not available on the current plan; only this

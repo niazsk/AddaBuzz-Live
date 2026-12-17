@@ -1,40 +1,28 @@
 import {
-  compareHands,
-  createDeck,
-  cryptoShuffle,
-  evaluateHand,
   GF_CHIPS,
   GF_CONFIG_VERSION,
-  GF_DRAW_MS,
-  GF_FIRST_SEQ,
-  GF_LOCK_MS,
-  GF_SETTLED_MS,
-  GF_VOID_MS,
-  GfCard,
-  HandEval,
-  payoutFor,
+  type GfCard,
 } from './config';
 import { classifySyncError } from '../../lib/sync';
 import {
-  advanceGfBoard,
-  claimGfLeadership,
-  createGfBet,
-  gameCoinCredit,
-  gameCoinDebit,
-  GF_DEFAULT_CONFIG,
-  GF_LEADER_LEASE_MS,
+  confirmGfBet,
+  createGfBetIntent,
+  markGfCredit,
+  refundGfBet,
   GfBet,
   GfBoard,
   GfBoardPhase,
   GfRemoteConfig,
-  resolveGfBet,
   subscribeGfBets,
   subscribeGfBoard,
   subscribeGfConfig,
-} from '../../lib/firestoreService';
+  voidGfBet,
+} from '../../services/goldenFlowerService';
+import { gameCoinCredit, gameCoinDebit } from '../../lib/firestoreService';
 
 export type { GfRemoteConfig };
-export { GF_DEFAULT_CONFIG };
+
+export const GF_DEFAULT_CONFIG: GfRemoteConfig = { enabled: true, openMs: 20_000 };
 
 export interface GfHistoryEntry {
   historyId: string;
@@ -100,6 +88,7 @@ interface PendingCredit {
   key: string;
   amount: number;
   reason: string;
+  betId?: string;
 }
 
 const HISTORY_CAP = 200;
@@ -131,31 +120,6 @@ function writeJson(key: string, value: unknown) {
 
 export function loadGfHistory(uid: string): GfHistoryEntry[] {
   return readJson<GfHistoryEntry[]>(`gf_history_${uid}`, []);
-}
-
-// The leader deals one shuffled deck across the three seats and picks the
-// best hand. Identical hands tie to the earliest seat (disclosed in rules).
-function dealRound(): {
-  seatCards: Record<string, GfCard[]>;
-  seatCats: Record<string, string>;
-  winnerSeat: number;
-} {
-  const deck = cryptoShuffle(createDeck());
-  const seatCards: Record<string, GfCard[]> = {};
-  const seatCats: Record<string, string> = {};
-  const evals: HandEval[] = [];
-  for (let s = 0; s < 3; s++) {
-    const cards = deck.slice(s * 3, s * 3 + 3);
-    seatCards[String(s)] = cards;
-    const ev = evaluateHand(cards);
-    evals.push(ev);
-    seatCats[String(s)] = ev.name;
-  }
-  let winnerSeat = 0;
-  for (let s = 1; s < 3; s++) {
-    if (compareHands(evals[s], evals[winnerSeat]) < 0) winnerSeat = s;
-  }
-  return { seatCards, seatCats, winnerSeat };
 }
 
 export class GfBoardEngine {
@@ -370,25 +334,9 @@ export class GfBoardEngine {
     this.emit();
     if (now < this.syncBackoffUntil) return;
 
-    if (!this.board) {
-      if (this.config.enabled && now - this.lastAttempt > 1500) {
-        this.lastAttempt = now;
-        void this.claimLeadership();
-      }
-      return;
-    }
-
-    if (this.board.leaderUid === this.uid) {
-      const leaseLeft = this.board.leaderLeaseUntil - now;
-      if (leaseLeft < GF_LEADER_LEASE_MS / 2) {
-        void this.claimLeadership();
-      }
-      if (now >= this.board.phaseEndsAt + 250) {
-        void this.advancePhase();
-      }
-    } else if (this.board.leaderLeaseUntil <= now) {
-      void this.claimLeadership();
-    }
+    // The server owns the round clock, dealing and leader lease now; clients
+    // only observe the board and settle their own bets.
+    if (!this.board) return;
 
     if (this.board.winnerSeat !== null || this.board.phase === 'VOIDED') {
       void this.settleMyBets();
@@ -400,115 +348,24 @@ export class GfBoardEngine {
     }
   }
 
-  private async claimLeadership() {
-    if (this.leaderBusy || this.destroyed) return;
-    const now = Date.now();
-    if (now - this.lastClaimAttempt < 2500) return;
-    this.lastClaimAttempt = now;
-    this.leaderBusy = true;
-    try {
-      await claimGfLeadership(this.uid, {
-        roundId: `GF-${GF_FIRST_SEQ}`,
-        seq: GF_FIRST_SEQ,
-        configVersion: GF_CONFIG_VERSION,
-        phaseEndsAtMs: Date.now() + this.config.openMs,
-      });
-      this.lastError = null;
-      this.noteSyncResult();
-    } catch (error) {
-      this.lastError = this.describeError(error);
-      this.noteSyncResult(error);
-      this.emit();
-    } finally {
-      this.leaderBusy = false;
-    }
-  }
-
-  private nextRoundPatch(now: number, board: GfBoard, pushResult: boolean) {
-    const recent = board.recentResults.slice();
-    if (pushResult && board.winnerSeat !== null) {
-      recent.unshift({ roundId: board.roundId, seq: board.seq, seat: board.winnerSeat });
-    }
-    const seq = board.seq + 1;
-    return {
-      roundId: `GF-${seq}`,
-      seq,
-      phase: 'OPEN' as GfBoardPhase,
-      phaseEndsAt: now + this.config.openMs,
-      seatCards: null,
-      seatCats: null,
-      winnerSeat: null,
-      recentResults: recent.slice(0, RESULTS_CAP),
-    };
-  }
-
-  private async advancePhase() {
-    if (this.leaderBusy || this.destroyed) return;
-    const now = Date.now();
-    if (now - this.lastAdvanceAttempt < 700) return;
-    const board = this.board;
-    if (!board || board.leaderUid !== this.uid) return;
-    const phase = board.phase;
-    let patch: Parameters<typeof advanceGfBoard>[3] | null = null;
-
-    if (!this.config.enabled) {
-      // Admin pause: void any round that has not produced a result yet, and
-      // stop the clock after the current round settles. Clients refund their
-      // own ACCEPTED bets when they see VOIDED.
-      if (phase === 'OPEN' || phase === 'LOCKED') {
-        patch = { phase: 'VOIDED', phaseEndsAt: now + GF_VOID_MS, winnerSeat: null };
-      } else if (phase === 'SETTLED') {
-        patch = { phase: 'VOIDED', phaseEndsAt: now + GF_VOID_MS };
-      } else if (phase === 'DRAWN') {
-        patch = { phase: 'SETTLED', phaseEndsAt: now + GF_SETTLED_MS };
-      }
-    } else if (phase === 'OPEN') {
-      patch = { phase: 'LOCKED', phaseEndsAt: now + GF_LOCK_MS };
-    } else if (phase === 'LOCKED') {
-      const deal = dealRound();
-      patch = {
-        phase: 'DRAWN',
-        seatCards: deal.seatCards,
-        seatCats: deal.seatCats,
-        winnerSeat: deal.winnerSeat,
-        phaseEndsAt: now + GF_DRAW_MS,
-      };
-    } else if (phase === 'DRAWN') {
-      patch = { phase: 'SETTLED', phaseEndsAt: now + GF_SETTLED_MS };
-    } else if (phase === 'SETTLED') {
-      patch = this.nextRoundPatch(now, board, true);
-    } else if (phase === 'VOIDED') {
-      patch = this.nextRoundPatch(now, board, false);
-    }
-
-    if (!patch) return;
-    this.lastAdvanceAttempt = now;
-    this.leaderBusy = true;
-    try {
-      await advanceGfBoard(this.uid, board.roundId, phase, patch);
-      this.lastError = null;
-      this.noteSyncResult();
-    } catch (error) {
-      this.lastError = this.describeError(error);
-      this.noteSyncResult(error);
-      this.emit();
-    } finally {
-      this.leaderBusy = false;
-    }
-  }
-
   private async settleMyBets() {
     const board = this.board;
     if (!board || this.settleBusy || this.destroyed) return;
     const roundId = board.roundId;
-    const mine = this.bets.filter(
-      (b) => b.roundId === roundId && b.uid === this.uid && b.status === 'ACCEPTED'
-    );
-    if (!mine.length) return;
-
     const voided = board.phase === 'VOIDED';
     const winner = board.winnerSeat;
     if (!voided && winner === null) return;
+
+    // The server resolves statuses in Supabase. Each player credits their
+    // own wins/refunds on the Firebase wallet with an idempotency key, then
+    // writes the credit reference back to the bet slip.
+    const mine = this.bets.filter((b) => {
+      if (b.roundId !== roundId || b.uid !== this.uid) return false;
+      if (this.settledBetIds.includes(b.betId)) return false;
+      if (b.status === 'ACCEPTED') return true;
+      return (b.status === 'WON' || b.status === 'REFUNDED') && !b.creditRef;
+    });
+    if (!mine.length) return;
 
     this.settleBusy = true;
     try {
@@ -519,9 +376,19 @@ export class GfBoardEngine {
       for (const bet of mine) {
         totalStake += bet.stake;
         const at = Date.now();
-        if (voided) {
+        const shouldRefund = voided || bet.status === 'REFUNDED';
+
+        if (shouldRefund) {
           const key = `gf-r-${bet.betId}`;
-          this.creditOrQueue(bet.stake, `Golden Flower refund ${roundId} (round voided)`, key);
+          if (bet.status === 'ACCEPTED') {
+            await refundGfBet(bet.betId).catch(() => undefined);
+          }
+          this.creditOrQueue(
+            bet.betId,
+            bet.stake,
+            `Golden Flower refund ${roundId} (round voided)`,
+            key
+          );
           this.recordHistory({
             historyId: randId('GF-H-'),
             roundId,
@@ -533,13 +400,19 @@ export class GfBoardEngine {
             at,
           });
           this.markSettled(bet.betId);
-          await this.safeResolve(bet.betId, 'REFUNDED', bet.stake, key);
           continue;
         }
-        if (bet.seat === winner) {
-          const payout = payoutFor(bet.stake);
+
+        const shouldWin = bet.status === 'WON' || bet.seat === winner;
+        if (shouldWin) {
+          const payout = bet.status === 'WON' ? bet.payout : Math.floor((bet.stake * 298) / 100);
           const key = `gf-w-${bet.betId}`;
-          this.creditOrQueue(payout, `Golden Flower win ${roundId} · seat ${bet.seat} x2.98`, key);
+          this.creditOrQueue(
+            bet.betId,
+            payout,
+            `Golden Flower win ${roundId} · seat ${bet.seat} x2.98`,
+            key
+          );
           totalPayout += payout;
           wins += 1;
           this.recordHistory({
@@ -553,8 +426,7 @@ export class GfBoardEngine {
             at,
           });
           this.markSettled(bet.betId);
-          await this.safeResolve(bet.betId, 'WON', payout, key);
-        } else {
+        } else if (bet.status !== 'ACCEPTED') {
           this.recordHistory({
             historyId: randId('GF-H-'),
             roundId,
@@ -566,7 +438,6 @@ export class GfBoardEngine {
             at,
           });
           this.markSettled(bet.betId);
-          await this.safeResolve(bet.betId, 'LOST', 0);
         }
         if (this.destroyed) return;
       }
@@ -589,19 +460,6 @@ export class GfBoardEngine {
     }
   }
 
-  private async safeResolve(
-    betId: string,
-    status: 'WON' | 'LOST' | 'REFUNDED',
-    payout: number,
-    creditRef?: string
-  ) {
-    try {
-      await resolveGfBet(betId, status, payout, creditRef);
-    } catch {
-      // Wallet move is already idempotent
-    }
-  }
-
   private recordHistory(entry: GfHistoryEntry) {
     if (this.history.some((h) => h.txRef === entry.txRef && h.roundId === entry.roundId)) return;
     this.history = [entry, ...this.history].slice(0, HISTORY_CAP);
@@ -614,11 +472,16 @@ export class GfBoardEngine {
     writeJson(this.key('settledBets'), this.settledBetIds);
   }
 
-  private creditOrQueue(amount: number, reason: string, key: string) {
-    void gameCoinCredit(this.uid, amount, reason, key).catch(() => {
-      this.pending.push({ key, amount, reason });
-      this.persistLedger();
-    });
+  private creditOrQueue(betId: string, amount: number, reason: string, key: string) {
+    void (async () => {
+      try {
+        await gameCoinCredit(this.uid, amount, reason, key);
+        if (betId) await markGfCredit(betId, key).catch(() => undefined);
+      } catch {
+        this.pending.push({ betId, key, amount, reason });
+        this.persistLedger();
+      }
+    })();
   }
 
   private persistLedger() {
@@ -634,6 +497,7 @@ export class GfBoardEngine {
         const item = this.pending[0];
         try {
           await gameCoinCredit(this.uid, item.amount, item.reason, item.key);
+          if (item.betId) await markGfCredit(item.betId, item.key);
         } catch {
           break;
         }
@@ -672,44 +536,45 @@ export class GfBoardEngine {
     }
     if (stake > availableBalance) return fail('Not enough Coins for this chip.');
 
-    const roundId = board.roundId;
-    let debitRef: string;
-    try {
-      debitRef = await gameCoinDebit(
-        this.uid,
-        stake,
-        `Golden Flower bet ${roundId} · seat ${'ABC'[seat]}`,
-        idempotencyKey
-      );
-    } catch (error) {
-      return fail(error instanceof Error ? error.message : 'Bet failed — try again.');
-    }
-    if (this.destroyed) return { ok: false, reason: 'Game closed.' };
-
     const betId = randId('GF-B-');
+    let debitRef = '';
     try {
-      await createGfBet({
+      // 1) reserve the slip in Supabase (PENDING, server-authoritative round)
+      const intent = await createGfBetIntent({
         betId,
-        roundId,
         uid: this.uid,
         username: this.username,
         seat,
         stake,
-        debitRef,
+        idempotencyKey,
       });
-    } catch {
-      // Debit went through but the bet slip could not be recorded — refund so
-      // no Coins are silently lost.
-      const refundKey = `gf-r-${idempotencyKey}`;
-      this.pending.push({
-        key: refundKey,
-        amount: stake,
-        reason: `Golden Flower refund ${roundId} (bet not registered)`,
-      });
-      this.persistLedger();
-      void this.processPending();
-      return fail('Betting closed while your bet was processing — Coins refunded.');
+      // 2) debit the Firebase wallet with the same idempotency key
+      debitRef = await gameCoinDebit(
+        this.uid,
+        stake,
+        `Golden Flower bet ${intent.roundId} · seat ${'ABC'[seat]}`,
+        idempotencyKey
+      );
+      // 3) promote the slip to ACCEPTED
+      await confirmGfBet(betId, debitRef);
+    } catch (error) {
+      if (debitRef) {
+        // Debit succeeded but confirmation failed — refund the stake.
+        await refundGfBet(betId).catch(() => undefined);
+        this.creditOrQueue(
+          betId,
+          stake,
+          `Golden Flower refund ${board.roundId} (bet failed)`,
+          `gf-r-${betId}`
+        );
+      } else {
+        await voidGfBet(betId).catch(() => undefined);
+      }
+      return fail(error instanceof Error ? error.message : 'Bet failed — try again.');
     }
+    if (this.destroyed) return { ok: false, reason: 'Game closed.' };
+
+    const roundId = board.roundId;
 
     const bet: GfBet = {
       betId,
@@ -742,6 +607,7 @@ export class GfBoardEngine {
     const bet = mine[mine.length - 1];
     const key = `gf-r-${bet.betId}`;
     this.pending.push({
+      betId: bet.betId,
       key,
       amount: bet.stake,
       reason: `Golden Flower refund ${bet.roundId} (cancelled)`,
@@ -757,7 +623,7 @@ export class GfBoardEngine {
       at: Date.now(),
     });
     this.markSettled(bet.betId);
-    void this.safeResolve(bet.betId, 'REFUNDED', bet.stake, key);
+    void refundGfBet(bet.betId).catch(() => undefined);
     this.persistLedger();
     void this.processPending();
     this.fire({ type: 'betCancelled', refunded: bet.stake });

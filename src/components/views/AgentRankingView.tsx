@@ -17,11 +17,11 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
   onOpenUserProfile,
   onBack,
 }) => {
-  const [filterType, setFilterType] = useState<'ALL' | 'SUPER_AGENT' | 'AGENT'>('ALL');
+  const [filterType, setFilterType] = useState<'ALL' | 'SP' | 'AGENT'>('ALL');
   const [search, setSearch] = useState('');
 
   // Agents & Super Agents only
-  const agents = users.filter((u) => u.accountType === 'AGENT' || u.accountType === 'SUPER_AGENT');
+  const agents = users.filter((u) => u.accountType === 'AGENT' || u.accountType === 'SP');
 
   const filtered = agents
     .filter((a) => (filterType === 'ALL' ? true : a.accountType === filterType))
@@ -36,8 +36,8 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
     })
     .sort((a, b) => {
       // Prioritize Super Agents, then followers / agency network score
-      const scoreA = (a.accountType === 'SUPER_AGENT' ? 10000 : 0) + (a.followersCount * 2) + a.visitorsCount;
-      const scoreB = (b.accountType === 'SUPER_AGENT' ? 10000 : 0) + (b.followersCount * 2) + b.visitorsCount;
+      const scoreA = (a.accountType === 'SP' ? 10000 : 0) + (a.followersCount * 2) + a.visitorsCount;
+      const scoreB = (b.accountType === 'SP' ? 10000 : 0) + (b.followersCount * 2) + b.visitorsCount;
       return scoreB - scoreA;
     });
 
@@ -84,12 +84,12 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setFilterType('SUPER_AGENT')}
+            onClick={() => setFilterType('SP')}
             className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              filterType === 'SUPER_AGENT' ? 'bg-amber-500 text-[#111420] shadow-sm' : 'text-slate-400 hover:text-white'
+              filterType === 'SP' ? 'bg-amber-500 text-[#111420] shadow-sm' : 'text-slate-400 hover:text-white'
             }`}
           >
-            BD Agent &amp; Super Agents
+            BD Agent &amp; SP
           </button>
           <button
             type="button"
@@ -124,7 +124,7 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
           ) : (
             filtered.map((agent, idx) => {
               const rankPos = idx + 1;
-              const isSuper = agent.accountType === 'SUPER_AGENT';
+              const isSuper = agent.accountType === 'SP';
               return (
                 <button
                   key={agent.uid}
@@ -154,7 +154,7 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
                           isSuper ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-violet-500/20 text-violet-300'
                         }`}
                       >
-                        {isBdAgentProfile(agent) ? 'BD Agent' : isSuper ? 'Super Agent' : 'Agent'}
+                        {isBdAgentProfile(agent) ? 'BD Agent' : isSuper ? 'SP' : 'Agent'}
                       </span>
                     </p>
                     <p className="text-xs text-slate-400 font-mono">

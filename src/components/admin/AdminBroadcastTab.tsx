@@ -83,7 +83,7 @@ export const AdminBroadcastTab: React.FC<AdminSharedProps> = ({
             className={t.input}
           >
             <option value="ALL">All Users</option>
-            <option value="AGENTS">Agents & Super Agents</option>
+            <option value="AGENTS">Agents &amp; SP</option>
             <option value="HOSTS">Live Hosts</option>
           </select>
         </div>

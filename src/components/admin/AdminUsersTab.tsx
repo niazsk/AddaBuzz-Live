@@ -10,6 +10,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  adminDeleteUserCascade,
+  adminSetRole,
   adminSetSuspended,
   isBdAgentProfile,
 } from '../../lib/firestoreService';
@@ -109,7 +111,7 @@ export const AdminUsersTab: React.FC<AdminSharedProps & { globalSearch?: string 
           <option value="ALL">All Roles</option>
           <option value="USER">Normal User</option>
           <option value="AGENT">Agent</option>
-          <option value="SUPER_AGENT">Super Agent</option>
+          <option value="SP">SP</option>
           <option value="BD_AGENT">BD Agent</option>
         </select>
         <select
@@ -288,6 +290,56 @@ export const AdminUsersTab: React.FC<AdminSharedProps & { globalSearch?: string 
                 {selectedUser.isSuspended ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Ban className="w-3.5 h-3.5" />}
                 {selectedUser.isSuspended ? 'Unsuspend' : 'Suspend'}
               </button>
+            </div>
+
+            {/* Role change + delete */}
+            <div className={`${t.subCard} p-3.5 space-y-2`}>
+              <p className={`text-xs font-bold ${t.textPrimary}`}>Role & Account</p>
+              <p className={`text-[11px] ${t.textSecondary}`}>
+                Current role: <strong>{selectedUser.accountType}</strong>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {(['USER', 'AGENT', 'SP'] as const)
+                  .filter((r) => r !== selectedUser.accountType)
+                  .map((r) => (
+                    <button
+                      key={r}
+                      onClick={() =>
+                        onConfirm({
+                          title: `Change role to ${r}`,
+                          body: `Set @${selectedUser.username} to ${r}?`,
+                          confirmLabel: 'Change role',
+                          run: async () => {
+                            await adminSetRole(currentUser!, selectedUser, r);
+                            onToast('Role updated', `@${selectedUser.username} → ${r}`, 'success');
+                            setSelectedUser(null);
+                          },
+                        })
+                      }
+                      className={t.btnGhost}
+                    >
+                      Make {r}
+                    </button>
+                  ))}
+                <button
+                  onClick={() =>
+                    onConfirm({
+                      title: 'Delete user permanently',
+                      body: `This deletes @${selectedUser.username} and their wallet data. This cannot be undone.`,
+                      confirmLabel: 'Delete forever',
+                      danger: true,
+                      run: async () => {
+                        await adminDeleteUserCascade(currentUser!, selectedUser);
+                        onToast('User deleted', `@${selectedUser.username}`, 'success');
+                        setSelectedUser(null);
+                      },
+                    })
+                  }
+                  className={t.btnDanger}
+                >
+                  Delete User
+                </button>
+              </div>
             </div>
 
             {/* Wallet Balances */}

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { gfServerNowMs } from '../../services/goldenFlowerService';
 import {
   ArrowLeft,
   Coins,
@@ -29,7 +30,7 @@ import {
   GfRemoteConfig,
   GfSnapshot,
 } from '../../games/goldenFlower/engine';
-import { saveGfConfig } from '../../lib/firestoreService';
+import { saveGfConfig } from '../../services/goldenFlowerService';
 import { fmAudio, setMuted, unlockAudio } from '../../games/fruitManor/audio';
 import { GfCardView } from '../games/GfCardView';
 
@@ -76,6 +77,10 @@ export const GoldenFlowerView: React.FC<GoldenFlowerViewProps> = ({
   const [adminBusy, setAdminBusy] = useState(false);
   const [lastSettled, setLastSettled] = useState<{ roundId: string; net: number } | null>(null);
   const toastTimer = useRef<number | null>(null);
+  // Serializes bet requests: rapid taps must never overlap (overlapping
+  // writes raced the wallet/board state and surfaced as a misleading
+  // "Missing or insufficient permissions" error).
+  const betInFlight = useRef(false);
 
   const showToast = (msg: string, tone: Toast['tone'] = 'info') => {
     setToast({ msg, tone });
@@ -127,7 +132,7 @@ export const GoldenFlowerView: React.FC<GoldenFlowerViewProps> = ({
   const phase = snap?.round.phase ?? 'OPEN';
   const revealed = (phase === 'DRAWN' || phase === 'SETTLED') && !!snap?.round.seatCards;
   const bettingOpen = phase === 'OPEN' && !isOffline && (snap?.config.enabled ?? true);
-  const msLeft = Math.max(0, (snap?.phaseEndsAt ?? 0) - Date.now());
+  const msLeft = Math.max(0, (snap?.phaseEndsAt ?? 0) - gfServerNowMs());
   const secsLeft = Math.ceil(msLeft / 1000);
   const phaseTotal =
     phase === 'OPEN' ? snap?.config.openMs ?? 20000
@@ -159,10 +164,16 @@ export const GoldenFlowerView: React.FC<GoldenFlowerViewProps> = ({
       return;
     }
     fmAudio.chip();
+    if (betInFlight.current) return;
+    betInFlight.current = true;
     const key = `gf-b-${snap.round.roundId}-${currentUser.uid}-${Date.now().toString(36)}${Math.random()
       .toString(36)
       .slice(2, 6)}`;
-    await engine.placeBet(seat, chip, coinBalance, key);
+    try {
+      await engine.placeBet(seat, chip, coinBalance, key);
+    } finally {
+      betInFlight.current = false;
+    }
   };
 
   const undo = () => {
@@ -174,11 +185,7 @@ export const GoldenFlowerView: React.FC<GoldenFlowerViewProps> = ({
   const saveAdmin = async () => {
     setAdminBusy(true);
     try {
-      await saveGfConfig(
-        currentUser.uid,
-        adminCfg,
-        `GF config: enabled=${adminCfg.enabled} openMs=${adminCfg.openMs}`
-      );
+      await saveGfConfig(adminCfg);
       showToast('Golden Flower config saved.', 'good');
       setShowAdmin(false);
     } catch {

@@ -8,9 +8,17 @@ import {
   Bell,
 } from 'lucide-react';
 import { AppSection } from '../../types/app';
+import { useTheme } from '../../context/ThemeContext';
 import { BrandLogo } from '../ui/BrandLogo';
 import { PWAInstallButton } from '../ui/PWAInstallButton';
 import { ThemeToggle } from '../ui/ThemeToggle';
+import {
+  ClayFriendsIcon,
+  ClayHomeIcon,
+  ClayLiveIcon,
+  ClayMessagesIcon,
+  ClayProfileIcon,
+} from './ClayNavIcons';
 
 interface MobileNavProps {
   activeSection: AppSection;
@@ -132,6 +140,94 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
   isOfflineSimulated,
 }) => {
   const isProfileGroup = PROFILE_GROUP.includes(activeSection);
+  const { theme } = useTheme();
+
+  if (theme === 'light') {
+    const clayTab = (
+      label: string,
+      icon: React.ReactNode,
+      active: boolean,
+      onClick: () => void,
+      badge?: number
+    ) => (
+      <button
+        type="button"
+        onClick={onClick}
+        className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-transform duration-200 ${
+          active ? 'scale-105' : ''
+        }`}
+      >
+        <span
+          className={`relative flex h-8 w-12 items-center justify-center rounded-2xl transition-all duration-200 ${
+            active
+              ? 'bg-white shadow-[0_6px_14px_-6px_rgba(148,163,184,0.6),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-[#E2E8F0]'
+              : ''
+          }`}
+        >
+          {icon}
+          {typeof badge === 'number' && badge > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-500 text-[9px] leading-[15px] font-bold text-white text-center shadow-[0_3px_8px_-2px_rgba(244,63,94,0.9)]">
+              {badge > 9 ? '9+' : badge}
+            </span>
+          )}
+        </span>
+        <span
+          className="text-[11px] font-medium"
+          style={{ color: active ? '#4A5568' : '#8A95A5' }}
+        >
+          {label}
+        </span>
+      </button>
+    );
+
+    return (
+      <nav
+        aria-label="Mobile navigation"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(64px+env(safe-area-inset-bottom))] bg-[#F2F4F7] border-t border-[#E2E8F0] grid grid-cols-5 items-center px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(148,163,184,0.08),0_-1px_2px_rgba(148,163,184,0.05)]"
+      >
+        {clayTab(
+          'Home',
+          <ClayHomeIcon active={activeSection === 'discover'} />,
+          activeSection === 'discover',
+          () => onSelectSection('discover')
+        )}
+        {clayTab(
+          'Friends',
+          <ClayFriendsIcon active={activeSection === 'following'} />,
+          activeSection === 'following',
+          () => onSelectSection('following')
+        )}
+        <button
+          type="button"
+          onClick={onOpenGoLive}
+          disabled={isOfflineSimulated}
+          aria-label="Go Live"
+          className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 disabled:opacity-45"
+        >
+          <span className="flex h-9 w-12 items-center justify-center rounded-[18px] bg-gradient-to-b from-emerald-400 to-emerald-600 shadow-[0_8px_18px_-6px_rgba(16,185,129,0.55),inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-3px_6px_rgba(5,150,105,0.55)] ring-1 ring-white/40 transition-transform active:scale-95">
+            <ClayLiveIcon />
+          </span>
+          <span className="text-[11px] font-bold" style={{ color: '#059669' }}>
+            Live
+          </span>
+        </button>
+        {clayTab(
+          'Messages',
+          <ClayMessagesIcon active={activeSection === 'messages'} />,
+          activeSection === 'messages',
+          () => onSelectSection('messages'),
+          unreadMessagesCount
+        )}
+        {clayTab(
+          'Profile',
+          <ClayProfileIcon active={isProfileGroup} />,
+          isProfileGroup,
+          () => onSelectSection('profile')
+        )}
+      </nav>
+    );
+  }
+
   return (
     <nav
       aria-label="Mobile navigation"

@@ -1,9 +1,14 @@
-export const SUPPORTED_SEAT_COUNTS = [8, 14, 20] as const;
+export const SUPPORTED_SEAT_COUNTS = [7, 15, 24] as const;
+// Older rooms may still carry these capacities; they are kept readable so
+// existing rooms are not disrupted.
+const LEGACY_SEAT_COUNTS = [8, 12, 14, 16, 18, 20, 26] as const;
 
-/** Multi-guest capacity is restricted to the supported grid sizes (default 8). */
+/** Multi-guest capacity is restricted to the supported grid sizes. */
 export const normalizeSeatCount = (value: unknown): number => {
   const n = Number(value);
-  return (SUPPORTED_SEAT_COUNTS as readonly number[]).includes(n) ? n : 8;
+  if ((SUPPORTED_SEAT_COUNTS as readonly number[]).includes(n)) return n;
+  if ((LEGACY_SEAT_COUNTS as readonly number[]).includes(n)) return n;
+  return 8;
 };
 
 export function buildClearedSeatPayload<T>(updatedAt: T) {

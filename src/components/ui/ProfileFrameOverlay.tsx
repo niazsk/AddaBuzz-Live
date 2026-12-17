@@ -26,35 +26,37 @@ export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({ frameI
     frame.glow ??
     frame.ring.match(/#[0-9A-Fa-f]{6}/g)?.slice(-1)[0] ??
     'rgba(168,85,247,0.45)';
-  const aura = (
-    <span
-      aria-hidden="true"
-      className="pointer-events-none absolute left-1/2 top-1/2 h-[138%] w-[138%] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-35 blur-2xl transition-opacity duration-300 group-hover:opacity-60"
-      style={{
-        background: `radial-gradient(circle, ${glow} 0%, transparent 68%)`,
-      }}
-    />
-  );
 
   // PNG artwork frame: per-design zoom seats the avatar inside the ring opening
   // (ring overlaps the avatar edge slightly) and the nudge keeps the opening centered.
   if (frame.image) {
     const zoom = frame.zoom ?? 1.5;
     const nudged = (frame.offsetY ?? 0) - 50;
+    const softGlow = /^#[0-9a-f]{6}$/i.test(glow) ? `${glow}66` : glow;
     const artFilter = [
       frame.filter,
-      'saturate(1.12) contrast(1.04)',
-      `drop-shadow(0 0 10px ${glow})`,
-      'drop-shadow(0 10px 14px rgba(0,0,0,0.42))',
+      'saturate(1.6) contrast(1.25) brightness(0.98)',
+      `drop-shadow(0 0 2px rgba(0,0,0,0.55))`,
+      `drop-shadow(0 0 8px ${softGlow})`,
+      'drop-shadow(0 10px 16px rgba(0,0,0,0.6))',
     ]
       .filter(Boolean)
       .join(' ');
     return (
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 ${className}`}
+        className={`pointer-events-none absolute -inset-2 z-10 overflow-visible ${className}`}
       >
-        {aura}
+        {/* Metallic rim light: crisp conic sheen, no blurry halo. */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-full"
+          style={{
+            background: `conic-gradient(from 220deg, transparent 0deg, ${softGlow} 42deg, transparent 96deg, transparent 186deg, ${softGlow} 232deg, transparent 292deg)`,
+            mixBlendMode: 'screen',
+            opacity: 0.28,
+          }}
+        />
         <img
           src={frame.image}
           alt=""
@@ -70,10 +72,10 @@ export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({ frameI
         />
         <span
           aria-hidden="true"
-          className="profile-frame-shine pointer-events-none absolute left-1/2 top-1/2 h-[116%] w-[116%] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-30 mix-blend-screen transition-opacity duration-300 group-hover:opacity-55"
+          className="profile-frame-shine pointer-events-none absolute left-1/2 top-1/2 h-[112%] w-[112%] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-15 mix-blend-screen transition-opacity duration-300 group-hover:opacity-25"
           style={{
             background:
-              'radial-gradient(circle at 30% 20%, rgba(255,255,255,0.72), transparent 25%)',
+              'radial-gradient(circle at 30% 20%, rgba(255,255,255,0.9), transparent 22%), radial-gradient(circle at 72% 82%, rgba(255,255,255,0.35), transparent 26%)',
           }}
         />
       </span>
@@ -83,7 +85,6 @@ export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({ frameI
   if (frame.pattern === 'dashed') {
     return (
       <>
-        {aura}
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute -inset-1 rounded-full ${className}`}
@@ -99,7 +100,6 @@ export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({ frameI
   if (frame.pattern === 'double') {
     return (
       <>
-        {aura}
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute -inset-2 rounded-full ${className}`}
@@ -116,7 +116,6 @@ export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({ frameI
 
   return (
     <>
-      {aura}
       <span
         aria-hidden="true"
         className={`pointer-events-none absolute -inset-1 rounded-full ${className}`}

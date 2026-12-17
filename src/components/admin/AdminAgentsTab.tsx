@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Award, Ban, CheckCircle2, Search, UserCheck, Wallet } from 'lucide-react';
+import { Award, Ban, CheckCircle2, Search, Undo2, UserCheck, Wallet } from 'lucide-react';
 import { adminSetRole, adminSetSuspended, isBdAgentProfile } from '../../lib/firestoreService';
 import { Avatar } from '../ui/Avatar';
 import { AdminSharedProps, getThemeClasses } from './adminTypes';
@@ -16,15 +16,15 @@ export const AdminAgentsTab: React.FC<AdminSharedProps> = ({
 }) => {
   const t = getThemeClasses(theme);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'ALL' | 'AGENT' | 'SUPER_AGENT' | 'BD_AGENT'>('ALL');
+  const [filter, setFilter] = useState<'ALL' | 'AGENT' | 'SP' | 'BD_AGENT'>('ALL');
 
   const agents = useMemo(() => {
     return users
       .filter((u) => {
-        const isAgency = u.accountType === 'AGENT' || u.accountType === 'SUPER_AGENT';
+        const isAgency = u.accountType === 'AGENT' || u.accountType === 'SP';
         if (!isAgency) return false;
         if (filter === 'AGENT' && u.accountType !== 'AGENT') return false;
-        if (filter === 'SUPER_AGENT' && (u.accountType !== 'SUPER_AGENT' || isBdAgentProfile(u))) return false;
+        if (filter === 'SP' && (u.accountType !== 'SP' || isBdAgentProfile(u))) return false;
         if (filter === 'BD_AGENT' && !isBdAgentProfile(u)) return false;
         if (search.trim()) {
           const q = search.trim().toLowerCase();
@@ -53,12 +53,12 @@ export const AdminAgentsTab: React.FC<AdminSharedProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search agents or super agents..."
+            placeholder="Search agents or SPs..."
             className={`${t.input} pl-8`}
           />
         </div>
         <div className="flex items-center gap-1.5">
-          {(['ALL', 'AGENT', 'SUPER_AGENT', 'BD_AGENT'] as const).map((f) => (
+          {(['ALL', 'AGENT', 'SP', 'BD_AGENT'] as const).map((f) => (
             <button
               key={f}
               onClick={() => setFilter(f)}
@@ -134,19 +134,39 @@ export const AdminAgentsTab: React.FC<AdminSharedProps> = ({
                   <button
                     onClick={() =>
                       onConfirm({
-                        title: 'Promote to Super Agent',
-                        body: `Promote @${u.username} to SUPER_AGENT?`,
+                        title: 'Promote to SP',
+                        body: `Promote @${u.username} to SP?`,
                         confirmLabel: 'Promote',
                         run: async () => {
-                          await adminSetRole(currentUser!, u, 'SUPER_AGENT');
-                          onToast('Promoted to Super Agent', `@${u.username}`, 'success');
+                          await adminSetRole(currentUser!, u, 'SP');
+                          onToast('Promoted to SP', `@${u.username}`, 'success');
                         },
                       })
                     }
                     className={t.btnGhost}
-                    title="Promote to Super Agent"
+                    title="Promote to SP"
                   >
                     <Award className="w-3.5 h-3.5 text-amber-400" />
+                  </button>
+                )}
+                {(u.accountType === 'SP' || u.accountType === 'AGENT') && (
+                  <button
+                    onClick={() =>
+                      onConfirm({
+                        title: 'Demote to User',
+                        body: `Demote @${u.username} (${u.accountType}) back to User?`,
+                        confirmLabel: 'Demote',
+                        danger: true,
+                        run: async () => {
+                          await adminSetRole(currentUser!, u, 'USER');
+                          onToast('Demoted to User', `@${u.username}`, 'success');
+                        },
+                      })
+                    }
+                    className={t.btnGhost}
+                    title="Demote to User"
+                  >
+                    <Undo2 className="w-3.5 h-3.5 text-rose-400" />
                   </button>
                 )}
               </div>

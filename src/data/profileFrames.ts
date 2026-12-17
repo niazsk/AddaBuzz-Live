@@ -69,7 +69,9 @@ export function addOwnedFrame(uid: string, frameId: string): void {
 
 export function getEquippedFrame(uid: string): string {
   try {
-    return localStorage.getItem(equippedKey(uid)) || 'none';
+    const raw = localStorage.getItem(equippedKey(uid)) || 'none';
+    // Removed/legacy frame ids resolve safely to the default frame.
+    return raw === 'none' || PROFILE_FRAME_BY_ID.has(raw) ? raw : 'none';
   } catch {
     return 'none';
   }

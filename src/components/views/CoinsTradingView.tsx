@@ -1,3 +1,4 @@
+import { formatCompactNumber } from '../../lib/formatCompact';
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -16,6 +17,7 @@ import {
   isBdAgentProfile,
   resolveCoinTransferRole,
   exchangeTradingCoinsToMainBalance,
+  transferDestination,
 } from '../../lib/firestoreService';
 
 interface CoinsTradingViewProps {
@@ -52,7 +54,10 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
   const transferRole = resolveCoinTransferRole(currentUser, isAdminUser);
   const canTrade = transferRole !== 'USER';
 
-  // Transfer hierarchy: Admin -> BD Agent -> Super Agent -> Agent -> User
+  // Transfer hierarchy (100% of the Coins Trading Balance moves):
+  //   BD Agent -> SP (Coins Trading Balance)
+  //   SP       -> Agent / User (Main Balance)
+  //   Agent    -> User (Main Balance)
   const eligibleRecipients = canTrade
     ? users.filter(
         (u) => u.uid !== currentUser?.uid && canTransferCoinsTo(transferRole, u)
@@ -108,7 +113,9 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
     try {
       await onTransferCoins(recipient, value);
       const destination =
-        recipient.accountType === 'USER' ? 'Main Balance' : 'Coins Trading Balance';
+        transferDestination(transferRole, recipient) === 'TRADING'
+          ? 'Coins Trading Balance'
+          : 'Main Balance';
       setMsg({
         tone: 'ok',
         text: `Transferred ${value.toLocaleString()} coins to @${recipient.username}'s ${destination}.`,
@@ -142,7 +149,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
 
     setBusy(true);
     try {
-      const result = await exchangeTradingCoinsToMainBalance(currentUser.uid, value);
+      const result = await exchangeTradingCoinsToMainBalance(currentUser, value);
       onToast?.(
         'Coins Exchanged Successfully!',
         `${result.creditedMain.toLocaleString()} coins added to Main Balance.`,
@@ -199,7 +206,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
             </span>
           </div>
           <p className="font-mono text-3xl font-black text-white tabular-nums">
-            {tradingCoinBalance.toLocaleString()}{' '}
+            {formatCompactNumber(tradingCoinBalance)}{' '}
             <span className="text-xs font-sans font-normal text-violet-300">Coins</span>
           </p>
         </div>
@@ -217,7 +224,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
               </span>
             </div>
             <p className="font-mono text-3xl font-black text-amber-400 tabular-nums">
-              {coinBalance.toLocaleString()}{' '}
+              {formatCompactNumber(coinBalance)}{' '}
               <span className="text-xs font-sans font-normal text-amber-300">Coins</span>
             </p>
           </div>

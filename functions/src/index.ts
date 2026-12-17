@@ -1,12 +1,16 @@
 ﻿import { randomBytes } from 'node:crypto';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { initializeApp } from 'firebase-admin/app';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { luckyBoxFor, luckyTier, resolveMultiplierTable, rollLucky } from './lucky';
+import { detectProfanity } from './moderation';
 
-initializeApp();
-const db = getFirestore();
+const app = initializeApp();
+// The app uses a named Firestore database, not (default).
+const DATABASE_ID = 'ai-studio-addabuzzlive-ecc1d7d4-659c-4060-9ada-c9001252a23f';
+const db = getFirestore(app, DATABASE_ID);
 
 const REGION = 'us-central1';
 const MIN_INTERVAL_MS = 300;
@@ -212,7 +216,7 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
         64
       );
       const senderAccountType =
-        senderUser.accountType === 'AGENT' || senderUser.accountType === 'SUPER_AGENT'
+        senderUser.accountType === 'AGENT' || senderUser.accountType === 'SP'
           ? senderUser.accountType
           : 'USER';
 
@@ -443,4 +447,65 @@ export const openLuckyGift = onCall({ region: REGION }, async (request) => {
     throw new HttpsError('internal', 'Could not open the Lucky gift. Please try again.');
   }
 });
+
+// ---------------------------------------------------------------------------
+// Hidden moderation rule: any abusive text in a room comment or message is
+// removed and the sender is auto-suspended by the backend (not the client).
+// ---------------------------------------------------------------------------
+
+async function moderateText(
+  uid: string,
+  text: string,
+  context: string,
+  ref: DocumentReference
+): Promise<void> {
+  if (!uid || !text) return;
+  const result = detectProfanity(text);
+  if (!result.flagged) return;
+
+  await ref.delete().catch(() => undefined);
+  await db.doc(`users/${uid}`).set(
+    {
+      isSuspended: true,
+      suspendedReason: 'Automatic: abusive language',
+      suspendedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+  await db.collection('moderationLogs').add({
+    uid,
+    text: text.slice(0, 300),
+    context,
+    matches: result.matches,
+    action: 'AUTO_SUSPEND',
+    createdAt: FieldValue.serverTimestamp(),
+  });
+}
+
+const textOf = (data: Record<string, unknown>): string =>
+  String(data.text ?? data.message ?? data.content ?? '');
+const senderOf = (data: Record<string, unknown>): string =>
+  String(data.uid ?? data.senderUid ?? data.authorUid ?? data.occupantUid ?? '');
+
+export const moderateRoomComment = onDocumentCreated(
+  { document: 'liveRooms/{roomId}/comments/{commentId}', database: DATABASE_ID, region: REGION },
+  async (event) => {
+    const snap = event.data;
+    if (!snap) return;
+    const data = snap.data() as Record<string, unknown>;
+    await moderateText(senderOf(data), textOf(data), event.document, snap.ref);
+  }
+);
+
+export const moderateDirectMessage = onDocumentCreated(
+  { document: 'messages/{messageId}', database: DATABASE_ID, region: REGION },
+  async (event) => {
+    const snap = event.data;
+    if (!snap) return;
+    const data = snap.data() as Record<string, unknown>;
+    await moderateText(senderOf(data), textOf(data), event.document, snap.ref);
+  }
+);
+
 

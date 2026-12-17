@@ -44,7 +44,8 @@ import {
 import { Avatar } from '../ui/Avatar';
 import { GiftArtwork } from '../ui/GiftArtwork';
 import { giftTier, GiftTier, GIFT_BY_ID } from '../../data/gifts';
-import { formatRelativeMs, isPresenceOnline, markConversationReadDoc } from '../../lib/chatService';
+import { formatRelativeMs, isPresenceOnline } from '../../lib/chatService';
+import { markConversationAsRead } from '../../services/messagesService';
 
 interface MessagesViewProps {
   conversations: Conversation[];
@@ -140,7 +141,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
   const markConversationRead = useCallback((conversationId: string) => {
     if (!currentUser) return;
-    void markConversationReadDoc(conversationId, currentUser.uid);
+    void markConversationAsRead(conversationId, currentUser.uid);
   }, [currentUser]);
   const [showNewChat, setShowNewChat] = useState(false);
   const [peopleSearch, setPeopleSearch] = useState('');
@@ -1063,7 +1064,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
               ) : (
                 <>
                   {showGiftTray && (
-                    <div className="space-y-2.5 border-t border-white/[0.08] bg-[#0b0e17]/95 p-3">
+                    <div className="dm-gift-tray space-y-2.5 border-t border-white/[0.08] bg-[#0b0e17]/95 p-3">
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="flex items-center gap-1.5 font-display text-xs font-bold text-white">
                           <Gift className="h-3.5 w-3.5 text-amber-300" />

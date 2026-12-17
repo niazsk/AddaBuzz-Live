@@ -8,7 +8,7 @@ import { AdminSharedProps, getThemeClasses } from './adminTypes';
 const ROLE_MATRIX = [
   { role: 'Super Admin', scope: 'Full platform, roles, wallet config, agents, live rooms, audit logs, settings' },
   { role: 'BD Agent', scope: 'Explicitly authorized BD management features only (Platform ID 111112)' },
-  { role: 'Super Agent', scope: 'Manage assigned agents, transfer points to agents, view permitted transactions (Point Wallet only)' },
+  { role: 'SP', scope: 'Manage assigned agents, transfer points to agents, view permitted transactions (Point Wallet only)' },
   { role: 'Agent', scope: 'Manage assigned users, approve diamond transfer requests, Agent Point Trading (Main Coin + Point Trading)' },
   { role: 'Host', scope: 'Create & host live rooms, manage room moderators & guest seats' },
   { role: 'Normal User', scope: 'Watch live rooms, send gifts, convert coins to diamonds, standard social features' },
@@ -92,7 +92,7 @@ export const AdminRolesTab: React.FC<AdminSharedProps> = ({
               className={`${t.input} w-36`}
             >
               <option value="AGENT">AGENT</option>
-              <option value="SUPER_AGENT">SUPER_AGENT</option>
+              <option value="SP">SP</option>
               <option value="USER">USER</option>
             </select>
           </div>
