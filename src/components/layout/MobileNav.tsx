@@ -111,17 +111,17 @@ const Tab: React.FC<TabProps> = ({ label, icon: Icon, active, onClick, badge, gr
     type="button"
     onClick={onClick}
     className={`relative min-h-[44px] flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors ${
-      active ? 'text-white' : 'text-slate-400'
+      active ? 'text-amber-100' : 'text-slate-400'
     }`}
   >
     <span
       className={`relative flex h-8 w-12 items-center justify-center rounded-xl transition-all duration-200 ${
         active
-          ? `bg-gradient-to-br ${gradient} ring-1 ring-white/25 shadow-[0_10px_22px_-10px_rgba(0,0,0,0.9)]`
+          ? `bg-gradient-to-br ${gradient} ring-1 ring-amber-200/40 shadow-[0_10px_22px_-10px_rgba(245,185,63,0.75)]`
           : ''
       }`}
     >
-      <Icon className={`w-[19px] h-[19px] ${active ? 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]' : ''}`} />
+      <Icon className={`w-[19px] h-[19px] ${active ? 'text-[#241804] drop-shadow-[0_1px_1px_rgba(255,255,255,0.35)]' : ''}`} />
       {typeof badge === 'number' && badge > 0 && (
         <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-500 text-[9px] leading-[15px] font-bold text-white text-center shadow-[0_3px_8px_-2px_rgba(244,63,94,0.9)]">
           {badge > 9 ? '9+' : badge}
@@ -160,7 +160,7 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
         <span
           className={`relative flex h-8 w-12 items-center justify-center rounded-2xl transition-all duration-200 ${
             active
-              ? 'bg-white shadow-[0_6px_14px_-6px_rgba(148,163,184,0.6),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-[#E2E8F0]'
+              ? 'bg-[#F0FDF4] shadow-[0_6px_14px_-6px_rgba(15,118,110,0.35),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-[#CCFBF1]'
               : ''
           }`}
         >
@@ -173,7 +173,7 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
         </span>
         <span
           className="text-[11px] font-medium"
-          style={{ color: active ? '#4A5568' : '#8A95A5' }}
+          style={{ color: active ? '#0F766E' : '#64748B' }}
         >
           {label}
         </span>
@@ -183,7 +183,7 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
     return (
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(64px+env(safe-area-inset-bottom))] bg-[#F2F4F7] border-t border-[#E2E8F0] grid grid-cols-5 items-center px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(148,163,184,0.08),0_-1px_2px_rgba(148,163,184,0.05)]"
+        className="mint-bottom-nav lg:hidden fixed bottom-2 left-2 right-2 z-30 h-[calc(64px+env(safe-area-inset-bottom))] rounded-[22px] border border-[#CCFBF1] grid grid-cols-5 items-center px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl shadow-[0_10px_30px_-18px_rgba(15,118,110,0.45),inset_0_1px_0_rgba(255,255,255,0.8)]"
       >
         {clayTab(
           'Home',
@@ -204,7 +204,7 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
           aria-label="Go Live"
           className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 disabled:opacity-45"
         >
-          <span className="flex h-9 w-12 items-center justify-center rounded-[18px] bg-gradient-to-b from-emerald-400 to-emerald-600 shadow-[0_8px_18px_-6px_rgba(16,185,129,0.55),inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-3px_6px_rgba(5,150,105,0.55)] ring-1 ring-white/40 transition-transform active:scale-95">
+          <span className="mint-live-pill flex h-9 w-12 items-center justify-center rounded-[18px] bg-gradient-to-b from-emerald-400 to-teal-600 shadow-[0_8px_18px_-6px_rgba(16,185,129,0.65),inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-3px_6px_rgba(5,150,105,0.55)] ring-1 ring-white/40 transition-transform active:scale-95">
             <ClayLiveIcon />
           </span>
           <span className="text-[11px] font-bold" style={{ color: '#059669' }}>
@@ -238,14 +238,14 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
         icon={House}
         active={activeSection === 'discover'}
         onClick={() => onSelectSection('discover')}
-        gradient="from-sky-300 via-sky-500 to-blue-600"
+        gradient="from-amber-200 via-amber-400 to-yellow-600"
       />
       <Tab
         label="Friends"
         icon={UsersRound}
         active={activeSection === 'following'}
         onClick={() => onSelectSection('following')}
-        gradient="from-rose-300 via-pink-500 to-fuchsia-600"
+        gradient="from-amber-200 via-amber-400 to-yellow-600"
       />
       <button
         type="button"
@@ -254,7 +254,7 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
         aria-label="Go Live"
         className="min-h-[44px] flex items-center justify-center disabled:opacity-45"
       >
-        <span className="w-12 h-9 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-sky-500 flex items-center justify-center text-white shadow-[0_12px_28px_-10px_rgba(139,92,246,0.95)] ring-1 ring-white/25 transition-transform active:scale-95">
+        <span className="w-12 h-9 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 flex items-center justify-center text-[#241804] shadow-[0_12px_28px_-10px_rgba(245,185,63,0.95)] ring-1 ring-amber-100/60 transition-transform active:scale-95">
           <Radio className="w-5 h-5" />
         </span>
       </button>
@@ -264,14 +264,14 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
         active={activeSection === 'messages'}
         onClick={() => onSelectSection('messages')}
         badge={unreadMessagesCount}
-        gradient="from-emerald-300 via-teal-500 to-cyan-600"
+        gradient="from-amber-200 via-amber-400 to-yellow-600"
       />
       <Tab
         label="Profile"
         icon={CircleUserRound}
         active={isProfileGroup}
         onClick={() => onSelectSection('profile')}
-        gradient="from-amber-300 via-orange-500 to-rose-500"
+        gradient="from-amber-200 via-amber-400 to-yellow-600"
       />
     </nav>
   );

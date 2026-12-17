@@ -2334,20 +2334,22 @@ export default function App() {
         />
       ) : (
       <>
-      <MobileTopBar
-        activeSection={activeSection}
-        onSelectSection={setActiveSection}
-        onToggleWallet={handleToggleWallet}
-        onOpenGoLive={() => {
-          if (requireSignedIn()) setGoLiveOpen(true);
-        }}
-        onOpenNotifications={() => setNotificationsOpen(true)}
-        unreadNotificationsCount={unreadNotificationsCount}
-        unreadMessagesCount={unreadMessagesCount}
-        isOfflineSimulated={isOffline}
-        isSignedIn={Boolean(currentUser)}
-        hideWallet={isBdAgent}
-      />
+      {activeSection !== 'discover' && (
+        <MobileTopBar
+          activeSection={activeSection}
+          onSelectSection={setActiveSection}
+          onToggleWallet={handleToggleWallet}
+          onOpenGoLive={() => {
+            if (requireSignedIn()) setGoLiveOpen(true);
+          }}
+          onOpenNotifications={() => setNotificationsOpen(true)}
+          unreadNotificationsCount={unreadNotificationsCount}
+          unreadMessagesCount={unreadMessagesCount}
+          isOfflineSimulated={isOffline}
+          isSignedIn={Boolean(currentUser)}
+          hideWallet={isBdAgent}
+        />
+      )}
 
       <div className="flex-1 flex max-w-[1600px] w-full mx-auto">
         <SidebarNav

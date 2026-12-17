@@ -6,19 +6,19 @@
    ========================================================================== */
 
 html.light {
-  --lt-bg: #eef2f6;
-  --lt-surface: #ffffff;
-  --lt-surface-soft: #f4f7fb;
-  --lt-border: #dde4ee;
-  --lt-border-strong: #c9d4e3;
-  --lt-ink: #0f172a;
+  --lt-bg: #f8fafc;
+  --lt-surface: #f0fdf4;
+  --lt-surface-soft: #f1fbf7;
+  --lt-border: #ccfbf1;
+  --lt-border-strong: #99f6e4;
+  --lt-ink: #1e293b;
   --lt-ink-2: #334155;
-  --lt-ink-3: #5b6b84;
-  --lt-ink-4: #8595ab;
-  --lt-primary: #4f46e5;
-  --lt-accent: #0284c7;
-  --lt-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 24px -18px rgba(15, 23, 42, 0.22);
-  --lt-shadow-md: 0 2px 6px rgba(15, 23, 42, 0.05), 0 26px 56px -34px rgba(15, 23, 42, 0.32);
+  --lt-ink-3: #475569;
+  --lt-ink-4: #64748b;
+  --lt-primary: #0f766e;
+  --lt-accent: #10b981;
+  --lt-shadow-sm: 0 1px 2px rgba(15, 118, 110, 0.06), 0 10px 24px -18px rgba(15, 118, 110, 0.22);
+  --lt-shadow-md: 0 2px 6px rgba(15, 118, 110, 0.06), 0 26px 56px -34px rgba(15, 118, 110, 0.30);
   color-scheme: light;
   background-color: var(--lt-bg) !important;
   color: var(--lt-ink) !important;
@@ -30,12 +30,12 @@ html.light body {
 }
 
 html.light ::selection {
-  background: rgba(79, 70, 229, 0.16);
-  color: #1e1b4b;
+  background: rgba(16, 185, 129, 0.18);
+  color: #064e3b;
 }
 
 html.light :focus-visible {
-  outline: 2px solid rgba(79, 70, 229, 0.45);
+  outline: 2px solid rgba(15, 118, 110, 0.45);
   outline-offset: 2px;
 }
 
@@ -51,9 +51,9 @@ html.light ::-webkit-scrollbar-thumb:hover {
    ------------------------------------------------------------------------- */
 html.light .app-ambient::before {
   background:
-    radial-gradient(1000px 600px at 8% -12%, rgba(99, 102, 241, 0.16), transparent 62%),
-    radial-gradient(900px 560px at 94% -6%, rgba(14, 165, 233, 0.13), transparent 60%),
-    radial-gradient(820px 620px at 50% 118%, rgba(236, 72, 153, 0.07), transparent 62%) !important;
+    radial-gradient(1000px 600px at 8% -12%, rgba(16, 185, 129, 0.14), transparent 62%),
+    radial-gradient(900px 560px at 94% -6%, rgba(45, 212, 191, 0.13), transparent 60%),
+    radial-gradient(820px 620px at 50% 118%, rgba(20, 184, 166, 0.08), transparent 62%) !important;
 }
 
 html.light .app-ambient::after {
@@ -191,7 +191,7 @@ html.light .bg-clip-text,
 html.light main h1.font-display[class*="text-2xl"],
 html.light main h1.font-display[class*="text-xl"],
 html.light main h1.font-display[class*="text-lg"] {
-  background-image: linear-gradient(100deg, #0f172a 0%, #3730a3 52%, #0284c7 100%) !important;
+  background-image: linear-gradient(100deg, #0f766e 0%, #0d9488 52%, #10b981 100%) !important;
   -webkit-background-clip: text !important;
   background-clip: text !important;
   color: transparent !important;
@@ -255,15 +255,15 @@ html.light [class*="bg-[linear-gradient(160deg,rgba(32,20,64"] {
   background-image: linear-gradient(160deg, #ffffff 0%, #f7f8ff 55%, #eef4ff 100%) !important;
 }
 
-/* Game hub rows — light emerald / violet gradients */
+/* Game hub rows — mint-teal glass */
 html.light [class*="bg-[linear-gradient(150deg,rgba(17,67,43"] {
-  background-image: linear-gradient(150deg, #ecfdf5 0%, #f2f8ff 100%) !important;
+  background-image: linear-gradient(150deg, #f0fdf4 0%, #f1fbf7 100%) !important;
   border-color: var(--lt-border) !important;
   box-shadow: var(--lt-shadow-sm) !important;
 }
 html.light [class*="bg-[linear-gradient(150deg,rgba(66,26,136"] {
-  background-image: linear-gradient(150deg, #f5f0ff 0%, #f2f8ff 100%) !important;
-  border-color: #e6ddf8 !important;
+  background-image: linear-gradient(150deg, #f0fdfa 0%, #f1fbf7 100%) !important;
+  border-color: #ccfbf1 !important;
   box-shadow: var(--lt-shadow-sm) !important;
 }
 
@@ -285,7 +285,7 @@ html.light :is(
   [class*="bg-gradient-to"][class*="to-[#0"],
   [class*="bg-gradient-to"][class*="to-[#1"]
 ):not(.theme-dark-stage, .theme-dark-stage *) {
-  background-image: linear-gradient(155deg, #ffffff 0%, #f8faff 55%, #f1f5fd 100%) !important;
+  background-image: linear-gradient(155deg, #ffffff 0%, #f7fdfa 55%, #effcf6 100%) !important;
   box-shadow: var(--lt-shadow-sm) !important;
 }
 
@@ -313,7 +313,7 @@ html.light [class~="bg-[#0B0D14]"]:not(.theme-dark-stage, .theme-dark-stage *) {
   background-color: var(--lt-surface-soft) !important;
 }
 html.light [class~="bg-slate-800"]:not(.theme-dark-stage, .theme-dark-stage *) {
-  background-color: #eef2f7 !important;
+  background-color: #e8f7f1 !important;
 }
 
 /* White translucent overlays become soft slate tints */
@@ -327,7 +327,7 @@ html.light :is(
   [class~="bg-white/[0.045]"],
   [class~="bg-white/5"]
 ):not(.theme-dark-stage, .theme-dark-stage *) {
-  background-color: rgba(15, 23, 42, 0.03) !important;
+  background-color: rgba(15, 118, 110, 0.05) !important;
 }
 
 html.light :is(
@@ -638,26 +638,26 @@ html.light .avatar-chip span {
    6. Navigation shell
    ------------------------------------------------------------------------- */
 html.light aside {
-  background: rgba(255, 255, 255, 0.92) !important;
+  background: rgba(255, 252, 245, 0.94) !important;
   background-image: none !important;
   backdrop-filter: blur(22px) saturate(1.1);
   -webkit-backdrop-filter: blur(22px) saturate(1.1);
   border-color: var(--lt-border) !important;
-  box-shadow: 1px 0 0 rgba(15, 23, 42, 0.03), 18px 0 48px -42px rgba(15, 23, 42, 0.28) !important;
+  box-shadow: 1px 0 0 rgba(15, 118, 110, 0.05), 18px 0 48px -42px rgba(15, 118, 110, 0.3) !important;
 }
 
 html.light header {
-  background: rgba(255, 255, 255, 0.95) !important;
+  background: rgba(255, 252, 245, 0.96) !important;
   background-image: none !important;
   border-color: var(--lt-border) !important;
-  box-shadow: 0 10px 30px -26px rgba(15, 23, 42, 0.3) !important;
+  box-shadow: 0 10px 30px -26px rgba(15, 118, 110, 0.3) !important;
 }
 
 html.light nav[aria-label="Mobile navigation"] {
-  background: rgba(255, 255, 255, 0.97) !important;
+  background: rgba(255, 252, 245, 0.97) !important;
   background-image: none !important;
   border-color: var(--lt-border) !important;
-  box-shadow: 0 -14px 40px -32px rgba(15, 23, 42, 0.34) !important;
+  box-shadow: 0 -14px 40px -32px rgba(15, 118, 110, 0.35) !important;
 }
 
 html.light aside nav button,
@@ -670,31 +670,31 @@ html.light nav[aria-label="Mobile navigation"] button {
 html.light aside nav button span,
 html.light aside nav button p,
 html.light nav[aria-label="Mobile navigation"] button span {
-  color: #1e293b !important;
+  color: #334155 !important;
 }
 
 html.light aside nav button svg,
 html.light nav[aria-label="Mobile navigation"] button svg {
-  color: #475569;
+  color: #0f766e;
 }
 
 html.light aside nav button:hover,
 html.light nav[aria-label="Mobile navigation"] button:hover {
-  background-color: rgba(79, 70, 229, 0.06) !important;
+  background-color: rgba(16, 185, 129, 0.08) !important;
 }
 
 /* Active sidebar pill */
 html.light aside nav button[class*="from-sky-500/15"],
 html.light aside nav button[class*="from-sky-500"] {
-  background: linear-gradient(100deg, rgba(79, 70, 229, 0.12) 0%, rgba(14, 165, 233, 0.10) 100%) !important;
-  box-shadow: inset 0 0 0 1px rgba(79, 70, 229, 0.16), 0 6px 16px -10px rgba(79, 70, 229, 0.45) !important;
+  background: linear-gradient(100deg, rgba(16, 185, 129, 0.14) 0%, rgba(20, 184, 166, 0.10) 100%) !important;
+  box-shadow: inset 0 0 0 1px rgba(15, 118, 110, 0.18), 0 6px 16px -10px rgba(15, 118, 110, 0.45) !important;
 }
 
 html.light aside nav button[class*="from-sky-500/15"] span,
 html.light aside nav button[class*="from-sky-500/15"] svg,
 html.light aside nav button[class*="from-sky-500"] span,
 html.light aside nav button[class*="from-sky-500"] svg {
-  color: #4338ca !important;
+  color: #0f766e !important;
   font-weight: 600 !important;
 }
 
@@ -930,11 +930,103 @@ html.light :is(
   [class~="bg-white/[0.07]"],
   [class~="bg-white/[0.08]"]
 ):not(.theme-dark-stage, .theme-dark-stage *) {
-  background-color: rgba(15, 23, 42, 0.045) !important;
+  background-color: rgba(15, 118, 110, 0.06) !important;
 }
 
 html.light [class~="border-white/[0.06]"]:not(.theme-dark-stage, .theme-dark-stage *),
 html.light [class~="border-white/[0.08]"]:not(.theme-dark-stage, .theme-dark-stage *),
 html.light [class~="border-white/10"]:not(.theme-dark-stage, .theme-dark-stage *) {
   border-color: var(--lt-border) !important;
+}
+
+/* ---------------------------------------------------------------------------
+   13. Mint-Teal & Ice-White accent tokens + helper classes
+   ------------------------------------------------------------------------- */
+html.light {
+  --mint-bg-ice-white: #f8fafc;
+  --mint-surface-glass: rgba(240, 253, 244, 0.88);
+  --mint-surface-card: #f1fbf7;
+  --mint-border-subtle: #ccfbf1;
+  --mint-text-slate: #1e293b;
+  --mint-text-muted: #475569;
+  --mint-accent-teal: #0f766e;
+  --mint-accent-live: #10b981;
+  --mint-nav-bg: rgba(255, 252, 245, 0.96);
+}
+
+html.light .mint-glass-card {
+  background: var(--mint-surface-glass);
+  border: 1px solid var(--mint-border-subtle);
+  box-shadow: 0 6px 18px -6px rgba(15, 118, 110, 0.10);
+  backdrop-filter: blur(10px);
+}
+
+html.light .mint-bottom-nav {
+  background: var(--mint-nav-bg);
+  border-top: 1px solid rgba(204, 251, 241, 0.95);
+}
+
+html.light .mint-live-pill {
+  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+  box-shadow: 0 6px 16px -3px rgba(16, 185, 129, 0.5);
+}
+
+/* Vivid badges keep white text on the mint-teal palette */
+html.light .mint-live-pill svg {
+  color: #ffffff !important;
+}
+
+/* ---------------------------------------------------------------------------
+   14. Fruit Manor in Light Mode
+   The wheel keeps its dark casino-table look; the page chrome, cards and
+   text around it follow the Mint-Teal & Ice-White palette.
+   ------------------------------------------------------------------------- */
+html.light .fm-root {
+  color: #1e293b;
+}
+html.light .fm-root [class~="bg-[#07130D]"] {
+  background-color: #f8fafc !important;
+}
+html.light .fm-root [class*="bg-[#0B1F16]"],
+html.light .fm-root [class*="bg-[#0A1C13]"] {
+  background-color: rgba(240, 253, 244, 0.94) !important;
+  box-shadow: var(--lt-shadow-sm);
+}
+html.light .fm-root :is(
+  [class~="text-[#F7F3E8]"],
+  [class*="text-[#F7F3E8]"],
+  [class~="text-[#EAF5EC]"],
+  [class*="text-[#EAF5EC]"]
+) {
+  color: #1e293b !important;
+}
+html.light .fm-root :is(
+  [class~="text-slate-200"],
+  [class~="text-slate-300"],
+  [class~="text-slate-400"]
+) {
+  color: #475569 !important;
+}
+html.light .fm-root :is(
+  [class~="bg-white/[0.05]"],
+  [class~="bg-white/[0.06]"],
+  [class~="bg-white/[0.07]"],
+  [class~="bg-white/[0.1]"],
+  [class~="bg-white/10"]
+) {
+  background-color: rgba(15, 118, 110, 0.08) !important;
+}
+html.light .fm-root :is(
+  [class~="border-white/10"],
+  [class~="border-white/15"],
+  [class~="border-white/[0.06]"],
+  [class~="border-white/[0.08]"]
+) {
+  border-color: #ccfbf1 !important;
+}
+html.light .fm-root .fm-glow-a {
+  background: radial-gradient(closest-side, rgba(16, 185, 129, 0.16), transparent) !important;
+}
+html.light .fm-root .fm-grain {
+  opacity: 0.02 !important;
 }

@@ -1,11 +1,27 @@
-import React from 'react';
-import { Bell, Eye, Radio, Search, Users, Play, X } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  ArrowRight,
+  BadgeCheck,
+  Bell,
+  Eye,
+  Mic,
+  Play,
+  Radio,
+  Search,
+  SlidersHorizontal,
+  Users,
+  Video,
+  X,
+} from 'lucide-react';
 import { LiveRoom, RoomCategory, RoomMode, UserProfile } from '../../types/app';
 import { ROOM_CATEGORIES } from '../../data/previewData';
-import { RoomCard } from '../cards/RoomCard';
 import { MediaImage } from '../ui/MediaImage';
 import { Avatar } from '../ui/Avatar';
-import { HomeBanner } from '../ui/HomeBanner';
+import { BrandLogo } from '../ui/BrandLogo';
+import { ThemeToggle } from '../ui/ThemeToggle';
+import { PWAInstallButton } from '../ui/PWAInstallButton';
+import { useTheme } from '../../context/ThemeContext';
+import { formatCompactNumber } from '../../lib/formatCompact';
 
 interface DiscoverViewProps {
   rooms: LiveRoom[];
@@ -27,6 +43,120 @@ interface DiscoverViewProps {
   unreadNotificationsCount: number;
 }
 
+const FALLBACK_HOST = (hostUid: string): UserProfile => ({
+  uid: hostUid,
+  platformId: 'AB-HOST',
+  username: 'host',
+  displayName: 'Live Host',
+  bio: '',
+  country: 'USA',
+  gender: 'Prefer not to say',
+  accountType: 'USER',
+  avatarColor: '#6366F1',
+  coverGradient: 'linear-gradient(135deg, #2E1065 0%, #1E3A8A 100%)',
+  followersCount: 0,
+  followingCount: 0,
+  visitorsCount: 0,
+  isOnline: true,
+  showPresence: true,
+  lastActiveLabel: 'Live now',
+});
+
+const seatCountOf = (room: LiveRoom): number => room.seatCount ?? room.seats.length;
+
+const MODE_TABS: { id: 'ALL' | RoomMode; label: string; icon: typeof Users }[] = [
+  { id: 'ALL', label: 'All Modes', icon: Users },
+  { id: 'VIDEO', label: 'Video', icon: Video },
+  { id: 'AUDIO', label: 'Audio', icon: Mic },
+  { id: 'MULTI_GUEST', label: 'Multi-Seat', icon: Users },
+];
+
+interface RoomTileProps {
+  room: LiveRoom;
+  host: UserProfile;
+  isLight: boolean;
+  onJoin: (room: LiveRoom) => void;
+  onOpenHost: (user: UserProfile) => void;
+}
+
+const RoomTile: React.FC<RoomTileProps> = ({ room, host, isLight, onJoin, onOpenHost }) => {
+  const seats = seatCountOf(room);
+  return (
+    <article
+      className={`group flex min-w-0 flex-col overflow-hidden rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 ${
+        isLight
+          ? 'border-[#EAE5D9] bg-[#FFFDF7] shadow-[0_10px_24px_-20px_rgba(15,118,110,0.45)] hover:border-[#10B981]/45'
+          : 'border-white/[0.08] bg-[#101218] hover:border-amber-300/35'
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => onJoin(room)}
+        className="relative block aspect-[4/3] w-full overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+      >
+        <MediaImage
+          src={room.thumbnailUrl}
+          alt={room.title}
+          fallbackGradient={room.fallbackGradient}
+          fallbackTitle={room.title}
+          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/10" />
+        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-rose-600/95 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-white ring-1 ring-white/20">
+          <span className="live-dot h-1 w-1 rounded-full bg-white" />
+          Live
+        </span>
+        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-500/95 px-1.5 py-0.5 text-[8px] font-bold tabular-nums text-white">
+          <Eye className="h-2.5 w-2.5" aria-hidden="true" />
+          {formatCompactNumber(room.viewerCount)}
+        </span>
+        <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-1.5 py-0.5 text-[8px] font-semibold text-white backdrop-blur-sm">
+          <Users className="h-2.5 w-2.5" aria-hidden="true" />
+          {seats} seats
+        </span>
+      </button>
+
+      <div className="min-w-0 space-y-1.5 p-2.5">
+        <h3
+          className={`line-clamp-1 text-[12px] font-bold leading-snug ${
+            isLight ? 'text-slate-800' : 'text-white'
+          }`}
+        >
+          {room.title}
+        </h3>
+        <button
+          type="button"
+          onClick={() => onOpenHost(host)}
+          className="flex w-full min-w-0 items-center gap-1.5 text-left transition-opacity hover:opacity-85"
+        >
+          <Avatar
+            name={host.displayName}
+            color={host.avatarColor}
+            src={host.avatarUrl}
+            size="xs"
+          />
+          <span className="min-w-0 flex-1">
+            <span
+              className={`block truncate text-[10px] font-semibold ${
+                isLight ? 'text-slate-700' : 'text-slate-200'
+              }`}
+            >
+              {host.displayName}
+            </span>
+            <span
+              className={`block truncate text-[9px] ${
+                isLight ? 'text-slate-500' : 'text-slate-400'
+              }`}
+            >
+              @{host.username}
+            </span>
+          </span>
+        </button>
+      </div>
+    </article>
+  );
+};
+
 export const DiscoverView: React.FC<DiscoverViewProps> = ({
   rooms,
   users,
@@ -41,30 +171,14 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   onOpenUserProfile,
   onOpenNotifications,
   onOpenGoLive,
-  onOpenGames,
-  onOpenReward,
-  onOpenStore,
   unreadNotificationsCount,
 }) => {
+  const { theme } = useTheme();
+  const isLight = theme === 'light';
+  const [showFilters, setShowFilters] = useState(false);
+
   const getHost = (hostUid: string): UserProfile =>
-    users.find((u) => u.uid === hostUid) ?? {
-      uid: hostUid,
-      platformId: 'AB-HOST',
-      username: 'host',
-      displayName: 'Live Host',
-      bio: '',
-      country: 'USA',
-      gender: 'Prefer not to say',
-      accountType: 'USER',
-      avatarColor: '#6366F1',
-      coverGradient: 'linear-gradient(135deg, #2E1065 0%, #1E3A8A 100%)',
-      followersCount: 0,
-      followingCount: 0,
-      visitorsCount: 0,
-      isOnline: true,
-      showPresence: true,
-      lastActiveLabel: 'Live now',
-    };
+    users.find((u) => u.uid === hostUid) ?? FALLBACK_HOST(hostUid);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -86,171 +200,336 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   const featuredRoom =
     rooms.find((r) => r.isFeatured && !blockedUids.includes(r.hostUid)) ?? visibleRooms[0];
   const featuredHost = featuredRoom ? getHost(featuredRoom.hostUid) : undefined;
+  const featuredSeats = featuredRoom ? seatCountOf(featuredRoom) : 8;
+  const featuredGuests = featuredRoom
+    ? featuredRoom.seats
+        .filter((s) => s.status === 'OCCUPIED' && s.occupantUid)
+        .slice(0, 3)
+        .map((s) => ({
+          uid: s.occupantUid as string,
+          name: s.occupantName ?? 'Guest',
+          color: s.occupantAvatarColor,
+        }))
+    : [];
+
+  // One story ring per live host, newest rooms first.
+  const storyHosts: { host: UserProfile; room: LiveRoom }[] = [];
+  const seenHosts = new Set<string>();
+  for (const room of rooms) {
+    if (seenHosts.has(room.hostUid) || blockedUids.includes(room.hostUid)) continue;
+    seenHosts.add(room.hostUid);
+    storyHosts.push({ host: getHost(room.hostUid), room });
+    if (storyHosts.length >= 12) break;
+  }
+
+  const resetFilters = () => {
+    onSelectCategory('All');
+    onSelectMode('ALL');
+    onSearchChange('');
+  };
+
+  const sectionTitle = isLight ? 'Trending Rooms' : 'Live Rooms';
 
   return (
-    <div className="space-y-6 pb-8">
-      {/* Home banner — the Discover heading lives inside the banner */}
-      <HomeBanner liveCount={rooms.length} />
-
-      {/* Desktop Top Utility Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-xl">
-          <Search
-            className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search live rooms, creators, or categories..."
-            aria-label="Search live rooms and creators"
-            className="w-full h-11 pl-10 pr-10 rounded-xl bg-[#111420]/90 border border-white/[0.08] focus:border-sky-400/60 focus:ring-2 focus:ring-sky-500/15 focus:outline-none text-sm text-white placeholder:text-slate-500 transition-all"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => onSearchChange('')}
-              aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-white"
+    <div className={`space-y-5 pb-10 ${isLight ? 'text-slate-800' : 'text-slate-100'}`}>
+      {/* ── Header ─────────────────────────────────────────────────────── */}
+      <header className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <BrandLogo compact />
+          <div className="min-w-0">
+            <p
+              className={`truncate font-display text-[15px] font-black leading-tight tracking-tight ${
+                isLight ? 'text-[#0F766E]' : 'text-amber-100'
+              }`}
             >
-              <X className="w-4 h-4" />
-            </button>
-          )}
+              AddaBuzz
+            </p>
+            <p
+              className={`truncate text-[10px] ${
+                isLight ? 'text-slate-500' : 'text-slate-400'
+              }`}
+            >
+              Live rooms, creators, and moments
+            </p>
+          </div>
         </div>
-
-        <div className="hidden lg:flex items-center gap-3 shrink-0">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <ThemeToggle compact />
+          <PWAInstallButton compact />
           <button
             type="button"
             onClick={onOpenNotifications}
-            aria-label="Notifications"
-            className="relative h-10 px-3.5 rounded-xl bg-[#111420] border border-white/[0.08] hover:border-white/15 text-slate-200 hover:text-white inline-flex items-center gap-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+            aria-label="Open notifications"
+            className={`relative flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
+              isLight
+                ? 'border-[#E7E2D6] bg-[#FFFDF7] text-[#0F766E] hover:bg-[#F0FDF4]'
+                : 'border-amber-300/25 bg-[#12141C] text-amber-300 hover:bg-amber-300/10'
+            }`}
           >
-            <Bell className="w-4 h-4 text-sky-400" />
-            <span>Alerts</span>
+            <Bell className="h-4 w-4" />
             {unreadNotificationsCount > 0 && (
-              <span className="font-mono tabular-nums text-sky-400 font-semibold">
-                {unreadNotificationsCount}
+              <span className="absolute -right-0.5 -top-0.5 min-w-[15px] rounded-full bg-rose-500 px-1 text-center text-[9px] font-bold leading-[15px] text-white">
+                {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
               </span>
             )}
           </button>
         </div>
+      </header>
+
+      {/* ── Search ─────────────────────────────────────────────────────── */}
+      <div className="relative">
+        <Search
+          className={`pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 ${
+            isLight ? 'text-slate-400' : 'text-slate-500'
+          }`}
+          aria-hidden="true"
+        />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder="Search live rooms, creators, or categories"
+          aria-label="Search live rooms and creators"
+          className={`h-11 w-full rounded-full border pl-11 pr-12 text-sm transition-all focus:outline-none ${
+            isLight
+              ? 'border-[#E7E2D6] bg-[#FFFDF7] text-slate-800 placeholder:text-slate-400 focus:border-[#10B981]/60 focus:ring-2 focus:ring-[#10B981]/15'
+              : 'border-white/[0.08] bg-[#12141C] text-white placeholder:text-slate-500 focus:border-amber-300/50 focus:ring-2 focus:ring-amber-300/15'
+          }`}
+        />
+        {searchQuery ? (
+          <button
+            type="button"
+            onClick={() => onSearchChange('')}
+            aria-label="Clear search"
+            className={`absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 transition-colors ${
+              isLight ? 'text-slate-400 hover:text-slate-700' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            aria-label="Toggle room filters"
+            aria-pressed={showFilters}
+            className={`absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 transition-colors ${
+              isLight
+                ? 'text-[#0F766E] hover:bg-[#F0FDF4]'
+                : 'text-amber-300 hover:bg-amber-300/10'
+            }`}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
-      {/* Empty state (only shown when there are 0 live rooms) */}
+      {/* ── Live story strip ──────────────────────────────────────────── */}
+      {storyHosts.length > 0 && (
+        <section aria-label="Live hosts">
+          <div className="flex gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {storyHosts.map(({ host, room }) => (
+              <button
+                key={host.uid}
+                type="button"
+                onClick={() => onOpenUserProfile(host)}
+                className="flex w-[62px] shrink-0 flex-col items-center gap-1 focus-visible:outline-none"
+                title={`${host.displayName} is live in ${room.title}`}
+              >
+                <span
+                  className={`relative rounded-full bg-gradient-to-br p-[2px] ${
+                    isLight
+                      ? 'from-amber-300 via-[#10B981] to-teal-500'
+                      : 'from-amber-300 via-amber-500 to-yellow-200 shadow-[0_0_16px_rgba(245,185,63,0.35)]'
+                  }`}
+                >
+                  <span
+                    className={`block rounded-full p-[2px] ${
+                      isLight ? 'bg-[#FFFDF7]' : 'bg-[#0B0D14]'
+                    }`}
+                  >
+                    <Avatar
+                      name={host.displayName}
+                      color={host.avatarColor}
+                      src={host.avatarUrl}
+                      size="lg"
+                    />
+                  </span>
+                  <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-rose-500 px-1.5 py-px text-[8px] font-black text-white ring-1 ring-white/70">
+                    + Live
+                  </span>
+                </span>
+                <span
+                  className={`mt-1.5 w-full truncate text-center text-[10px] font-medium ${
+                    isLight ? 'text-slate-600' : 'text-slate-300'
+                  }`}
+                >
+                  {host.displayName.split(' ')[0]}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ── Empty state ───────────────────────────────────────────────── */}
       {rooms.length === 0 && (
-        <section className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-[linear-gradient(160deg,rgba(32,20,64,0.55),rgba(17,20,32,0.98)_55%,rgba(10,24,40,0.9))] p-7 text-center">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 left-1/2 h-48 w-[420px] -translate-x-1/2 rounded-full bg-gradient-to-r from-violet-600/25 via-fuchsia-500/12 to-sky-500/25 blur-3xl"
-          />
-          <span className="relative mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 via-fuchsia-600 to-sky-500 text-white shadow-[0_18px_42px_-16px_rgba(139,92,246,0.95)] ring-1 ring-white/20">
-            <Radio className="w-6 h-6" />
+        <section
+          className={`relative overflow-hidden rounded-3xl border p-7 text-center ${
+            isLight
+              ? 'border-[#EAE5D9] bg-[#FFFDF7]'
+              : 'border-white/[0.08] bg-[#101218]'
+          }`}
+        >
+          <span
+            className={`relative mx-auto flex h-14 w-14 items-center justify-center rounded-2xl text-white ring-1 ring-white/20 ${
+              isLight
+                ? 'bg-gradient-to-br from-[#10B981] to-[#0F766E] shadow-[0_18px_42px_-16px_rgba(16,185,129,0.8)]'
+                : 'bg-gradient-to-br from-amber-300 to-yellow-500 text-[#241804] shadow-[0_18px_42px_-16px_rgba(245,185,63,0.8)]'
+            }`}
+          >
+            <Radio className="h-6 w-6" />
           </span>
-          <h2 className="relative mt-4 font-display text-xl font-bold text-white">
+          <h2
+            className={`relative mt-4 font-display text-xl font-bold ${
+              isLight ? 'text-slate-800' : 'text-white'
+            }`}
+          >
             No live rooms right now
           </h2>
-          <p className="relative mt-1.5 text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
+          <p
+            className={`relative mx-auto mt-1.5 max-w-md text-xs leading-relaxed ${
+              isLight ? 'text-slate-500' : 'text-slate-400'
+            }`}
+          >
             Be the first one to go live and start the conversation.
           </p>
           <div className="relative mt-4 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={onOpenGoLive}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-sky-500 hover:from-violet-500 hover:via-indigo-500 hover:to-sky-400 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-[0_16px_34px_-20px_rgba(99,102,241,0.95)] active:scale-[0.98] transition-transform"
+              className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition-transform active:scale-[0.98] ${
+                isLight
+                  ? 'bg-gradient-to-r from-[#10B981] to-[#0F766E] shadow-[0_16px_34px_-20px_rgba(16,185,129,0.95)]'
+                  : 'bg-gradient-to-r from-amber-300 to-yellow-500 text-[#241804] shadow-[0_16px_34px_-20px_rgba(245,185,63,0.95)]'
+              }`}
             >
-              <Radio className="w-4 h-4" />
+              <Radio className="h-4 w-4" />
               <span>Start First Live Room</span>
             </button>
           </div>
         </section>
       )}
 
-      {/* Hero Featured Live Spotlight */}
+      {/* ── Featured live card ────────────────────────────────────────── */}
       {featuredRoom && featuredHost && !normalizedQuery && selectedCategory === 'All' && (
         <section aria-label="Featured live broadcast">
-          <div className="theme-dark-stage relative rounded-3xl bg-gradient-to-br from-[#151A2B] via-[#111420] to-[#0D101A] border border-white/10 overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch shadow-[0_36px_80px_-52px_rgba(56,189,248,0.55)]">
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/50 to-transparent" />
-            <div className="lg:col-span-7 relative min-h-[240px] sm:min-h-[300px] lg:min-h-[340px]">
+          <div
+            className={`relative overflow-hidden rounded-[26px] border bg-[#0D1018] ${
+              isLight
+                ? 'border-[#E6D9B8] shadow-[0_30px_70px_-46px_rgba(16,185,129,0.55)]'
+                : 'border-amber-300/25 shadow-[0_30px_70px_-46px_rgba(245,185,63,0.55)]'
+            }`}
+          >
+            <div className="relative h-44 sm:h-52">
               <MediaImage
                 src={featuredRoom.thumbnailUrl}
                 alt={featuredRoom.title}
                 fallbackGradient={featuredRoom.fallbackGradient}
                 fallbackTitle={featuredRoom.title}
-                className="w-full h-full object-cover lg:absolute lg:inset-0"
+                className="h-full w-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D14] via-black/30 to-transparent" />
-              <div className="absolute top-4 left-4 flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-rose-600 to-violet-600 px-2.5 py-1 text-xs font-semibold text-white ring-1 ring-white/20 shadow-[0_8px_20px_-10px_rgba(244,63,94,0.9)]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-white live-dot" aria-hidden="true" />
-                  <span>Featured Live</span>
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0D1018] via-[#0D1018]/35 to-transparent" />
+              <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-600 to-rose-500 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-white ring-1 ring-white/20">
+                  <span className="live-dot h-1.5 w-1.5 rounded-full bg-white" />
+                  Featured Live
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-black/65 backdrop-blur-sm px-2.5 py-1 text-xs font-mono tabular-nums text-slate-100">
-                  <Eye className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
-                  <span>{featuredRoom.viewerCount.toLocaleString()} watching</span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/95 px-2.5 py-1 text-[9px] font-bold tabular-nums text-white">
+                  <Eye className="h-3 w-3" aria-hidden="true" />
+                  {formatCompactNumber(featuredRoom.viewerCount)} watching
                 </span>
+              </div>
+              {/* Golden audio-wave accent */}
+              <div className="absolute right-4 top-4 flex h-8 items-end gap-[3px]" aria-hidden="true">
+                {[10, 18, 26, 14, 22, 30, 16, 24, 12].map((h, i) => (
+                  <span
+                    key={i}
+                    className={`w-[3px] rounded-full ${
+                      isLight ? 'bg-amber-300/90' : 'bg-amber-300'
+                    } animate-pulse`}
+                    style={{ height: h, animationDelay: `${i * 90}ms` }}
+                  />
+                ))}
               </div>
             </div>
 
-            <div className="lg:col-span-5 p-6 sm:p-7 flex flex-col justify-between gap-6">
-              <div className="space-y-4">
-                <div className="flex items-center gap-2 text-xs text-slate-400">
-                  <span>{featuredRoom.category}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    {featuredRoom.mode === 'MULTI_GUEST'
-                      ? 'Multi-Guest Room'
-                      : featuredRoom.mode === 'AUDIO'
-                      ? 'Audio Board'
-                      : 'Video Live'}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums">{featuredRoom.startedAtLabel}</span>
-                </div>
+            <div className="relative -mt-9 space-y-3 p-4">
+              <h2 className="font-display text-[17px] font-black leading-snug text-white sm:text-xl">
+                {featuredRoom.title}
+              </h2>
 
-                <h1 className="font-display text-2xl sm:text-3xl font-bold text-gradient leading-tight">
-                  {featuredRoom.title}
-                </h1>
-
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  {featuredRoom.description}
-                </p>
-
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => onOpenUserProfile(featuredHost)}
-                  className="inline-flex items-center gap-3 pt-1 text-left group"
+                  className="group flex min-w-0 items-center gap-2 text-left"
                 >
                   <Avatar
                     name={featuredHost.displayName}
                     color={featuredHost.avatarColor}
-                    size="md"
+                    src={featuredHost.avatarUrl}
+                    size="sm"
                     isLiveRing
                   />
-                  <div>
-                    <p className="text-sm font-semibold text-white group-hover:text-sky-300 transition-colors">
-                      {featuredHost.displayName}
-                    </p>
-                    <p className="text-xs text-slate-400">
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1 text-xs font-semibold text-white transition-colors group-hover:text-amber-200">
+                      <span className="truncate">{featuredHost.displayName}</span>
+                      <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-label="Verified host" />
+                    </span>
+                    <span className="block truncate text-[10px] text-slate-400">
                       @{featuredHost.username} · {featuredHost.country}
-                    </p>
-                  </div>
+                    </span>
+                  </span>
                 </button>
+
+                {featuredGuests.length > 0 && (
+                  <div className="flex shrink-0 items-center pr-1" aria-label="Guests on stage">
+                    {featuredGuests.map((g, i) => (
+                      <span
+                        key={g.uid}
+                        className={`rounded-full ring-2 ring-[#0D1018] ${i > 0 ? '-ml-2' : ''}`}
+                      >
+                        <Avatar name={g.name} color={g.color} size="xs" />
+                      </span>
+                    ))}
+                    <span className="ml-1 text-[9px] font-semibold text-slate-400">
+                      +{featuredGuests.length}
+                    </span>
+                  </div>
+                )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/[0.07]">
-                <div className="flex items-center gap-2 text-xs text-slate-300">
-                  <Users className="w-4 h-4 text-sky-400" aria-hidden="true" />
-                  <span>Up to 8 multi-guest seats</span>
-                </div>
-
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+                <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-300">
+                  {featuredRoom.mode === 'VIDEO' ? (
+                    <Video className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                  ) : (
+                    <Users className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                  )}
+                  Up to {featuredSeats} multi-guest seats
+                </span>
                 <button
                   type="button"
                   onClick={() => onJoinRoom(featuredRoom)}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-sky-500 hover:from-violet-500 hover:via-indigo-500 hover:to-sky-400 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-[0_16px_34px_-20px_rgba(99,102,241,0.95)] ring-1 ring-white/15 transition-all active:scale-[0.98] whitespace-nowrap shrink-0"
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-all active:scale-[0.98] ${
+                    isLight
+                      ? 'bg-[#10B981] text-white shadow-[0_14px_28px_-16px_rgba(16,185,129,0.9)] hover:bg-emerald-500'
+                      : 'bg-gradient-to-r from-amber-300 to-yellow-500 text-[#241804] shadow-[0_14px_28px_-16px_rgba(245,185,63,0.9)] hover:brightness-110'
+                  }`}
                 >
-                  <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-                  <span>Watch Live</span>
+                  <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  Watch Live
                 </button>
               </div>
             </div>
@@ -258,42 +537,40 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         </section>
       )}
 
-      {/* Category & Mode Filters */}
+      {/* ── Filters + room grid ───────────────────────────────────────── */}
       {rooms.length > 0 && (
         <>
-          <section aria-label="Room filters" className="space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h2 className="font-display text-lg font-semibold text-white flex items-center gap-2.5">
-                <span className="h-4 w-1 rounded-full bg-gradient-to-b from-sky-400 to-violet-500" />
-                Live Rooms
+          <section aria-label="Room filters" className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                className={`flex items-center gap-2 font-display text-base font-bold ${
+                  isLight ? 'text-[#0F766E]' : 'text-amber-100'
+                }`}
+              >
+                <span
+                  className={`h-4 w-1 rounded-full ${
+                    isLight
+                      ? 'bg-gradient-to-b from-[#10B981] to-[#0F766E]'
+                      : 'bg-gradient-to-b from-amber-300 to-yellow-600'
+                  }`}
+                />
+                {sectionTitle}
               </h2>
-
-              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#111420] border border-white/[0.08] self-start sm:self-auto">
-                {(
-                  [
-                    { id: 'ALL', label: 'All Modes' },
-                    { id: 'VIDEO', label: 'Video' },
-                    { id: 'AUDIO', label: 'Audio' },
-                    { id: 'MULTI_GUEST', label: '8-Seat Multi' },
-                  ] as const
-                ).map((modeTab) => (
-                  <button
-                    key={modeTab.id}
-                    type="button"
-                    onClick={() => onSelectMode(modeTab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      selectedMode === modeTab.id
-                        ? 'bg-gradient-to-r from-violet-600 to-sky-500 text-white shadow-[0_8px_20px_-12px_rgba(99,102,241,0.9)]'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {modeTab.label}
-                  </button>
-                ))}
-              </div>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className={`inline-flex items-center gap-1 text-[11px] font-semibold transition-colors ${
+                  isLight
+                    ? 'text-[#0F766E] hover:text-[#10B981]'
+                    : 'text-amber-300 hover:text-amber-200'
+                }`}
+              >
+                {isLight ? 'See All' : 'View All'}
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             </div>
 
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {ROOM_CATEGORIES.map((category) => {
                 const active = selectedCategory === category;
                 return (
@@ -301,10 +578,15 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     key={category}
                     type="button"
                     onClick={() => onSelectCategory(category)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[38px] ${
+                    aria-pressed={active}
+                    className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[11px] font-semibold transition-colors ${
                       active
-                        ? 'bg-white text-[#08090E] font-semibold'
-                        : 'bg-[#111420] text-slate-300 border border-white/[0.08] hover:border-white/20 hover:text-white'
+                        ? isLight
+                          ? 'border-transparent bg-[#0F766E] text-white shadow-[0_10px_22px_-14px_rgba(15,118,110,0.9)]'
+                          : 'border-transparent bg-gradient-to-r from-amber-300 to-yellow-500 text-[#241804] shadow-[0_0_18px_rgba(245,185,63,0.35)]'
+                        : isLight
+                          ? 'border-[#E7E2D6] bg-[#FFFDF7] text-slate-600 hover:border-[#10B981]/45'
+                          : 'border-white/10 bg-[#12141C] text-slate-300 hover:border-amber-300/35 hover:text-white'
                     }`}
                   >
                     {category}
@@ -312,39 +594,82 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 );
               })}
             </div>
+
+            {(showFilters || selectedMode !== 'ALL') && (
+              <div className="flex flex-wrap gap-1.5">
+                {MODE_TABS.map((tab) => {
+                  const active = selectedMode === tab.id;
+                  const Icon = tab.icon;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => onSelectMode(tab.id)}
+                      aria-pressed={active}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                        active
+                          ? isLight
+                            ? 'border-[#10B981]/50 bg-[#F0FDF4] text-[#0F766E]'
+                            : 'border-amber-300/45 bg-amber-300/10 text-amber-200'
+                          : isLight
+                            ? 'border-[#E7E2D6] bg-transparent text-slate-500'
+                            : 'border-white/10 text-slate-400'
+                      }`}
+                    >
+                      <Icon className="h-3 w-3" aria-hidden="true" />
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
-          {/* Filtered Live Rooms Grid */}
           <section aria-label="Active live rooms">
             {visibleRooms.length === 0 ? (
-              <div className="rounded-2xl bg-[#111420] border border-white/[0.08] p-10 text-center space-y-3">
-                <p className="font-display text-base font-semibold text-white">
+              <div
+                className={`space-y-3 rounded-2xl border p-10 text-center ${
+                  isLight
+                    ? 'border-[#EAE5D9] bg-[#FFFDF7]'
+                    : 'border-white/[0.08] bg-[#101218]'
+                }`}
+              >
+                <p
+                  className={`font-display text-base font-semibold ${
+                    isLight ? 'text-slate-800' : 'text-white'
+                  }`}
+                >
                   No live rooms match your current filter
                 </p>
-                <p className="text-sm text-slate-400 max-w-md mx-auto">
+                <p
+                  className={`mx-auto max-w-md text-sm ${
+                    isLight ? 'text-slate-500' : 'text-slate-400'
+                  }`}
+                >
                   Reset the category or search query to explore all active rooms.
                 </p>
                 <button
                   type="button"
-                  onClick={() => {
-                    onSelectCategory('All');
-                    onSelectMode('ALL');
-                    onSearchChange('');
-                  }}
-                  className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium transition-colors"
+                  onClick={resetFilters}
+                  className={`rounded-xl px-4 py-2 text-xs font-semibold text-white transition-colors ${
+                    isLight
+                      ? 'bg-[#0F766E] hover:bg-[#10B981]'
+                      : 'bg-gradient-to-r from-amber-300 to-yellow-500 text-[#241804] hover:brightness-110'
+                  }`}
                 >
                   Show All Live Rooms
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4">
                 {visibleRooms.map((room) => (
-                  <RoomCard
+                  <RoomTile
                     key={room.roomId}
                     room={room}
                     host={getHost(room.hostUid)}
-                    onJoinRoom={onJoinRoom}
-                    onOpenHostProfile={onOpenUserProfile}
+                    isLight={isLight}
+                    onJoin={onJoinRoom}
+                    onOpenHost={onOpenUserProfile}
                   />
                 ))}
               </div>
@@ -352,7 +677,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           </section>
         </>
       )}
-
     </div>
   );
 };
