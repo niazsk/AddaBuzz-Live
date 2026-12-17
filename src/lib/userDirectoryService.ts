@@ -183,12 +183,31 @@ export async function searchUsers(
 /**
  * Mirrors the signed-in user's Firestore profile into the Supabase
  * directory. `uid` may only differ from the caller for admins.
+ *
+ * Repeated calls are collapsed: profile writes often fire several mirrors
+ * in a row, and each one costs Firestore reads + Supabase egress. One sync
+ * per user per 15s (plus in-flight de-duplication) is plenty.
  */
+const SYNC_COOLDOWN_MS = 15_000;
+const lastSyncAt = new Map<string, number>();
+const inFlightSync = new Map<string, Promise<void>>();
+
 export async function syncUserDirectory(uid?: string): Promise<void> {
-  await requestJson<{ ok?: boolean }>('/api/users/sync', {
+  const key = uid ?? 'self';
+  const pending = inFlightSync.get(key);
+  if (pending) return pending;
+  const last = lastSyncAt.get(key);
+  if (last !== undefined && Date.now() - last < SYNC_COOLDOWN_MS) return;
+
+  lastSyncAt.set(key, Date.now());
+  const run = requestJson<{ ok?: boolean }>('/api/users/sync', {
     method: 'POST',
     body: JSON.stringify(uid ? { uid } : {}),
-  });
+  })
+    .then(() => undefined)
+    .finally(() => inFlightSync.delete(key));
+  inFlightSync.set(key, run);
+  return run;
 }
 
 export function isUserDirectoryIssue(err: unknown): boolean {

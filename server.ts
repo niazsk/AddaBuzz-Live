@@ -444,6 +444,70 @@ async function startServer() {
     // rows by a Postgres trigger (supabase/migrations/20261210000000_users.sql).
     const USER_LIMIT_REACHED = /USER_LIMIT_REACHED/i;
 
+    // ── Egress guards ────────────────────────────────────────────────────
+    // Never ship whole rows to the app: list only the columns the client
+    // actually maps. Keeps payloads (and Supabase egress) small.
+    const USER_PUBLIC_COLUMNS = [
+      'uid',
+      'platform_id',
+      'username',
+      'display_name',
+      'bio',
+      'country',
+      'gender',
+      'account_type',
+      'avatar_color',
+      'cover_gradient',
+      'avatar_url',
+      'cover_url',
+      'followers_count',
+      'following_count',
+      'visitors_count',
+      'is_online',
+      'show_presence',
+      'last_active_label',
+      'is_new_creator',
+      'is_suspended',
+      'is_host',
+      'super_agent_uid',
+      'host_agency_uid',
+      'frame_id',
+      'name_frame_id',
+      'owned_frame_ids',
+      'owned_name_frame_ids',
+    ].join(',');
+    const USER_LOOKUP_COLUMNS = `${USER_PUBLIC_COLUMNS},firestore_updated_at`;
+    const CONVERSATION_COLUMNS =
+      'id, user_one_id, user_two_id, last_message_text, last_message_at, last_sender_id, unread_count_one, unread_count_two, created_at, updated_at';
+    const MESSAGE_COLUMNS_BASE =
+      'id, conversation_id, sender_id, receiver_id, content, message_type, media_url, is_read, read_at, created_at';
+    const MESSAGE_COLUMNS_GIFT =
+      'gift_id, gift_name, gift_currency, gift_amount, gift_recipient_uid, gift_recipient_name, gift_recipient_diamonds';
+    const FM_BOARD_COLUMNS =
+      'game_type, round_id, seq, config_version, phase, phase_ends_at, result_fruit_id, recent_results, leader_uid, leader_lease_until';
+    const FM_BET_COLUMNS =
+      'bet_id, round_id, uid, username, fruit_id, stake, multiplier, status, payout, debit_ref, credit_ref, idempotency_key, created_at, settled_at';
+    const GF_BOARD_COLUMNS =
+      'game_type, round_id, seq, config_version, phase, phase_ends_at, seat_cards, seat_cats, winner_seat, recent_results, leader_uid, leader_lease_until';
+    const GF_BET_COLUMNS =
+      'bet_id, round_id, uid, username, seat, stake, status, payout, debit_ref, credit_ref, idempotency_key, created_at, settled_at';
+
+    /** Tiny per-process TTL cache for repeated read endpoints. */
+    const makeTtlCache = <T,>(ttlMs: number) => {
+      let at = 0;
+      let value: T | undefined;
+      return {
+        get(): T | undefined {
+          return value !== undefined && Date.now() - at < ttlMs ? value : undefined;
+        },
+        set(next: T): T {
+          at = Date.now();
+          value = next;
+          return next;
+        },
+      };
+    };
+
     const isMissingUsersTable = (error: {
       code?: string;
       message?: string;
@@ -566,12 +630,15 @@ async function startServer() {
       return upsertDirectoryUser(sb, doc);
     };
 
+    const capacityCache = makeTtlCache<Awaited<ReturnType<typeof readUserCapacity>>>(5_000);
+
     app.get('/api/users/capacity', async (_req, res) => {
       const sb = getDmSupabase();
       if (!sb) return userDirectoryUnavailable(res, 'Supabase is not configured.');
       try {
-        const capacity = await readUserCapacity(sb);
+        const capacity = capacityCache.get() ?? (await readUserCapacity(sb));
         if (!capacity) return userDirectoryUnavailable(res);
+        capacityCache.set(capacity);
         res.json(capacity);
       } catch (err) {
         console.error('[users] capacity failed:', err);
@@ -596,19 +663,19 @@ async function startServer() {
         const { data, error } = /^\d+$/.test(raw)
           ? await sb
               .from('users')
-              .select('*')
+              .select(USER_LOOKUP_COLUMNS)
               .eq('platform_id', raw)
               .maybeSingle()
           : await sb
               .from('users')
-              .select('*')
+              .select(USER_LOOKUP_COLUMNS)
               .eq('username', raw.toLowerCase())
               .maybeSingle();
         if (error) {
           if (isMissingUsersTable(error)) return userDirectoryUnavailable(res);
           throw error;
         }
-        row = (data as Record<string, unknown> | null) ?? null;
+        row = (data as unknown as Record<string, unknown> | null) ?? null;
 
         // Re-read from Firestore when the replica is unknown or stale, so a
         // freshly renamed / promoted user is found immediately.
@@ -630,14 +697,14 @@ async function startServer() {
           await upsertDirectoryUser(sb, fresh);
           const { data: refreshed, error: refreshError } = await sb
             .from('users')
-            .select('*')
+            .select(USER_LOOKUP_COLUMNS)
             .eq('uid', fresh.uid)
             .maybeSingle();
           if (refreshError) {
             if (isMissingUsersTable(refreshError)) return userDirectoryUnavailable(res);
             throw refreshError;
           }
-          row = (refreshed as Record<string, unknown> | null) ?? null;
+          row = (refreshed as unknown as Record<string, unknown> | null) ?? null;
         }
 
         if (!row) {
@@ -682,7 +749,7 @@ async function startServer() {
       try {
         const { data, error } = await sb
           .from('users')
-          .select('*')
+          .select(USER_PUBLIC_COLUMNS)
           .eq('is_suspended', false)
           .or(
             `username.ilike.%${term}%,display_name.ilike.%${term}%,platform_id.ilike.%${term}%`
@@ -694,7 +761,7 @@ async function startServer() {
           if (isMissingUsersTable(error)) return userDirectoryUnavailable(res);
           throw error;
         }
-        const rows = (data ?? []) as Record<string, unknown>[];
+        const rows = (data ?? []) as unknown as Record<string, unknown>[];
         res.json({
           users: rows.map((row) => rowToPublicProfile(row as never)),
           page,
@@ -720,7 +787,7 @@ async function startServer() {
         }
         const { data, error } = await sb
           .from('users')
-          .select('*')
+          .select(USER_PUBLIC_COLUMNS)
           .eq('uid', uid)
           .maybeSingle();
         if (error) {
@@ -817,7 +884,7 @@ async function startServer() {
     const getConversationRow = async (sb: SupabaseClient, id: string) => {
       const { data, error } = await sb
         .from('conversations')
-        .select('*')
+        .select('id, user_one_id, user_two_id')
         .eq('id', id)
         .maybeSingle();
       if (error) throw error;
@@ -840,9 +907,10 @@ async function startServer() {
       if (!sb) return dmUnavailable(res);
       const { data, error } = await sb
         .from('conversations')
-        .select('*')
+        .select(CONVERSATION_COLUMNS)
         .or(`user_one_id.eq.${uid},user_two_id.eq.${uid}`)
-        .order('last_message_at', { ascending: false, nullsFirst: false });
+        .order('last_message_at', { ascending: false, nullsFirst: false })
+        .limit(200);
       if (error) {
         res.status(500).json({ error: error.message });
         return;
@@ -869,7 +937,7 @@ async function startServer() {
           { user_one_id: userOne, user_two_id: userTwo },
           { onConflict: 'user_one_id,user_two_id' }
         )
-        .select()
+        .select(CONVERSATION_COLUMNS)
         .single();
       if (error) {
         res.status(500).json({ error: error.message });
@@ -890,16 +958,25 @@ async function startServer() {
           res.status(403).json({ error: 'Not a conversation participant.' });
           return;
         }
-        let query = sb
-          .from('messages')
-          .select('*')
-          .eq('conversation_id', req.params.id)
-          .order('created_at', { ascending: true });
         const before = typeof req.query.before === 'string' ? req.query.before : '';
-        if (before) query = query.lt('created_at', before);
         const limit = Number(req.query.limit);
-        if (Number.isFinite(limit) && limit > 0) query = query.limit(Math.min(limit, 200));
-        const { data, error } = await query;
+        const capped =
+          Number.isFinite(limit) && limit > 0 ? Math.min(limit, 200) : 200;
+        const runMessagesQuery = (columns: string) => {
+          let query = sb
+            .from('messages')
+            .select(columns)
+            .eq('conversation_id', req.params.id)
+            .order('created_at', { ascending: true });
+          if (before) query = query.lt('created_at', before);
+          return query.limit(capped);
+        };
+        let { data, error } = await runMessagesQuery(
+          `${MESSAGE_COLUMNS_BASE}, ${MESSAGE_COLUMNS_GIFT}`
+        );
+        if (error && isMissingGiftColumnError(error)) {
+          ({ data, error } = await runMessagesQuery(MESSAGE_COLUMNS_BASE));
+        }
         if (error) {
           res.status(500).json({ error: error.message });
           return;
@@ -1010,7 +1087,11 @@ async function startServer() {
           sb
             .from('messages')
             .insert(extra ? { ...baseRow, ...extra } : baseRow)
-            .select()
+            .select(
+              extra
+                ? `${MESSAGE_COLUMNS_BASE}, ${MESSAGE_COLUMNS_GIFT}`
+                : MESSAGE_COLUMNS_BASE
+            )
             .single();
 
         let inserted = giftColumns ? await insertRow(giftColumns) : await insertRow();
@@ -1088,7 +1169,7 @@ async function startServer() {
           .from('conversations')
           .update(patch)
           .eq('id', conv!.id)
-          .select()
+          .select(CONVERSATION_COLUMNS)
           .single();
         if (error) {
           res.status(500).json({ error: error.message });
@@ -1201,9 +1282,20 @@ async function startServer() {
       return FM_FRUITS[FM_FRUITS.length - 1].id;
     };
 
+    let fmNextPollAt = 0;
+    let fmBusy = false;
+    let fmBetsPolledAt = 0;
+    let fmBetsRound = '';
+
     const fmTick = async () => {
       const sb = getDmSupabase();
-      if (!sb) return;
+      if (!sb || fmBusy) return;
+      const now = Date.now();
+      // Adaptive polling: re-read the board only around phase boundaries
+      // instead of 2.5 Supabase queries every second (which flooded logs).
+      if (now < fmNextPollAt) return;
+      fmNextPollAt = now + 1_000;
+      fmBusy = true;
       try {
         if (!fmEnsured) {
           await sb.rpc('fm_ensure_board', {
@@ -1216,61 +1308,67 @@ async function startServer() {
         }
         const { data: board, error } = await sb
           .from('fruit_manor_boards')
-          .select('*')
+          .select(FM_BOARD_COLUMNS)
           .eq('game_type', 'fruit_manor')
           .maybeSingle();
         if (error || !board) return;
 
-        const now = Date.now();
-        const claimed = await sb.rpc('fm_claim_leadership', {
-          p_uid: FM_SERVER_ID,
-          p_lease_ms: FM_LEASE_MS,
-        });
-        if (claimed && now >= Number(board.phase_ends_at) + 250) {
-          const phase = String(board.phase);
-          let patch: Record<string, unknown> | null = null;
-          const recent = Array.isArray(board.recent_results) ? board.recent_results : [];
-          if (phase === 'SCHEDULED') {
-            patch = { phase: 'OPEN', phaseEndsAt: now + FM_PHASE_MS.OPEN, recentResults: recent };
-          } else if (phase === 'OPEN') {
-            patch = { phase: 'LOCKED', phaseEndsAt: now + FM_PHASE_MS.LOCKED, recentResults: recent };
-          } else if (phase === 'LOCKED') {
-            patch = {
-              phase: 'DRAWN',
-              resultFruitId: drawFmFruit(),
-              phaseEndsAt: now + FM_PHASE_MS.DRAWN,
-              recentResults: recent,
-            };
-          } else if (phase === 'DRAWN') {
-            patch = { phase: 'SETTLING', phaseEndsAt: now + FM_PHASE_MS.SETTLING, recentResults: recent };
-          } else if (phase === 'SETTLING') {
-            patch = { phase: 'SETTLED', phaseEndsAt: now + FM_PHASE_MS.SETTLED, recentResults: recent };
-          } else if (phase === 'SETTLED' || phase === 'VOIDED') {
-            const nextRecent = recent.slice();
-            if (phase === 'SETTLED' && board.result_fruit_id) {
-              nextRecent.unshift({
-                roundId: board.round_id,
-                seq: board.seq,
-                fruitId: board.result_fruit_id,
-              });
+        const phaseEndsAt = Number(board.phase_ends_at) || 0;
+        fmNextPollAt = Math.min(now + 5_000, Math.max(now + 800, phaseEndsAt + 300));
+
+        if (now >= phaseEndsAt + 250) {
+          const claimed = await sb.rpc('fm_claim_leadership', {
+            p_uid: FM_SERVER_ID,
+            p_lease_ms: FM_LEASE_MS,
+          });
+          if (!claimed.error && claimed.data === true) {
+            const phase = String(board.phase);
+            let patch: Record<string, unknown> | null = null;
+            const recent = Array.isArray(board.recent_results) ? board.recent_results : [];
+            if (phase === 'SCHEDULED') {
+              patch = { phase: 'OPEN', phaseEndsAt: now + FM_PHASE_MS.OPEN, recentResults: recent };
+            } else if (phase === 'OPEN') {
+              patch = { phase: 'LOCKED', phaseEndsAt: now + FM_PHASE_MS.LOCKED, recentResults: recent };
+            } else if (phase === 'LOCKED') {
+              patch = {
+                phase: 'DRAWN',
+                resultFruitId: drawFmFruit(),
+                phaseEndsAt: now + FM_PHASE_MS.DRAWN,
+                recentResults: recent,
+              };
+            } else if (phase === 'DRAWN') {
+              patch = { phase: 'SETTLING', phaseEndsAt: now + FM_PHASE_MS.SETTLING, recentResults: recent };
+            } else if (phase === 'SETTLING') {
+              patch = { phase: 'SETTLED', phaseEndsAt: now + FM_PHASE_MS.SETTLED, recentResults: recent };
+            } else if (phase === 'SETTLED' || phase === 'VOIDED') {
+              const nextRecent = recent.slice();
+              if (phase === 'SETTLED' && board.result_fruit_id) {
+                nextRecent.unshift({
+                  roundId: board.round_id,
+                  seq: board.seq,
+                  fruitId: board.result_fruit_id,
+                });
+              }
+              const seq = Number(board.seq) + 1;
+              patch = {
+                roundId: `FM-${seq}`,
+                seq,
+                phase: 'SCHEDULED',
+                phaseEndsAt: now + FM_PHASE_MS.SCHEDULED,
+                resultFruitId: null,
+                recentResults: nextRecent.slice(0, 30),
+              };
             }
-            const seq = Number(board.seq) + 1;
-            patch = {
-              roundId: `FM-${seq}`,
-              seq,
-              phase: 'SCHEDULED',
-              phaseEndsAt: now + FM_PHASE_MS.SCHEDULED,
-              resultFruitId: null,
-              recentResults: nextRecent.slice(0, 30),
-            };
-          }
-          if (patch) {
-            await sb.rpc('fm_advance_board', {
-              p_uid: FM_SERVER_ID,
-              p_expected_round_id: board.round_id,
-              p_expected_phase: phase,
-              p_patch: patch,
-            });
+            if (patch) {
+              await sb.rpc('fm_advance_board', {
+                p_uid: FM_SERVER_ID,
+                p_expected_round_id: board.round_id,
+                p_expected_phase: phase,
+                p_patch: patch,
+              });
+              // Re-read soon to pick up the authoritative new phase.
+              fmNextPollAt = now + 800;
+            }
           }
         }
 
@@ -1292,39 +1390,56 @@ async function startServer() {
           fmBoardCache = boardKey;
           broadcastFm({ type: 'board', row: board });
         }
-        const { data: bets } = await sb
-          .from('fruit_manor_bets')
-          .select('*')
-          .eq('round_id', board.round_id)
-          .order('created_at');
-        const betsKey = JSON.stringify(bets ?? []);
-        if (betsKey !== fmBetsCache.get(String(board.round_id))) {
-          fmBetsCache.set(String(board.round_id), betsKey);
-          broadcastFm({ type: 'bets', roundId: board.round_id, rows: bets ?? [] });
+        // Bets only change on user actions: poll them every few seconds or
+        // when the round changes, never on every tick.
+        if (fmBetsRound !== String(board.round_id) || now - fmBetsPolledAt >= 3_000) {
+          fmBetsRound = String(board.round_id);
+          fmBetsPolledAt = now;
+          const { data: bets } = await sb
+            .from('fruit_manor_bets')
+            .select(FM_BET_COLUMNS)
+            .eq('round_id', board.round_id)
+            .order('created_at');
+          const betsKey = JSON.stringify(bets ?? []);
+          if (betsKey !== fmBetsCache.get(String(board.round_id))) {
+            fmBetsCache.set(String(board.round_id), betsKey);
+            broadcastFm({ type: 'bets', roundId: board.round_id, rows: bets ?? [] });
+          }
         }
       } catch {
         /* retry on the next tick */
+      } finally {
+        fmBusy = false;
       }
     };
     setInterval(() => void fmTick(), 400);
     void fmTick();
+
+    const fmBoardApiCache = makeTtlCache<Record<string, unknown> | null>(2_000);
 
     app.get('/api/fruit-manor/board', async (req, res) => {
       const uid = await requireDmUid(req, res);
       if (!uid) return;
       const sb = getDmSupabase();
       if (!sb) return dmUnavailable(res);
+      const cached = fmBoardApiCache.get();
+      if (cached !== undefined) {
+        res.json({ board: cached });
+        return;
+      }
       const { data, error } = await sb
         .from('fruit_manor_boards')
-        .select('*')
+        .select(FM_BOARD_COLUMNS)
         .eq('game_type', 'fruit_manor')
         .maybeSingle();
       if (error) {
         res.status(500).json({ error: error.message });
         return;
       }
-      res.json({ board: data ?? null });
+      res.json({ board: fmBoardApiCache.set((data as Record<string, unknown> | null) ?? null) });
     });
+
+    const fmBetsApiCache = makeTtlCache<{ roundId: string; rows: unknown[] }>(2_000);
 
     app.get('/api/fruit-manor/bets', async (req, res) => {
       const uid = await requireDmUid(req, res);
@@ -1336,16 +1451,21 @@ async function startServer() {
         res.status(400).json({ error: 'Missing roundId.' });
         return;
       }
+      const cached = fmBetsApiCache.get();
+      if (cached && cached.roundId === roundId) {
+        res.json({ bets: cached.rows });
+        return;
+      }
       const { data, error } = await sb
         .from('fruit_manor_bets')
-        .select('*')
+        .select(FM_BET_COLUMNS)
         .eq('round_id', roundId)
         .order('created_at');
       if (error) {
         res.status(500).json({ error: error.message });
         return;
       }
-      res.json({ bets: data ?? [] });
+      res.json({ bets: fmBetsApiCache.set({ roundId, rows: data ?? [] }).rows });
     });
 
     app.post('/api/fruit-manor/bets/intent', async (req, res) => {
@@ -1488,9 +1608,21 @@ async function startServer() {
       return { seatCards, seatCats, winnerSeat };
     };
 
+    let gfNextPollAt = 0;
+    let gfBusy = false;
+    let gfConfigPolledAt = 0;
+    let gfBetsPolledAt = 0;
+    let gfBetsRound = '';
+
     const gfTick = async () => {
       const sb = getDmSupabase();
-      if (!sb) return;
+      if (!sb || gfBusy) return;
+      const now = Date.now();
+      // Adaptive polling: one board read around each phase boundary instead
+      // of 2.5 reads per second. Config/bets are polled far less often.
+      if (now < gfNextPollAt) return;
+      gfNextPollAt = now + 1_000;
+      gfBusy = true;
       try {
         if (!gfEnsured) {
           await sb.rpc('gf_ensure_board', {
@@ -1501,96 +1633,105 @@ async function startServer() {
           });
           gfEnsured = true;
         }
-        const { data: configRow } = await sb
-          .from('golden_flower_config')
-          .select('enabled, open_ms')
-          .eq('id', 'config')
-          .maybeSingle();
-        const config = {
-          enabled: configRow ? configRow.enabled !== false : true,
-          openMs: configRow ? Number(configRow.open_ms) || GF_OPEN_MS : GF_OPEN_MS,
-        };
-        const configKey = JSON.stringify(config);
-        if (configKey !== gfConfigCache) {
-          gfConfigCache = configKey;
-          broadcastGf({ type: 'config', config });
+        let config: { enabled: boolean; openMs: number } | null = null;
+        if (now - gfConfigPolledAt >= 5_000) {
+          gfConfigPolledAt = now;
+          const { data: configRow } = await sb
+            .from('golden_flower_config')
+            .select('enabled, open_ms')
+            .eq('id', 'config')
+            .maybeSingle();
+          config = {
+            enabled: configRow ? configRow.enabled !== false : true,
+            openMs: configRow ? Number(configRow.open_ms) || GF_OPEN_MS : GF_OPEN_MS,
+          };
+          const configKey = JSON.stringify(config);
+          if (configKey !== gfConfigCache) {
+            gfConfigCache = configKey;
+            broadcastGf({ type: 'config', config });
+          }
         }
 
         const { data: board, error } = await sb
           .from('golden_flower_boards')
-          .select('*')
+          .select(GF_BOARD_COLUMNS)
           .eq('game_type', 'golden_flower')
           .maybeSingle();
         if (error || !board) return;
 
-        const now = Date.now();
-        const claimed = await sb.rpc('gf_claim_leadership', {
-          p_uid: GF_SERVER_ID,
-          p_lease_ms: GF_LEASE_MS,
-        });
-        if (claimed && now >= Number(board.phase_ends_at) + 250) {
-          const phase = String(board.phase);
-          let patch: Record<string, unknown> | null = null;
-          if (!config.enabled) {
-            // Admin pause: void unfinished rounds, stop after settling.
-            if (phase === 'OPEN' || phase === 'LOCKED') {
-              patch = { phase: 'VOIDED', phaseEndsAt: now + GF_VOID_MS, winnerSeat: null };
-            } else if (phase === 'SETTLED') {
-              patch = { phase: 'VOIDED', phaseEndsAt: now + GF_VOID_MS };
+        const phaseEndsAt = Number(board.phase_ends_at) || 0;
+        gfNextPollAt = Math.min(now + 5_000, Math.max(now + 800, phaseEndsAt + 300));
+
+        if (now >= phaseEndsAt + 250) {
+          const claimed = await sb.rpc('gf_claim_leadership', {
+            p_uid: GF_SERVER_ID,
+            p_lease_ms: GF_LEASE_MS,
+          });
+          if (!claimed.error && claimed.data === true) {
+            const phase = String(board.phase);
+            let patch: Record<string, unknown> | null = null;
+            if (config && !config.enabled) {
+              // Admin pause: void unfinished rounds, stop after settling.
+              if (phase === 'OPEN' || phase === 'LOCKED') {
+                patch = { phase: 'VOIDED', phaseEndsAt: now + GF_VOID_MS, winnerSeat: null };
+              } else if (phase === 'SETTLED') {
+                patch = { phase: 'VOIDED', phaseEndsAt: now + GF_VOID_MS };
+              } else if (phase === 'DRAWN') {
+                patch = { phase: 'SETTLED', phaseEndsAt: now + GF_SETTLED_MS };
+              }
+            } else if (phase === 'OPEN') {
+              patch = { phase: 'LOCKED', phaseEndsAt: now + GF_LOCK_MS };
+            } else if (phase === 'LOCKED') {
+              const deal = gfDealRound();
+              patch = {
+                phase: 'DRAWN',
+                seatCards: deal.seatCards,
+                seatCats: deal.seatCats,
+                winnerSeat: deal.winnerSeat,
+                phaseEndsAt: now + GF_DRAW_MS,
+              };
             } else if (phase === 'DRAWN') {
               patch = { phase: 'SETTLED', phaseEndsAt: now + GF_SETTLED_MS };
+            } else if (phase === 'SETTLED' || phase === 'VOIDED') {
+              const recent = Array.isArray(board.recent_results) ? board.recent_results : [];
+              const nextRecent = recent.slice();
+              if (phase === 'SETTLED' && board.winner_seat !== null) {
+                nextRecent.unshift({
+                  roundId: board.round_id,
+                  seq: board.seq,
+                  seat: board.winner_seat,
+                });
+              }
+              const seq = Number(board.seq) + 1;
+              // Note: seatCards/seatCats/winnerSeat are cleared right after via
+              // gf_clear_cards — JSON null keys inside this patch are rejected
+              // by the deployed gf_advance_board.
+              patch = {
+                roundId: `GF-${seq}`,
+                seq,
+                phase: 'OPEN',
+                phaseEndsAt: now + (config?.openMs ?? GF_OPEN_MS),
+                recentResults: nextRecent.slice(0, 30),
+              };
             }
-          } else if (phase === 'OPEN') {
-            patch = { phase: 'LOCKED', phaseEndsAt: now + GF_LOCK_MS };
-          } else if (phase === 'LOCKED') {
-            const deal = gfDealRound();
-            patch = {
-              phase: 'DRAWN',
-              seatCards: deal.seatCards,
-              seatCats: deal.seatCats,
-              winnerSeat: deal.winnerSeat,
-              phaseEndsAt: now + GF_DRAW_MS,
-            };
-          } else if (phase === 'DRAWN') {
-            patch = { phase: 'SETTLED', phaseEndsAt: now + GF_SETTLED_MS };
-          } else if (phase === 'SETTLED' || phase === 'VOIDED') {
-            const recent = Array.isArray(board.recent_results) ? board.recent_results : [];
-            const nextRecent = recent.slice();
-            if (phase === 'SETTLED' && board.winner_seat !== null) {
-              nextRecent.unshift({
-                roundId: board.round_id,
-                seq: board.seq,
-                seat: board.winner_seat,
-              });
-            }
-            const seq = Number(board.seq) + 1;
-            // Note: seatCards/seatCats/winnerSeat are cleared right after via
-            // gf_clear_cards — JSON null keys inside this patch are rejected
-            // by the deployed gf_advance_board.
-            patch = {
-              roundId: `GF-${seq}`,
-              seq,
-              phase: 'OPEN',
-              phaseEndsAt: now + config.openMs,
-              recentResults: nextRecent.slice(0, 30),
-            };
-          }
-          if (patch) {
-            const advanced = await sb.rpc('gf_advance_board', {
-              p_uid: GF_SERVER_ID,
-              p_expected_round_id: board.round_id,
-              p_expected_phase: phase,
-              p_patch: patch,
-            });
-            if (
-              !advanced.error &&
-              advanced.data === true &&
-              (phase === 'SETTLED' || phase === 'VOIDED')
-            ) {
-              await sb.rpc('gf_clear_cards', {
+            if (patch) {
+              const advanced = await sb.rpc('gf_advance_board', {
                 p_uid: GF_SERVER_ID,
-                p_expected_round_id: patch.roundId,
+                p_expected_round_id: board.round_id,
+                p_expected_phase: phase,
+                p_patch: patch,
               });
+              if (
+                !advanced.error &&
+                advanced.data === true &&
+                (phase === 'SETTLED' || phase === 'VOIDED')
+              ) {
+                await sb.rpc('gf_clear_cards', {
+                  p_uid: GF_SERVER_ID,
+                  p_expected_round_id: patch.roundId,
+                });
+              }
+              gfNextPollAt = now + 800;
             }
           }
         }
@@ -1613,39 +1754,54 @@ async function startServer() {
           gfBoardCache = boardKey;
           broadcastGf({ type: 'board', row: board });
         }
-        const { data: bets } = await sb
-          .from('golden_flower_bets')
-          .select('*')
-          .eq('round_id', board.round_id)
-          .order('created_at');
-        const betsKey = JSON.stringify(bets ?? []);
-        if (betsKey !== gfBetsCache.get(String(board.round_id))) {
-          gfBetsCache.set(String(board.round_id), betsKey);
-          broadcastGf({ type: 'bets', roundId: board.round_id, rows: bets ?? [] });
+        if (gfBetsRound !== String(board.round_id) || now - gfBetsPolledAt >= 3_000) {
+          gfBetsRound = String(board.round_id);
+          gfBetsPolledAt = now;
+          const { data: bets } = await sb
+            .from('golden_flower_bets')
+            .select(GF_BET_COLUMNS)
+            .eq('round_id', board.round_id)
+            .order('created_at');
+          const betsKey = JSON.stringify(bets ?? []);
+          if (betsKey !== gfBetsCache.get(String(board.round_id))) {
+            gfBetsCache.set(String(board.round_id), betsKey);
+            broadcastGf({ type: 'bets', roundId: board.round_id, rows: bets ?? [] });
+          }
         }
       } catch {
         /* retry on the next tick */
+      } finally {
+        gfBusy = false;
       }
     };
     setInterval(() => void gfTick(), 400);
     void gfTick();
+
+    const gfBoardApiCache = makeTtlCache<Record<string, unknown> | null>(2_000);
 
     app.get('/api/golden-flower/board', async (req, res) => {
       const uid = await requireDmUid(req, res);
       if (!uid) return;
       const sb = getDmSupabase();
       if (!sb) return dmUnavailable(res);
+      const cached = gfBoardApiCache.get();
+      if (cached !== undefined) {
+        res.json({ board: cached });
+        return;
+      }
       const { data, error } = await sb
         .from('golden_flower_boards')
-        .select('*')
+        .select(GF_BOARD_COLUMNS)
         .eq('game_type', 'golden_flower')
         .maybeSingle();
       if (error) {
         res.status(500).json({ error: error.message });
         return;
       }
-      res.json({ board: data ?? null });
+      res.json({ board: gfBoardApiCache.set((data as Record<string, unknown> | null) ?? null) });
     });
+
+    const gfBetsApiCache = makeTtlCache<{ roundId: string; rows: unknown[] }>(2_000);
 
     app.get('/api/golden-flower/bets', async (req, res) => {
       const uid = await requireDmUid(req, res);
@@ -1657,16 +1813,21 @@ async function startServer() {
         res.status(400).json({ error: 'Missing roundId.' });
         return;
       }
+      const cached = gfBetsApiCache.get();
+      if (cached && cached.roundId === roundId) {
+        res.json({ bets: cached.rows });
+        return;
+      }
       const { data, error } = await sb
         .from('golden_flower_bets')
-        .select('*')
+        .select(GF_BET_COLUMNS)
         .eq('round_id', roundId)
         .order('created_at');
       if (error) {
         res.status(500).json({ error: error.message });
         return;
       }
-      res.json({ bets: data ?? [] });
+      res.json({ bets: gfBetsApiCache.set({ roundId, rows: data ?? [] }).rows });
     });
 
     app.get('/api/golden-flower/config', async (req, res) => {
