@@ -2352,7 +2352,9 @@ service cloud.firestore {
       // Wallet updates: the OR chain lives in walletUpdateAllowed(), where
       // the diff and the before/after snapshots are computed once per request
       // to stay well below Firestore's 1,000-expression evaluation budget.
-      allow update: if isVerifiedUser() &&
+      // Email verification is non-blocking in the app, so a signed-in owner
+      // may update their wallet; every value/delta check below still applies.
+      allow update: if isSignedIn() &&
         isValidId(uid) &&
         isValidWallet(incoming(), uid) &&
         incoming().uid == existing().uid &&
@@ -2372,7 +2374,7 @@ service cloud.firestore {
         // key prefix, so a request only evaluates the branch family it
         // belongs to. Every money branch binds the ledger amount to the
         // same-batch wallet delta: a receipt can never be minted on its own.
-        allow create: if isVerifiedUser() &&
+        allow create: if isSignedIn() &&
           isValidId(uid) &&
           isValidId(transactionId) &&
           isValidWalletTransaction(incoming(), transactionId, uid) && (
