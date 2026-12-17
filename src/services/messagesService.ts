@@ -1,5 +1,5 @@
 import { auth } from '../lib/firebase';
-import { apiUrl } from '../lib/apiBase';
+import { liveApiUrl } from '../lib/apiBase';
 import { assertCleanText } from '../lib/profanity';
 import type {
   Conversation,
@@ -65,7 +65,7 @@ type StreamEvent =
 async function dmFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const idToken = await auth.currentUser?.getIdToken();
   if (!idToken) throw new Error('Sign in required.');
-  const res = await fetch(apiUrl(path), {
+  const res = await fetch(liveApiUrl(path), {
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -110,7 +110,7 @@ function getStream(): StreamState {
           await sleepMs(2000);
           continue;
         }
-        const res = await fetch(apiUrl('/api/dm/events'), {
+        const res = await fetch(liveApiUrl('/api/dm/events'), {
           headers: { Authorization: `Bearer ${idToken}` },
           signal: created.controller.signal,
         });

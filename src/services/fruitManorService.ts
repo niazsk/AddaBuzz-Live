@@ -1,5 +1,5 @@
 import { auth } from '../lib/firebase';
-import { apiUrl } from '../lib/apiBase';
+import { liveApiUrl } from '../lib/apiBase';
 import { assertGamePlayAllowed } from '../lib/gamePlayLock';
 
 // ─────────────────────────────────────────────────────────────
@@ -125,7 +125,7 @@ function mapBet(row: BetRow): SharedBet {
 async function fmFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const idToken = await auth.currentUser?.getIdToken();
   if (!idToken) throw new Error('Sign in required.');
-  const res = await fetch(apiUrl(path), {
+  const res = await fetch(liveApiUrl(path), {
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -166,7 +166,7 @@ function getStream(): StreamState {
   void (async () => {
     const idToken = await auth.currentUser?.getIdToken();
     if (!idToken) return;
-    const res = await fetch(apiUrl('/api/fruit-manor/events'), {
+    const res = await fetch(liveApiUrl('/api/fruit-manor/events'), {
       headers: { Authorization: `Bearer ${idToken}` },
       signal: created.controller.signal,
     });
