@@ -95,6 +95,8 @@ async function startServer() {
           'https://addabuzz-live-usa.firebaseapp.com',
           // Vercel-hosted web/API origin.
           'https://addabuzz-live-api.vercel.app',
+          // Render-hosted live-state API (SSE, DM, game engines).
+          'https://addabuzz-live-620q.onrender.com',
           // Android WebView bundle origin (the APK loads the SPA from here).
           'https://appassets.androidplatform.net',
           process.env.APP_URL?.trim(),
