@@ -98,6 +98,7 @@ import {
 import { flushArcadeCredits } from './games/arcade/wallet';
 import { initFCMForUser, onForegroundMessage } from './lib/fcm';
 import { canActorTransitionRole } from './lib/rolePolicy';
+import { isRoomLiveNow } from './lib/roomLiveness';
 import { classifySyncError, subscribeSyncStatus, type SyncStatus } from './lib/sync';
 import {
   acceptFriendRequestDoc,
@@ -906,9 +907,10 @@ export default function App() {
   }, []);
 
   // Only rooms with a recent host heartbeat are truly live; stale/abandoned
-  // rooms drop off Home instead of accumulating as dead entries.
+  // rooms drop off Home instead of accumulating as dead entries. The same
+  // rule is shared with the Admin panel (src/lib/roomLiveness.ts).
   const liveRooms = useMemo(
-    () => rooms.filter((r) => Date.now() - r.lastHeartbeatMs < 120000),
+    () => rooms.filter((r) => isRoomLiveNow(r)),
     [rooms, freshTick]
   );
 
@@ -933,10 +935,19 @@ export default function App() {
 
   useEffect(() => {
     if (!hostingRoomId || isOffline) return;
-    const timer = window.setInterval(() => {
-      heartbeatLiveRoom(hostingRoomId).catch(() => {});
-    }, 30000);
-    return () => window.clearInterval(timer);
+    const beat = () => heartbeatLiveRoom(hostingRoomId).catch(() => {});
+    // Beat immediately (entering / returning to the app) instead of waiting
+    // up to 30s, so the room never looks stale right after a resume.
+    beat();
+    const timer = window.setInterval(beat, 30000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') beat();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [hostingRoomId, isOffline]);
 
   const unreadMessagesCount = useMemo(

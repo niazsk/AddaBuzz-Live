@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { adminDeleteRoom, adminForceEndRoom } from '../../lib/firestoreService';
+import { isStaleLiveRoom, roomHeartbeatAgeMs } from '../../lib/roomLiveness';
 import { LiveRoom, UserProfile } from '../../types/app';
 import { Avatar } from '../ui/Avatar';
 import { AdminSharedProps, getThemeClasses } from './adminTypes';
@@ -200,6 +201,11 @@ export const AdminLiveRoomsTab: React.FC<AdminSharedProps> = ({
                       {room.status}
                     </span>
                   </div>
+                  {isStaleLiveRoom(room) && (
+                    <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                      No heartbeat for {Math.floor(roomHeartbeatAgeMs(room) / 60000)}m — hidden from Home
+                    </span>
+                  )}
 
                   {/* Host Information Card */}
                   <div className="mt-3 flex items-center justify-between gap-2 p-2 rounded-lg bg-white/[0.03] border border-white/[0.05]">
