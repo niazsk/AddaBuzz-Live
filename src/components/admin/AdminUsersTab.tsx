@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import {
   adminDeleteUserCascade,
+  adminRepairBdAgentPlatformId,
   adminSetRole,
   adminSetSuspended,
   isBdAgentProfile,
@@ -321,6 +322,26 @@ export const AdminUsersTab: React.FC<AdminSharedProps & { globalSearch?: string 
                       Make {r}
                     </button>
                   ))}
+                {selectedUser.accountType === 'BD Agent' &&
+                  selectedUser.platformId !== '111112' && (
+                    <button
+                      onClick={() =>
+                        onConfirm({
+                          title: 'Repair BD Agent platform ID',
+                          body: `Set @${selectedUser.username}'s platform ID from ${selectedUser.platformId} to 111112? BD Agent features require it.`,
+                          confirmLabel: 'Repair ID',
+                          run: async () => {
+                            await adminRepairBdAgentPlatformId(currentUser!, selectedUser);
+                            onToast('BD Agent repaired', `@${selectedUser.username} → ID 111112`, 'success');
+                            setSelectedUser(null);
+                          },
+                        })
+                      }
+                      className={t.btnPrimary}
+                    >
+                      Repair BD Agent ID
+                    </button>
+                  )}
                 <button
                   onClick={() =>
                     onConfirm({

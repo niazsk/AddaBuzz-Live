@@ -139,6 +139,8 @@ export function isSuperAgentBootstrapEmail(email?: string | null): boolean {
 
 export const ADMIN_PLATFORM_ID = '111111';
 export const SP_PLATFORM_ID = '112200';
+// The single main BD Agent account uses this reserved platform ID.
+export const BD_AGENT_PLATFORM_ID = '111112';
 export const USER_PLATFORM_ID_START = 112201;
 
 const SIGNUP_FULL_MESSAGE =
@@ -171,7 +173,7 @@ export function mirrorUserToDirectory(uid: string): void {
 // The main BD Agent is a separate role ('BD Agent') with platform ID 111112.
 // Regular Super Agents use 'SP'. They are never conflated.
 export function isBdAgentProfile(user: UserProfile | null | undefined): boolean {
-  return user?.accountType === 'BD Agent' && user.platformId === '111112';
+  return user?.accountType === 'BD Agent' && user.platformId === BD_AGENT_PLATFORM_ID;
 }
 
 export function accountRoleLabel(user: UserProfile | null | undefined): string {
@@ -668,9 +670,9 @@ export async function completeUserOnboarding(
   }
 
   const platformId = isAdminBoot
-    ? '111111'
+    ? ADMIN_PLATFORM_ID
     : isBootstrappedSuperAgent
-    ? '112200'
+    ? BD_AGENT_PLATFORM_ID
     : await nextUserPlatformId();
   const displayName = clampStr(
     input.displayName || firebaseUser.displayName || normalized,
@@ -4150,6 +4152,52 @@ export async function adminSetRole(
     'UPDATE_ROLE',
     target.uid,
     `@${target.username} ${target.accountType} → ${newRole}`
+  );
+  try {
+    await batch.commit();
+    mirrorUserToDirectory(target.uid);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${target.uid}`);
+  }
+}
+
+/**
+ * One-off repair for the main BD Agent whose platform ID was provisioned as
+ * the SP id (112200) by an older onboarding flow. Every BD Agent check in the
+ * app and in firestore.rules keys off 111112, so the account could not save
+ * BD-scoped changes. Admin-only (rules enforce it).
+ */
+export async function adminRepairBdAgentPlatformId(
+  actor: UserProfile,
+  target: UserProfile
+): Promise<void> {
+  if (target.accountType !== 'BD Agent') {
+    throw new Error('Only a BD Agent account can be repaired.');
+  }
+  if (target.platformId === BD_AGENT_PLATFORM_ID) return;
+
+  const clash = await getDocs(
+    query(
+      collection(db, 'users'),
+      where('platformId', '==', BD_AGENT_PLATFORM_ID),
+      limit(1)
+    )
+  );
+  if (!clash.empty && clash.docs[0].id !== target.uid) {
+    throw new Error(`Platform ID ${BD_AGENT_PLATFORM_ID} is already used by another account.`);
+  }
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', target.uid), {
+    platformId: BD_AGENT_PLATFORM_ID,
+    updatedAt: serverTimestamp(),
+  });
+  addAudit(
+    batch,
+    actor,
+    'UPDATE_ROLE',
+    target.uid,
+    `BD Agent platform ID ${target.platformId} → ${BD_AGENT_PLATFORM_ID}`
   );
   try {
     await batch.commit();
