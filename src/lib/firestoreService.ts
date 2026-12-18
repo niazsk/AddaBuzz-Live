@@ -4482,12 +4482,31 @@ export function subscribeRewardProfile(
 }
 
 // Best-effort progress tracking; never surfaces errors to the user.
-export async function bumpRewardProgress(
+export type RewardProgressField =
+  | 'watchSeconds'
+  | 'giftsSent'
+  | 'followsMade'
+  | 'gamesPlayed'
+  | 'boardSeconds'
+  | 'activeMs';
+
+/**
+ * Adds several progress counters in ONE transaction.
+ *
+ * The live-room flush used to fire three separate transactions at the same
+ * document every 30s; each commit invalidated the others' read version,
+ * producing a stream of failed-precondition retries in the logs (and extra
+ * Supabase/Firestore traffic). One transaction per flush removes the race.
+ */
+export async function bumpRewardProgressMany(
   uid: string,
-  field: 'watchSeconds' | 'giftsSent' | 'followsMade' | 'gamesPlayed' | 'boardSeconds' | 'activeMs',
-  amount: number
+  updates: Partial<Record<RewardProgressField, number>>
 ): Promise<void> {
-  if (amount <= 0) return;
+  const entries = Object.entries(updates).filter(
+    (entry): entry is [RewardProgressField, number] =>
+      Number.isFinite(entry[1]) && Number(entry[1]) > 0
+  );
+  if (entries.length === 0) return;
   const ref = doc(db, 'rewardProfiles', uid);
   const today = rewardDayKey();
   try {
@@ -4495,7 +4514,6 @@ export async function bumpRewardProgress(
       const snap = await tx.get(ref);
       const base = snap.exists() ? snap.data() : defaultRewardProfile(uid);
       const sameDay = base.day === today;
-      const current = sameDay ? Number(base[field] ?? 0) : 0;
       const patch: DocumentData = {
         uid,
         day: today,
@@ -4508,14 +4526,25 @@ export async function bumpRewardProgress(
         claimed: sameDay && Array.isArray(base.claimed) ? base.claimed : [],
         boardSeconds: sameDay ? Number(base.boardSeconds ?? 0) : 0,
         activeMs: sameDay ? Number(base.activeMs ?? 0) : 0,
-        [field]: current + amount,
         updatedAt: serverTimestamp(),
       };
+      for (const [field, amount] of entries) {
+        patch[field] = (sameDay ? Number(base[field] ?? 0) : 0) + amount;
+      }
       tx.set(ref, patch);
     });
   } catch {
     // Progress tracking is best-effort; ignore failures silently.
   }
+}
+
+// Best-effort single-counter helper (kept for existing callers).
+export async function bumpRewardProgress(
+  uid: string,
+  field: RewardProgressField,
+  amount: number
+): Promise<void> {
+  await bumpRewardProgressMany(uid, { [field]: amount });
 }
 
 export async function fetchDailyRewardEarning(

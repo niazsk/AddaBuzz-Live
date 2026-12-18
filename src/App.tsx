@@ -91,6 +91,7 @@ import {
   toggleBlockDoc,
   toggleFollowDoc,
   bumpRewardProgress,
+  bumpRewardProgressMany,
   updateOwnProfile,
   updateRoomSettingsDoc,
   updateSeatStateDoc,
@@ -842,9 +843,12 @@ export default function App() {
       if (pending <= 0) return;
       const seconds = pending;
       pending = 0;
-      void bumpRewardProgress(uid, 'watchSeconds', seconds);
-      void bumpRewardProgress(uid, 'activeMs', seconds * 1000);
-      if (multiGuest) void bumpRewardProgress(uid, 'boardSeconds', seconds);
+      // One transaction per flush instead of three racing writes.
+      void bumpRewardProgressMany(uid, {
+        watchSeconds: seconds,
+        activeMs: seconds * 1000,
+        ...(multiGuest ? { boardSeconds: seconds } : {}),
+      });
     };
     const timer = window.setInterval(() => {
       pending += 1;
