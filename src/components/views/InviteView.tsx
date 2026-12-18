@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Users, Copy, Check, Share2, Sparkles, Gift, Info } from 'lucide-react';
 import { UserProfile } from '../../types/app';
+import { PUBLIC_WEB_URL } from '../../lib/apkDownload';
 
 interface InviteViewProps {
   currentUser: UserProfile | null;
@@ -12,7 +13,7 @@ export const InviteView: React.FC<InviteViewProps> = ({ currentUser, onBack }) =
   const inviteCode = currentUser?.platformId ?? '';
   // Always share the public web URL: inside the Android app window.location
   // is the local appassets origin, which nobody else can open.
-  const inviteUrl = `https://addabuzz-live-usa.web.app/?ref=${inviteCode}&download=apk`;
+  const inviteUrl = `${PUBLIC_WEB_URL}/?ref=${inviteCode}&download=apk`;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(inviteUrl);
