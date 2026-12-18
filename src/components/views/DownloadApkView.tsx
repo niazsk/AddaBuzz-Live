@@ -1,93 +1,159 @@
-import React from 'react';
-import { Download, ShieldCheck, Smartphone, Sparkles } from 'lucide-react';
-import { APK_DOWNLOAD_URL, APK_SIZE_LABEL } from '../../lib/apkDownload';
+import React, { useState } from 'react';
+import { APK_DOWNLOAD_URL, APK_SIZE_LABEL, APK_VERSION } from '../../lib/apkDownload';
 
 /**
- * Minimal invite landing page: only the Android APK download.
- * Opened from the Invite link (`?ref=<code>&download=apk`), so it renders
- * without the app shell, sidebar or any other option.
+ * Invite / APK download landing page (Style #3: emerald-to-cyan aurora with
+ * horizontal 3-column install steps).
+ *
+ * Opened from an Invite link (`?ref=<code>&download=apk`), so it renders
+ * without the app shell. The invite code and APK metadata stay dynamic.
  */
+const STEPS: { num: string; text: string }[] = [
+  { num: '1', text: 'Tap Download — the APK file is saved to your phone.' },
+  { num: '2', text: 'Allow "Install unknown apps" for your browser if Android asks.' },
+  { num: '3', text: 'Open the file, finish installing and start your first AddaBuzz room.' },
+];
+
 export const DownloadApkView: React.FC = () => {
-  const ref = new URLSearchParams(window.location.search).get('ref') || '';
+  const inviteCode = new URLSearchParams(window.location.search).get('ref') || '';
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    if (!inviteCode) return;
+    try {
+      await navigator.clipboard.writeText(inviteCode);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   return (
-    <div className="theme-dark-stage relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#060F10] px-5 py-10 text-white">
-      {/* Soft gradient glow background */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-40 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-emerald-500/25 blur-[120px]" />
-        <div className="absolute bottom-[-6rem] right-[-4rem] h-80 w-80 rounded-full bg-sky-500/15 blur-[110px]" />
-        <div className="absolute bottom-10 left-[-6rem] h-64 w-64 rounded-full bg-fuchsia-500/10 blur-[100px]" />
-      </div>
+    <div className="relative flex min-h-screen w-full flex-col items-center justify-between overflow-hidden bg-[#05110e] px-4 py-7 text-white">
+      {/* Aurora background glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 left-1/2 h-[380px] w-[520px] -translate-x-1/2 rounded-full opacity-55 blur-3xl"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 40%, rgba(16, 224, 152, 0.42), rgba(14, 165, 233, 0.18) 55%, transparent 75%)',
+        }}
+      />
 
-      <main className="relative w-full max-w-md text-center">
-        {/* Logo */}
-        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-[26px] bg-gradient-to-tr from-emerald-500 via-teal-500 to-sky-500 shadow-[0_18px_50px_-12px_rgba(16,185,129,0.55)]">
-          <img src="/icon.svg" alt="AddaBuzz Live" className="h-11 w-11" />
+      <main className="relative z-10 flex w-full max-w-[430px] flex-col items-center text-center">
+        {/* App icon + floating badges */}
+        <div className="relative mb-5 flex items-center justify-center">
+          <div className="h-24 w-24 rounded-[28px] border border-emerald-300/35 bg-gradient-to-br from-emerald-400/25 via-teal-400/15 to-cyan-500/20 p-2 shadow-[0_0_45px_rgba(16,185,129,0.35)] backdrop-blur-md">
+            <div className="flex h-full w-full items-center justify-center rounded-[22px] border border-white/10 bg-[#0b1320]">
+              <img src="/icon.svg" alt="AddaBuzz Live" className="h-12 w-12" />
+            </div>
+          </div>
+
+          <span className="absolute -left-14 top-1 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/10 text-xs backdrop-blur-md">
+            🎙️
+          </span>
+          <span className="absolute -right-14 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/10 text-xs backdrop-blur-md">
+            🎙️
+          </span>
+          <span className="absolute -left-16 bottom-1 flex h-8 w-8 items-center justify-center rounded-full border border-rose-300/25 bg-rose-500/15 text-xs backdrop-blur-md">
+            ♥
+          </span>
+          <span className="absolute -right-16 bottom-0 flex h-8 w-8 items-center justify-center rounded-full border border-amber-300/25 bg-amber-400/15 text-xs backdrop-blur-md">
+            🎁
+          </span>
         </div>
 
-        <h1 className="mt-5 font-display text-3xl font-black tracking-tight">
-          AddaBuzz <span className="text-emerald-400">Live</span>
+        {/* Title & subtitle */}
+        <h1 className="text-[34px] font-extrabold leading-tight tracking-tight">
+          <span className="text-white">AddaBuzz </span>
+          <span className="bg-gradient-to-r from-emerald-300 to-teal-400 bg-clip-text text-transparent">
+            Live
+          </span>
         </h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-300">
-          You are invited to join AddaBuzz Live.
-          <br />
-          Install the Android app and start chatting, going live and sending gifts.
+        <p className="mt-2 max-w-[340px] text-[14px] leading-relaxed text-slate-200/85">
+          You are invited to join AddaBuzz Live. Install the Android app and start
+          chatting, going live and sending gifts.
         </p>
 
-        {ref && (
-          <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/[0.08] px-3.5 py-1.5">
-            <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
-            <span className="font-mono text-xs font-bold tracking-wider text-emerald-200">
-              INVITE {ref}
-            </span>
+        {/* Invite code bar */}
+        {inviteCode && (
+          <div className="mt-5 flex w-full items-center justify-between rounded-2xl border border-emerald-300/25 bg-white/[0.06] px-4 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl">
+            <div className="flex items-center gap-2.5 text-left">
+              <span className="text-sm text-emerald-300">✨</span>
+              <span className="text-[13px] font-bold tracking-wider text-white sm:text-[14px]">
+                INVITE CODE: {inviteCode}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-3.5 py-1.5 text-[11px] font-extrabold tracking-wide text-[#052018] shadow-[0_0_18px_rgba(52,211,153,0.45)] transition active:scale-95"
+            >
+              {copied ? 'COPIED!' : 'COPY CODE'}
+            </button>
           </div>
         )}
 
-        {/* Badges */}
-        <div className="mt-6 flex items-center justify-center gap-2 text-[11px] font-semibold">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5 text-slate-200">
-            <Smartphone className="h-3.5 w-3.5 text-sky-300" />
-            Android
+        {/* Meta pills */}
+        <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 text-[12px] text-slate-200/90">
+          <span className="rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 backdrop-blur-md">
+            🤖 Android OS
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5 text-slate-200">
-            APK · {APK_SIZE_LABEL}
+          <span className="rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 backdrop-blur-md">
+            ⬇ {APK_SIZE_LABEL}
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5 text-slate-200">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
-            Free
+          <span className="rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 backdrop-blur-md">
+            🛡 Verified
           </span>
         </div>
 
-        {/* The one primary action */}
+        {/* Primary CTA */}
         <a
           href={APK_DOWNLOAD_URL}
           download="AddaBuzzLive.apk"
-          className="group mt-8 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-4 text-base font-extrabold text-[#04120D] shadow-[0_18px_45px_-14px_rgba(16,185,129,0.7)] transition-all duration-200 hover:from-emerald-400 hover:to-teal-400 hover:shadow-[0_22px_55px_-12px_rgba(16,185,129,0.85)] active:scale-[0.98]"
+          className="mt-5 flex w-full flex-col items-center justify-center rounded-2xl border border-cyan-200/35 bg-gradient-to-r from-emerald-400 via-teal-400 to-sky-400 px-5 py-3.5 text-[#041b16] shadow-[0_10px_32px_rgba(20,184,166,0.42)] transition hover:brightness-105 active:scale-[0.99]"
         >
-          <Download className="h-5 w-5 transition-transform duration-200 group-hover:translate-y-0.5" />
-          Download Android APK
+          <span className="flex items-center gap-2 text-[17px] font-extrabold tracking-tight">
+            <span>⬇</span>
+            <span>Download Android APK</span>
+          </span>
+          <span className="mt-0.5 text-[11px] font-semibold text-[#052e26]/85">
+            Official Release • Free Download (v{APK_VERSION})
+          </span>
         </a>
 
-        {/* Simple 3-step guide */}
-        <ol className="mt-6 space-y-2.5 text-left">
-          {[
-            'Tap Download - the APK file is saved to your phone.',
-            'When it finishes, open AddabuzzLive.apk from the notification or Files → Downloads.',
-            'If Android asks for "Install unknown apps", allow AddaBuzz/your browser, then tap Install.',
-          ].map((step, i) => (
-            <li key={step} className="flex items-start gap-3 rounded-xl border border-white/[0.07] bg-white/[0.04] px-3.5 py-2.5">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-[10px] font-black text-emerald-300">
-                {i + 1}
-              </span>
-              <span className="text-[11.5px] leading-relaxed text-slate-300">{step}</span>
-            </li>
-          ))}
-        </ol>
+        {/* Horizontal 3-column install steps */}
+        <section className="mt-5 w-full rounded-3xl border border-white/15 bg-white/[0.06] p-4 shadow-[0_12px_30px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+          <div className="mb-3 flex items-center justify-center gap-2 text-[13px] font-bold text-emerald-100">
+            <span className="text-emerald-300">◎</span>
+            <span>Easy Installation</span>
+          </div>
 
-        <p className="mt-4 text-[11px] leading-relaxed text-slate-500">
-          Direct install · no Play Store needed
-        </p>
+          <div className="relative grid grid-cols-3 gap-2">
+            {/* Connector line behind the step circles */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute left-[16%] right-[16%] top-3.5 h-[2px] bg-gradient-to-r from-emerald-400/50 via-teal-300/60 to-emerald-400/50"
+            />
+            {STEPS.map((step) => (
+              <div key={step.num} className="relative z-10 flex flex-col items-center">
+                <div className="mb-2 flex h-7 w-7 items-center justify-center rounded-full border border-emerald-200/60 bg-emerald-400 text-[12px] font-extrabold text-[#042119] shadow-[0_0_14px_rgba(52,211,153,0.65)]">
+                  {step.num}
+                </div>
+                <div className="w-full rounded-2xl border border-white/10 bg-[#091c17]/75 px-2 py-2.5 text-[10.5px] leading-snug text-slate-100/90">
+                  {step.text}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       </main>
+
+      {/* Footer trust line */}
+      <footer className="relative z-10 mt-5 text-center text-[11px] text-slate-300/75">
+        ★ Safe &amp; Secure • Direct Install • No Play Store needed
+      </footer>
     </div>
   );
 };
