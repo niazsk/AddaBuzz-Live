@@ -83,7 +83,7 @@ import { GiftEffectsOverlay, GiftFx } from '../ui/GiftEffectsOverlay';
 import { RoomChatMessage } from '../ui/RoomChatMessage';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { GIFT_BY_ID, giftTier, GiftTier } from '../../data/gifts';
-import { GoldenBroadStage } from '../room/GoldenBroadStage';
+import { RoyalNeonLoungeShell, getRoomSeatLayout } from '../room/RoyalNeonLoungeShell';
 import { SeatNumberPlaque } from '../room/LuxurySeat';
 import {
   LUCKY_BY_ID,
@@ -1754,15 +1754,19 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
     return { ringPositions: positions, ringSeatPx: seatPx, ringCyPct: cyPct };
   }, [seats, stageSize.width, stageSize.height, keyboardOpen]);
-  // Grid cells for the unified stage: 15 seats -> 4x4 (16 cells: Host + 15),
-  // 24 seats -> 5 columns, 7 seats -> 4 columns.
-  const stageCols = seats.length === 15 ? 4 : seats.length >= 20 ? 5 : 4;
+  // Grid cells for the unified stage, driven by the shared Royal Neon Lounge
+  // layout: 7 seats -> 4 columns, 15 -> 4, 24 -> 6 (dense mobile grid).
+  const royalLayout = getRoomSeatLayout(seats.length);
+  const stageCols = royalLayout.gridCols;
   const stageRows = Math.max(1, Math.ceil((seats.length + 1) / stageCols));
   const stageCellW = Math.floor((stageSize.width - 24) / stageCols);
   const stageCellH = Math.floor(lockedStageH / stageRows);
-  // One shared circle diameter for Host, occupied guests and empty seats.
-  // Use nearly the full cell width; reserve a small band for name + gift.
-  const stageSeatCirclePx = Math.max(30, Math.min(stageCellW - 8, stageCellH - 26));
+  // One shared circle diameter for Host, occupied guests and empty seats,
+  // capped per capacity (7: 76px, 15: 58px, 24: 46px) so dense rooms fit.
+  const stageSeatCirclePx = Math.max(
+    30,
+    Math.min(royalLayout.seatMaxPx, stageCellW - 8, stageCellH - 26)
+  );
   const stageTiny = stageSeatCirclePx < 64;
 
   useEffect(() => {
@@ -2447,7 +2451,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           </>
         ) : (
           <div className="absolute inset-0 overflow-hidden">
-            <GoldenBroadStage seatCount={seats.length} />
+            <RoyalNeonLoungeShell seatCount={seats.length} />
           </div>
         )}
         <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent" />
@@ -2855,7 +2859,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             className={`rounded-full flex items-center justify-center transition-colors ${
               isSolo
                 ? 'w-10 h-10 bg-black/70 hover:bg-black/90 border border-white/10'
-                : 'w-9 h-9 bg-white/[0.05] ring-1 ring-white/10 backdrop-blur-xl hover:bg-white/[0.12]'
+                : 'z-30 w-10 h-10 border border-rose-200/45 bg-rose-600/85 text-white shadow-[0_0_18px_rgba(225,29,72,0.55)] backdrop-blur-md hover:bg-rose-500'
             }`}
           >
             <X className={isSolo ? 'w-5 h-5' : 'w-4 h-4'} />
