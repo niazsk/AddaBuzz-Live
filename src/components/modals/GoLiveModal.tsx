@@ -95,7 +95,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
   const [title, setTitle] = useState(DEFAULT_ROOM_TITLE);
   const [description, setDescription] = useState('');
   const [privacy, setPrivacy] = useState<'public' | 'followers'>('public');
-  const [allowGuestRequests, setAllowGuestRequests] = useState(false);
+  const [allowGuestRequests, setAllowGuestRequests] = useState(true);
   const [hostApprovalForGuests, setHostApprovalForGuests] = useState(false);
   const [allowViewerComments, setAllowViewerComments] = useState(true);
   const [allowGifts, setAllowGifts] = useState(true);
@@ -206,7 +206,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
     setTitle(DEFAULT_ROOM_TITLE);
     setDescription('');
     setPrivacy('public');
-    setAllowGuestRequests(false);
+    setAllowGuestRequests(true);
     setHostApprovalForGuests(false);
     setAllowViewerComments(true);
     setAllowGifts(true);
