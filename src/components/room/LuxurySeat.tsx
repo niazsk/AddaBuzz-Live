@@ -99,9 +99,9 @@ export const LuxuryThrone: React.FC<LuxuryThroneProps> = ({ compact, locked, lab
   );
 };
 
-/** Golden seat-number plaque (1..N). */
+/** Golden seat-number plaque (1..N), seated on the outer rim of the ring. */
 export const SeatNumberPlaque: React.FC<{ n: number }> = ({ n }) => (
-  <span className="pointer-events-none absolute left-1 top-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border border-amber-300/50 bg-black/70 px-1 text-[8px] font-black tabular-nums text-amber-200 shadow-[0_0_8px_rgba(251,191,36,0.35)]">
+  <span className="pointer-events-none absolute -right-1 -top-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border border-amber-300/50 bg-black/70 px-1 text-[8px] font-black tabular-nums text-amber-200 shadow-[0_0_8px_rgba(251,191,36,0.35)]">
     {n}
   </span>
 );

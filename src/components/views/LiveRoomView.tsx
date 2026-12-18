@@ -83,7 +83,7 @@ import { GiftEffectsOverlay, GiftFx } from '../ui/GiftEffectsOverlay';
 import { RoomChatMessage } from '../ui/RoomChatMessage';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { GIFT_BY_ID, giftTier, GiftTier } from '../../data/gifts';
-import { RoyalNeonLoungeShell, getRoomSeatLayout } from '../room/RoyalNeonLoungeShell';
+import { ArmchairIcon, RoyalNeonLoungeShell, getRoomSeatLayout } from '../room/RoyalNeonLoungeShell';
 import { SeatNumberPlaque } from '../room/LuxurySeat';
 import {
   LUCKY_BY_ID,
@@ -1755,7 +1755,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     return { ringPositions: positions, ringSeatPx: seatPx, ringCyPct: cyPct };
   }, [seats, stageSize.width, stageSize.height, keyboardOpen]);
   // Grid cells for the unified stage, driven by the shared Royal Neon Lounge
-  // layout: 7 seats -> 4 columns, 15 -> 4, 24 -> 6 (dense mobile grid).
+  // layout: 7 seats -> 4 columns, 15 -> 4, 24 -> 5 (balanced 5x5 with Host,
+  // so no single seat is stranded on its own bottom row).
   const royalLayout = getRoomSeatLayout(seats.length);
   const stageCols = royalLayout.gridCols;
   const stageRows = Math.max(1, Math.ceil((seats.length + 1) / stageCols));
@@ -2451,7 +2452,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           </>
         ) : (
           <div className="absolute inset-0 overflow-hidden">
-            <RoyalNeonLoungeShell seatCount={seats.length} />
+            <RoyalNeonLoungeShell seatCount={seats.length} backdropOnly />
           </div>
         )}
         <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent" />
@@ -2473,11 +2474,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       {!isSolo && (
         <div
           ref={stageRef}
-          className={`relative order-2 flex-1 min-h-0 px-3 py-3 sm:px-5 sm:py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${keyboardOpen ? 'overflow-hidden' : 'overflow-y-auto'}`}
+          className={`relative order-2 flex-1 min-h-0 px-3 sm:px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${royalLayout.capacity >= 15 ? 'pt-2 pb-2' : 'pt-2 pb-3 sm:pb-4'} ${keyboardOpen ? 'overflow-hidden' : 'overflow-y-auto'}`}
         >
           {(
           <div
-            className="relative z-10 grid w-full gap-x-2 gap-y-3"
+            className={`relative z-10 grid w-full gap-x-2 ${royalLayout.capacity >= 15 ? 'gap-y-2' : 'gap-y-3'}`}
             style={{
               gridTemplateColumns: `repeat(${stageCols}, minmax(0, 1fr))`,
               gridAutoRows: 'minmax(0, 1fr)',
@@ -2496,7 +2497,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             >
               <div className="order-2 z-30 w-full min-w-0 text-center">
                 <span className="inline-block max-w-full truncate align-middle">
-                  <SeatNameRow name={host.displayName} />
+                  <SeatNameRow name={host.displayName} compact={compactStage} />
                 </span>
               </div>
               <div
@@ -2581,6 +2582,17 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 Boolean(seatVideoStream && seatVideoStream.getVideoTracks().length > 0);
               const tinySeat = stageTiny || stageLayout.rowH < 60;
               const avatarPx = Math.max(20, stageSeatCirclePx - 2);
+              const armchairPx = Math.max(20, Math.round(stageSeatCirclePx * 0.62));
+              // Empty seat: only the 3D warm tan armchair (the corner badge
+              // already carries the seat number) - no centered "+" overlay.
+              const emptySeatArmchair = (
+                <span
+                  className="relative flex items-center justify-center"
+                  style={{ width: armchairPx, height: armchairPx }}
+                >
+                  <ArmchairIcon className="h-full w-full drop-shadow-[0_3px_7px_rgba(0,0,0,0.5)]" />
+                </span>
+              );
 
               return (
                 <div
@@ -2608,7 +2620,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     </div>
                     <div
                       className={`group relative order-1 shrink-0 rounded-full backdrop-blur-md transition-all duration-300 ${
-                        isOccupied && !seatHasVideo ? 'overflow-visible' : 'overflow-hidden'
+                        isOccupied && seatHasVideo ? 'overflow-hidden' : 'overflow-visible'
                       } ${
                         isOccupied
                           ? seatHasVideo
@@ -2622,7 +2634,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                               : 'border border-amber-200/10 bg-amber-100/[0.02] opacity-60'
                             : isRequested
                               ? 'border border-amber-300/45 bg-gradient-to-b from-amber-400/[0.14] to-black/[0.10]'
-                              : 'border border-amber-300/20 bg-gradient-to-b from-amber-200/[0.06] to-black/[0.10] hover:-translate-y-0.5 hover:border-amber-200/50 hover:from-amber-300/[0.14] hover:shadow-[0_18px_38px_-24px_rgba(251,191,36,0.55)]'
+                              : 'border border-amber-300/45 bg-gradient-to-b from-amber-200/[0.10] via-purple-950/35 to-[#160b2a]/60 shadow-[0_0_16px_rgba(251,191,36,0.18),inset_0_0_14px_rgba(255,255,255,0.06)] hover:-translate-y-0.5 hover:border-amber-200/60 hover:from-amber-300/[0.16] hover:shadow-[0_18px_38px_-24px_rgba(251,191,36,0.55)]'
                       } ${canControlSeat || isMySeat ? 'cursor-pointer' : ''}`}
                       style={{ width: stageSeatCirclePx, height: stageSeatCirclePx }}
                       role={canControlSeat || isMySeat ? 'button' : undefined}
@@ -2682,11 +2694,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                               />
                             </div>
                           )}
-                          {seat.isMuted && !canModerateSeats && (
-                            <span className="absolute right-1 top-1 z-10 grid h-4 w-4 place-items-center rounded-full bg-black/60 ring-1 ring-rose-300/40">
-                              <MicOff className="h-2 w-2 text-rose-300" />
-                            </span>
-                          )}
                           {seat.isMuted && (
                             <span className="absolute right-1 top-1 z-10 grid h-4 w-4 place-items-center rounded-full bg-black/60 ring-1 ring-rose-300/40">
                               <MicOff className="h-2 w-2 text-rose-300" />
@@ -2694,7 +2701,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           )}
                         </>
                       ) : isRequested ? (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
+                        <div className="absolute inset-0 flex items-center justify-center">
                           <span
                             className={`relative flex animate-pulse items-center justify-center rounded-full p-px ${seatBadgeTone.sky.glow} ${
                               compactStage ? 'h-8 w-8' : 'h-11 w-11'
@@ -2709,24 +2716,16 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                               />
                             </span>
                           </span>
-                          {!compactStage && (
-                            <span className="text-[9px] font-medium text-sky-200">Requested</span>
-                          )}
                         </div>
                       ) : canControlSeat ? (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
-                          <span
-                            className={`flex h-full w-full items-center justify-center rounded-full border-2 text-xl font-black ${
-                              isLocked
-                                ? 'border-slate-300/40 bg-slate-500/10 text-slate-300'
-                                : 'border-amber-300/60 bg-amber-400/10 text-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.35)]'
-                            }`}
-                          >
-                            {isLocked ? '🔒' : '+'}
-                          </span>
-                          <span className="text-[9px] font-semibold text-amber-200/90">
-                            {isLocked ? 'Locked' : 'Invite'}
-                          </span>
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          {isLocked ? (
+                            <span className="flex h-full w-full items-center justify-center rounded-full border border-slate-300/25 bg-slate-500/10 text-lg">
+                              🔒
+                            </span>
+                          ) : (
+                            emptySeatArmchair
+                          )}
                         </div>
                       ) : allowGuestRequests && !mySeat ? (
                         <button
@@ -2738,20 +2737,15 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           }}
                           aria-label={`Request seat ${seat.seatNumber}, host approval required`}
                           title="Request seat — the host approves guests"
-                          className={`absolute inset-0 h-full w-full transition-all active:scale-[0.98] disabled:opacity-40 ${seatBadgeTone.gold.glow}`}
+                          className="absolute inset-0 h-full w-full transition-all active:scale-[0.98] disabled:opacity-40"
                         >
-                          <span className="absolute inset-0 flex flex-col items-center justify-center gap-1">
-                            <span className="flex h-full w-full items-center justify-center rounded-full border border-amber-300/60 bg-amber-400/10 text-xl font-black text-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.35)]">
-                              +
-                            </span>
-                            <span className="text-[9px] font-semibold text-amber-200/90">Join</span>
+                          <span className="absolute inset-0 flex items-center justify-center">
+                            {emptySeatArmchair}
                           </span>
                         </button>
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center">
-                          <span className="flex h-full w-full items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-xl font-black text-slate-500">
-                            +
-                          </span>
+                          {emptySeatArmchair}
                         </div>
                       )}
 
@@ -2762,6 +2756,20 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           diamonds={seat.occupantUid ? giftEarnings.get(seat.occupantUid) ?? 0 : 0}
                           compact={compactStage || tinySeat}
                         />
+                      </div>
+                    ) : !compactStage && !tinySeat ? (
+                      <div className="order-3 flex h-3 items-center justify-center">
+                        <span className="whitespace-nowrap text-[9px] font-semibold leading-none text-amber-200/90">
+                          {isLocked
+                            ? 'Locked'
+                            : canControlSeat
+                              ? 'Invite'
+                              : isRequested
+                                ? 'Requested'
+                                : allowGuestRequests && !mySeat
+                                  ? 'Join'
+                                  : 'Open'}
+                        </span>
                       </div>
                     ) : null}
                   </div>
@@ -2871,9 +2879,9 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       <div
         className={`${
           isSolo
-            ? 'absolute top-[calc(env(safe-area-inset-top)+3.5rem)] inset-x-0'
-            : 'relative order-1 shrink-0'
-        } z-20 px-3 sm:px-4 pb-1 flex items-center gap-1.5 min-w-0`}
+            ? 'absolute top-[calc(env(safe-area-inset-top)+3.5rem)] inset-x-0 pb-1'
+            : 'relative order-1 shrink-0 mt-1.5 mb-3 min-h-[18px]'
+        } z-20 px-3 sm:px-4 flex items-center gap-1.5 min-w-0`}
       >
         <p className="min-w-0 truncate text-[11.5px] font-medium text-white/75 sm:text-[12.5px]">
           {room.title}

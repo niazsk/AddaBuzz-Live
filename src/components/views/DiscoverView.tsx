@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { LiveRoom, RoomCategory, RoomMode, UserProfile } from '../../types/app';
 import { ROOM_CATEGORIES } from '../../data/previewData';
-import { MediaImage } from '../ui/MediaImage';
 import { Avatar } from '../ui/Avatar';
 import { BrandLogo } from '../ui/BrandLogo';
 import { ThemeToggle } from '../ui/ThemeToggle';
@@ -81,6 +80,9 @@ interface RoomTileProps {
 
 const RoomTile: React.FC<RoomTileProps> = ({ room, host, isLight, onJoin, onOpenHost }) => {
   const seats = seatCountOf(room);
+  const [coverFailed, setCoverFailed] = useState(false);
+  const coverSrc = host.avatarUrl || room.thumbnailUrl;
+  const showCover = Boolean(coverSrc) && !coverFailed;
   return (
     <article
       className={`group flex min-w-0 flex-col overflow-hidden rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 ${
@@ -94,14 +96,22 @@ const RoomTile: React.FC<RoomTileProps> = ({ room, host, isLight, onJoin, onOpen
         onClick={() => onJoin(room)}
         className="relative block aspect-[4/3] w-full overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
       >
-        <MediaImage
-          src={room.thumbnailUrl}
-          alt={room.title}
-          fallbackGradient={room.fallbackGradient}
-          fallbackTitle={room.title}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/10" />
+        {/* Host profile photo (fallback: room cover, then dark gradient + signal icon) */}
+        <div className="absolute inset-0" style={{ background: room.fallbackGradient }}>
+          {showCover ? (
+            <img
+              src={coverSrc}
+              alt={`${host.displayName} live`}
+              onError={() => setCoverFailed(true)}
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center">
+              <Radio className="h-7 w-7 text-cyan-300/80" aria-hidden="true" />
+            </div>
+          )}
+        </div>
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-black/30" />
         <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-rose-600/95 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-white ring-1 ring-white/20">
           <span className="live-dot h-1 w-1 rounded-full bg-white" />
           Live
@@ -154,6 +164,73 @@ const RoomTile: React.FC<RoomTileProps> = ({ room, host, isLight, onJoin, onOpen
         </button>
       </div>
     </article>
+  );
+};
+
+/**
+ * Featured Live banner: host photo with an onError fallback that never leaves
+ * the banner blank - mint-teal to emerald-slate cover + big avatar/initials +
+ * category/seat tags - plus a readability overlay for the badges.
+ */
+const FeaturedCoverBanner: React.FC<{ room: LiveRoom; host: UserProfile }> = ({ room, host }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  const coverSrc = room.thumbnailUrl || host.avatarUrl;
+  const hasPhoto = Boolean(coverSrc) && !imgFailed;
+  const initials = (host.displayName || 'AB').trim().slice(0, 2).toUpperCase();
+
+  return (
+    <div className="relative h-44 sm:h-52">
+      {hasPhoto ? (
+        <img
+          src={coverSrc}
+          alt={host.displayName}
+          onError={() => setImgFailed(true)}
+          className="h-full w-full object-cover object-center"
+        />
+      ) : (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 bg-gradient-to-br from-[#0F766E] via-[#115E59] to-[#0F172A]">
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/15 text-xl font-bold text-white ring-2 ring-emerald-300/60 backdrop-blur-sm">
+            {initials}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="rounded-full bg-black/35 px-2 py-0.5 text-[9px] font-semibold text-emerald-100 ring-1 ring-white/15">
+              {room.category}
+            </span>
+            <span className="rounded-full bg-black/35 px-2 py-0.5 text-[9px] font-semibold text-emerald-100 ring-1 ring-white/15">
+              {seatCountOf(room)} seats
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Readability overlay for the badges & wave */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-900/20 to-black/35" />
+
+      <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-600 to-rose-500 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-white ring-1 ring-white/20">
+          <span className="live-dot h-1.5 w-1.5 rounded-full bg-white" />
+          Featured Live
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-[9px] font-bold tabular-nums text-slate-950 shadow-[0_4px_14px_-6px_rgba(16,185,129,0.9)]">
+          <Eye className="h-3 w-3" aria-hidden="true" />
+          {formatCompactNumber(room.viewerCount)} watching
+        </span>
+      </div>
+
+      {/* Golden audio-wave accent */}
+      <div
+        className="absolute right-3 top-3 flex items-end gap-[3px] rounded-xl bg-slate-950/45 px-2 py-1.5 backdrop-blur-sm"
+        aria-hidden="true"
+      >
+        {[10, 18, 26, 14, 22, 30, 16, 24, 12].map((h, i) => (
+          <span
+            key={i}
+            className="w-[3px] animate-pulse rounded-full bg-amber-300"
+            style={{ height: h, animationDelay: `${i * 90}ms` }}
+          />
+        ))}
+      </div>
+    </div>
   );
 };
 
@@ -431,38 +508,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 : 'border-amber-300/25 shadow-[0_30px_70px_-46px_rgba(245,185,63,0.55)]'
             }`}
           >
-            <div className="relative h-44 sm:h-52">
-              <MediaImage
-                src={featuredRoom.thumbnailUrl}
-                alt={featuredRoom.title}
-                fallbackGradient={featuredRoom.fallbackGradient}
-                fallbackTitle={featuredRoom.title}
-                className="h-full w-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0D1018] via-[#0D1018]/35 to-transparent" />
-              <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-600 to-rose-500 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-white ring-1 ring-white/20">
-                  <span className="live-dot h-1.5 w-1.5 rounded-full bg-white" />
-                  Featured Live
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/95 px-2.5 py-1 text-[9px] font-bold tabular-nums text-white">
-                  <Eye className="h-3 w-3" aria-hidden="true" />
-                  {formatCompactNumber(featuredRoom.viewerCount)} watching
-                </span>
-              </div>
-              {/* Golden audio-wave accent */}
-              <div className="absolute right-4 top-4 flex h-8 items-end gap-[3px]" aria-hidden="true">
-                {[10, 18, 26, 14, 22, 30, 16, 24, 12].map((h, i) => (
-                  <span
-                    key={i}
-                    className={`w-[3px] rounded-full ${
-                      isLight ? 'bg-amber-300/90' : 'bg-amber-300'
-                    } animate-pulse`}
-                    style={{ height: h, animationDelay: `${i * 90}ms` }}
-                  />
-                ))}
-              </div>
-            </div>
+            <FeaturedCoverBanner key={featuredRoom.roomId} room={featuredRoom} host={featuredHost} />
 
             <div className="relative -mt-9 space-y-3 p-4">
               <h2 className="font-display text-[17px] font-black leading-snug text-white sm:text-xl">
@@ -522,11 +568,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onJoinRoom(featuredRoom)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-all active:scale-[0.98] ${
-                    isLight
-                      ? 'bg-[#10B981] text-white shadow-[0_14px_28px_-16px_rgba(16,185,129,0.9)] hover:bg-emerald-500'
-                      : 'bg-gradient-to-r from-amber-300 to-yellow-500 text-[#241804] shadow-[0_14px_28px_-16px_rgba(245,185,63,0.9)] hover:brightness-110'
-                  }`}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#10B981] px-4 py-2 text-xs font-bold text-white shadow-[0_14px_28px_-16px_rgba(16,185,129,0.9)] transition-all hover:bg-[#059669] active:scale-[0.98]"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                   Watch Live
