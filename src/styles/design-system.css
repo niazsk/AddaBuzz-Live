@@ -1,0 +1,155 @@
+/* ============================================================================
+   AddaBuzz Live — shared design tokens
+   One source of truth for the two themes. Components should consume these
+   variables (or the .ds-* primitives) instead of hardcoding hex values.
+
+   Dark  : "Dark Obsidian & Golden Luxury" (live-room identity)
+   Light : "Mint-Teal & Ice-White" editorial
+   ========================================================================== */
+
+:root {
+  /* Brand accents (identical in both themes) */
+  --ds-emerald: #10b981;
+  --ds-emerald-strong: #059669;
+  --ds-teal: #0f766e;
+  --ds-cyan: #22d3ee;
+  --ds-gold: #f5b93f;
+  --ds-gold-soft: #fde68a;
+  --ds-rose: #f43f5e;
+  --ds-violet: #8b5cf6;
+
+  /* ── Dark theme (default) ─────────────────────────────────────────────── */
+  --ds-bg: #07080d;
+  --ds-bg-soft: #0a0c13;
+  --ds-surface: #101218;
+  --ds-surface-2: #12141c;
+  --ds-surface-3: #0b0d14;
+  --ds-surface-glass: rgba(255, 255, 255, 0.04);
+  --ds-surface-glass-strong: rgba(255, 255, 255, 0.08);
+  --ds-border: rgba(255, 255, 255, 0.08);
+  --ds-border-strong: rgba(255, 255, 255, 0.15);
+  --ds-text: #f8fafc;
+  --ds-text-2: #cbd5e1;
+  --ds-text-muted: #94a3b8;
+  --ds-text-faint: #64748b;
+  --ds-primary: var(--ds-gold);
+  --ds-primary-contrast: #241804;
+  --ds-accent: var(--ds-emerald);
+  --ds-accent-contrast: #041b16;
+  --ds-nav-bg: rgba(10, 12, 19, 0.96);
+
+  /* Shape */
+  --ds-radius-xs: 8px;
+  --ds-radius-sm: 12px;
+  --ds-radius-md: 16px;
+  --ds-radius-lg: 22px;
+  --ds-radius-xl: 26px;
+  --ds-radius-2xl: 32px;
+  --ds-radius-pill: 9999px;
+
+  /* Depth + glow */
+  --ds-shadow-sm: 0 10px 24px -20px rgba(0, 0, 0, 0.55);
+  --ds-shadow-md: 0 22px 50px -30px rgba(0, 0, 0, 0.75);
+  --ds-shadow-lg: 0 36px 80px -52px rgba(0, 0, 0, 0.9);
+  --ds-glow-gold: 0 0 18px rgba(245, 185, 63, 0.35);
+  --ds-glow-mint: 0 0 18px rgba(16, 185, 129, 0.35);
+  --ds-glow-cyan: 0 0 18px rgba(34, 211, 238, 0.3);
+
+  /* Layout */
+  --ds-nav-height: 64px;
+  --ds-content-max: 1600px;
+}
+
+/* ── Light theme ─────────────────────────────────────────────────────────── */
+html.light {
+  --ds-bg: #f8fafc;
+  --ds-bg-soft: #fbfdfc;
+  --ds-surface: #f0fdf4;
+  --ds-surface-2: #f1fbf7;
+  --ds-surface-3: #ffffff;
+  --ds-surface-glass: rgba(240, 253, 244, 0.9);
+  --ds-surface-glass-strong: rgba(204, 251, 241, 0.55);
+  --ds-border: #ccfbf1;
+  --ds-border-strong: #99f6e4;
+  --ds-text: #1e293b;
+  --ds-text-2: #334155;
+  --ds-text-muted: #475569;
+  --ds-text-faint: #64748b;
+  --ds-primary: var(--ds-teal);
+  --ds-primary-contrast: #ffffff;
+  --ds-accent: var(--ds-emerald);
+  --ds-accent-contrast: #ffffff;
+  --ds-nav-bg: rgba(255, 252, 245, 0.97);
+
+  --ds-shadow-sm: 0 10px 24px -20px rgba(15, 118, 110, 0.35);
+  --ds-shadow-md: 0 26px 56px -34px rgba(15, 118, 110, 0.3);
+  --ds-shadow-lg: 0 36px 80px -52px rgba(15, 118, 110, 0.35);
+  --ds-glow-gold: 0 0 18px rgba(245, 185, 63, 0.3);
+  --ds-glow-mint: 0 0 18px rgba(16, 185, 129, 0.3);
+  --ds-glow-cyan: 0 0 18px rgba(13, 148, 136, 0.25);
+}
+
+/* ── Shared primitives ──────────────────────────────────────────────────── */
+.ds-surface {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  color: var(--ds-text);
+}
+
+.ds-card {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-sm);
+  color: var(--ds-text);
+}
+
+.ds-card-glass {
+  background: var(--ds-surface-glass);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-sm);
+  backdrop-filter: blur(14px);
+  color: var(--ds-text);
+}
+
+.ds-pill {
+  border-radius: var(--ds-radius-pill);
+  border: 1px solid var(--ds-border);
+  background: var(--ds-surface-glass);
+  color: var(--ds-text-2);
+}
+
+.ds-btn-primary {
+  background: var(--ds-primary);
+  color: var(--ds-primary-contrast);
+  border-radius: var(--ds-radius-sm);
+  font-weight: 700;
+}
+
+.ds-btn-accent {
+  background: var(--ds-accent);
+  color: var(--ds-accent-contrast);
+  border-radius: var(--ds-radius-sm);
+  font-weight: 700;
+}
+
+.ds-live-dot {
+  display: inline-block;
+  height: 6px;
+  width: 6px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-rose);
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.85);
+}
+
+/* Aurora used by the invite / APK landing */
+.ds-aurora {
+  background:
+    radial-gradient(circle at 50% 40%, rgba(16, 224, 152, 0.42), rgba(14, 165, 233, 0.18) 55%, transparent 75%);
+}
+
+html.light .ds-aurora {
+  background:
+    radial-gradient(circle at 50% 40%, rgba(16, 185, 129, 0.28), rgba(13, 148, 136, 0.14) 55%, transparent 75%);
+}

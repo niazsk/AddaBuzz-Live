@@ -65,44 +65,28 @@ export const getThemeClasses = (theme: AdminTheme) => {
   const isDark = theme === 'dark';
   return {
     isDark,
-    shell: isDark
-      ? 'bg-[#060f10] text-slate-100'
-      : 'bg-[#f4f7f6] text-slate-900',
-    sidebar: isDark
-      ? 'bg-[#0a1412] border-emerald-900/30'
-      : 'bg-white border-emerald-100',
-    topbar: isDark
-      ? 'bg-[#0a1412]/90 border-emerald-900/30'
-      : 'bg-white/90 border-emerald-100',
-    card: isDark
-      ? 'rounded-xl border border-emerald-900/30 bg-[#0c1a17]/90 shadow-sm'
-      : 'rounded-xl border border-emerald-100 bg-white shadow-sm',
-    subCard: isDark
-      ? 'rounded-lg border border-white/[0.05] bg-white/[0.02]'
-      : 'rounded-lg border border-slate-200 bg-slate-50',
-    input: isDark
-      ? 'w-full h-9 px-3 rounded-lg bg-[#07090E]/80 border border-white/[0.08] text-xs text-white placeholder:text-slate-500 focus:border-violet-500/60 focus:outline-none focus:ring-1 focus:ring-violet-500/30 transition-all'
-      : 'w-full h-9 px-3 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500/30 transition-all',
-    textPrimary: isDark ? 'text-white' : 'text-slate-900',
-    textSecondary: isDark ? 'text-slate-400' : 'text-slate-500',
-    textMuted: isDark ? 'text-slate-500' : 'text-slate-400',
-    border: isDark ? 'border-white/[0.06]' : 'border-slate-200',
-    tableHead: isDark
-      ? 'bg-white/[0.03] text-slate-400 border-b border-white/[0.06]'
-      : 'bg-slate-50 text-slate-500 border-b border-slate-200',
-    tableRow: isDark
-      ? 'border-b border-white/[0.04] hover:bg-white/[0.02]'
-      : 'border-b border-slate-100 hover:bg-slate-50',
+    // Surfaces, text and borders come from the shared design tokens
+    // (src/styles/design-system.css); only the two themes' values differ.
+    shell: 'bg-[var(--ds-bg)] text-[var(--ds-text)]',
+    sidebar: 'bg-[var(--ds-surface)] border-[var(--ds-border)]',
+    topbar: 'bg-[var(--ds-surface)] border-[var(--ds-border)]',
+    card: 'rounded-[var(--ds-radius-lg)] border border-[var(--ds-border)] bg-[var(--ds-surface)] shadow-[var(--ds-shadow-sm)]',
+    subCard: 'rounded-[var(--ds-radius-md)] border border-[var(--ds-border)] bg-[var(--ds-surface-glass)]',
+    input:
+      'w-full h-9 px-3 rounded-[var(--ds-radius-sm)] bg-[var(--ds-surface-2)] border border-[var(--ds-border)] text-xs text-[var(--ds-text)] placeholder:text-[var(--ds-text-faint)] focus:border-[var(--ds-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--ds-accent)] transition-all',
+    textPrimary: 'text-[var(--ds-text)]',
+    textSecondary: 'text-[var(--ds-text-muted)]',
+    textMuted: 'text-[var(--ds-text-faint)]',
+    border: 'border-[var(--ds-border)]',
+    tableHead: 'bg-[var(--ds-surface-glass)] text-[var(--ds-text-muted)] border-b border-[var(--ds-border)]',
+    tableRow: 'border-b border-[var(--ds-border)] hover:bg-[var(--ds-surface-glass)]',
     btnPrimary:
-      'h-9 px-3.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-xs font-semibold text-white shadow-md shadow-emerald-900/20 transition-all active:scale-[0.98] inline-flex items-center justify-center gap-1.5 disabled:opacity-50',
-    btnGhost: isDark
-      ? 'h-9 px-3 rounded-lg border border-white/[0.08] bg-white/[0.03] text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.08] transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-50'
-      : 'h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100 transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-50',
-    btnDanger: isDark
-      ? 'h-9 px-3 rounded-lg border border-rose-500/25 bg-rose-500/10 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-50'
-      : 'h-9 px-3 rounded-lg border border-rose-200 bg-rose-50 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-50',
-    btnSuccess: isDark
-      ? 'h-9 px-3 rounded-lg border border-emerald-500/25 bg-emerald-500/10 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-50'
-      : 'h-9 px-3 rounded-lg border border-emerald-200 bg-emerald-50 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-50',
+      'h-9 px-3.5 rounded-[var(--ds-radius-sm)] bg-[var(--ds-accent)] hover:brightness-110 text-xs font-semibold text-[var(--ds-accent-contrast)] shadow-[var(--ds-glow-mint)] transition-all active:scale-[0.98] inline-flex items-center justify-center gap-1.5 disabled:opacity-50',
+    btnGhost:
+      'h-9 px-3 rounded-[var(--ds-radius-sm)] border border-[var(--ds-border)] bg-[var(--ds-surface-glass)] text-xs font-medium text-[var(--ds-text-2)] hover:text-[var(--ds-text)] hover:bg-[var(--ds-surface-glass-strong)] transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-50',
+    btnDanger:
+      'h-9 px-3 rounded-[var(--ds-radius-sm)] border border-rose-500/25 bg-rose-500/10 text-xs font-semibold text-rose-500 hover:bg-rose-500/20 transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-50',
+    btnSuccess:
+      'h-9 px-3 rounded-[var(--ds-radius-sm)] border border-emerald-500/25 bg-emerald-500/10 text-xs font-semibold text-emerald-500 hover:bg-emerald-500/20 transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-50',
   };
 };

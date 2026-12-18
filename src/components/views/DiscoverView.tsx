@@ -85,8 +85,8 @@ const RoomTile: React.FC<RoomTileProps> = ({ room, host, isLight, onJoin, onOpen
     <article
       className={`group flex min-w-0 flex-col overflow-hidden rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 ${
         isLight
-          ? 'border-[#EAE5D9] bg-[#FFFDF7] shadow-[0_10px_24px_-20px_rgba(15,118,110,0.45)] hover:border-[#10B981]/45'
-          : 'border-white/[0.08] bg-[#101218] hover:border-amber-300/35'
+          ? 'border-[var(--ds-border)] bg-[var(--ds-surface-3)] shadow-[0_10px_24px_-20px_rgba(15,118,110,0.45)] hover:border-[#10B981]/45'
+          : 'border-white/[0.08] bg-[var(--ds-surface)] hover:border-amber-300/35'
       }`}
     >
       <button
@@ -119,7 +119,7 @@ const RoomTile: React.FC<RoomTileProps> = ({ room, host, isLight, onJoin, onOpen
       <div className="min-w-0 space-y-1.5 p-2.5">
         <h3
           className={`line-clamp-1 text-[12px] font-bold leading-snug ${
-            isLight ? 'text-slate-800' : 'text-white'
+            isLight ? 'text-[var(--ds-text)]' : 'text-white'
           }`}
         >
           {room.title}
@@ -231,7 +231,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   const sectionTitle = isLight ? 'Trending Rooms' : 'Live Rooms';
 
   return (
-    <div className={`space-y-5 pb-10 ${isLight ? 'text-slate-800' : 'text-slate-100'}`}>
+    <div className={`space-y-5 pb-10 ${isLight ? 'text-[var(--ds-text)]' : 'text-slate-100'}`}>
       {/* ── Header ─────────────────────────────────────────────────────── */}
       <header className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -239,7 +239,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           <div className="min-w-0">
             <p
               className={`truncate font-display text-[15px] font-black leading-tight tracking-tight ${
-                isLight ? 'text-[#0F766E]' : 'text-amber-100'
+                isLight ? 'text-[var(--ds-primary)]' : 'text-amber-100'
               }`}
             >
               AddaBuzz
@@ -262,8 +262,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             aria-label="Open notifications"
             className={`relative flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
               isLight
-                ? 'border-[#E7E2D6] bg-[#FFFDF7] text-[#0F766E] hover:bg-[#F0FDF4]'
-                : 'border-amber-300/25 bg-[#12141C] text-amber-300 hover:bg-amber-300/10'
+                ? 'border-[var(--ds-border)] bg-[var(--ds-surface-3)] text-[var(--ds-primary)] hover:bg-[#F0FDF4]'
+                : 'border-amber-300/25 bg-[var(--ds-surface-2)] text-amber-300 hover:bg-amber-300/10'
             }`}
           >
             <Bell className="h-4 w-4" />
@@ -292,8 +292,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           aria-label="Search live rooms and creators"
           className={`h-11 w-full rounded-full border pl-11 pr-12 text-sm transition-all focus:outline-none ${
             isLight
-              ? 'border-[#E7E2D6] bg-[#FFFDF7] text-slate-800 placeholder:text-slate-400 focus:border-[#10B981]/60 focus:ring-2 focus:ring-[#10B981]/15'
-              : 'border-white/[0.08] bg-[#12141C] text-white placeholder:text-slate-500 focus:border-amber-300/50 focus:ring-2 focus:ring-amber-300/15'
+              ? 'border-[var(--ds-border)] bg-[var(--ds-surface-3)] text-[var(--ds-text)] placeholder:text-slate-400 focus:border-[#10B981]/60 focus:ring-2 focus:ring-[#10B981]/15'
+              : 'border-white/[0.08] bg-[var(--ds-surface-2)] text-white placeholder:text-slate-500 focus:border-amber-300/50 focus:ring-2 focus:ring-amber-300/15'
           }`}
         />
         {searchQuery ? (
@@ -315,7 +315,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             aria-pressed={showFilters}
             className={`absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 transition-colors ${
               isLight
-                ? 'text-[#0F766E] hover:bg-[#F0FDF4]'
+                ? 'text-[var(--ds-primary)] hover:bg-[#F0FDF4]'
                 : 'text-amber-300 hover:bg-amber-300/10'
             }`}
           >
@@ -345,7 +345,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 >
                   <span
                     className={`block rounded-full p-[2px] ${
-                      isLight ? 'bg-[#FFFDF7]' : 'bg-[#0B0D14]'
+                      isLight ? 'bg-[var(--ds-surface-3)]' : 'bg-[#0B0D14]'
                     }`}
                   >
                     <Avatar
@@ -377,8 +377,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         <section
           className={`relative overflow-hidden rounded-3xl border p-7 text-center ${
             isLight
-              ? 'border-[#EAE5D9] bg-[#FFFDF7]'
-              : 'border-white/[0.08] bg-[#101218]'
+              ? 'border-[var(--ds-border)] bg-[var(--ds-surface-3)]'
+              : 'border-white/[0.08] bg-[var(--ds-surface)]'
           }`}
         >
           <span
@@ -392,7 +392,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           </span>
           <h2
             className={`relative mt-4 font-display text-xl font-bold ${
-              isLight ? 'text-slate-800' : 'text-white'
+              isLight ? 'text-[var(--ds-text)]' : 'text-white'
             }`}
           >
             No live rooms right now
@@ -544,7 +544,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <h2
                 className={`flex items-center gap-2 font-display text-base font-bold ${
-                  isLight ? 'text-[#0F766E]' : 'text-amber-100'
+                  isLight ? 'text-[var(--ds-primary)]' : 'text-amber-100'
                 }`}
               >
                 <span
@@ -561,7 +561,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 onClick={resetFilters}
                 className={`inline-flex items-center gap-1 text-[11px] font-semibold transition-colors ${
                   isLight
-                    ? 'text-[#0F766E] hover:text-[#10B981]'
+                    ? 'text-[var(--ds-primary)] hover:text-[#10B981]'
                     : 'text-amber-300 hover:text-amber-200'
                 }`}
               >
@@ -582,11 +582,11 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[11px] font-semibold transition-colors ${
                       active
                         ? isLight
-                          ? 'border-transparent bg-[#0F766E] text-white shadow-[0_10px_22px_-14px_rgba(15,118,110,0.9)]'
+                          ? 'border-transparent bg-[var(--ds-primary)] text-white shadow-[0_10px_22px_-14px_rgba(15,118,110,0.9)]'
                           : 'border-transparent bg-gradient-to-r from-amber-300 to-yellow-500 text-[#241804] shadow-[0_0_18px_rgba(245,185,63,0.35)]'
                         : isLight
-                          ? 'border-[#E7E2D6] bg-[#FFFDF7] text-slate-600 hover:border-[#10B981]/45'
-                          : 'border-white/10 bg-[#12141C] text-slate-300 hover:border-amber-300/35 hover:text-white'
+                          ? 'border-[var(--ds-border)] bg-[var(--ds-surface-3)] text-slate-600 hover:border-[#10B981]/45'
+                          : 'border-white/10 bg-[var(--ds-surface-2)] text-slate-300 hover:border-amber-300/35 hover:text-white'
                     }`}
                   >
                     {category}
@@ -609,10 +609,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors ${
                         active
                           ? isLight
-                            ? 'border-[#10B981]/50 bg-[#F0FDF4] text-[#0F766E]'
+                            ? 'border-[#10B981]/50 bg-[#F0FDF4] text-[var(--ds-primary)]'
                             : 'border-amber-300/45 bg-amber-300/10 text-amber-200'
                           : isLight
-                            ? 'border-[#E7E2D6] bg-transparent text-slate-500'
+                            ? 'border-[var(--ds-border)] bg-transparent text-slate-500'
                             : 'border-white/10 text-slate-400'
                       }`}
                     >
@@ -630,13 +630,13 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               <div
                 className={`space-y-3 rounded-2xl border p-10 text-center ${
                   isLight
-                    ? 'border-[#EAE5D9] bg-[#FFFDF7]'
-                    : 'border-white/[0.08] bg-[#101218]'
+                    ? 'border-[var(--ds-border)] bg-[var(--ds-surface-3)]'
+                    : 'border-white/[0.08] bg-[var(--ds-surface)]'
                 }`}
               >
                 <p
                   className={`font-display text-base font-semibold ${
-                    isLight ? 'text-slate-800' : 'text-white'
+                    isLight ? 'text-[var(--ds-text)]' : 'text-white'
                   }`}
                 >
                   No live rooms match your current filter
@@ -653,7 +653,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   onClick={resetFilters}
                   className={`rounded-xl px-4 py-2 text-xs font-semibold text-white transition-colors ${
                     isLight
-                      ? 'bg-[#0F766E] hover:bg-[#10B981]'
+                      ? 'bg-[var(--ds-primary)] hover:bg-[#10B981]'
                       : 'bg-gradient-to-r from-amber-300 to-yellow-500 text-[#241804] hover:brightness-110'
                   }`}
                 >

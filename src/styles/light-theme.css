@@ -6,19 +6,20 @@
    ========================================================================== */
 
 html.light {
-  --lt-bg: #f8fafc;
-  --lt-surface: #f0fdf4;
-  --lt-surface-soft: #f1fbf7;
-  --lt-border: #ccfbf1;
-  --lt-border-strong: #99f6e4;
-  --lt-ink: #1e293b;
-  --lt-ink-2: #334155;
-  --lt-ink-3: #475569;
-  --lt-ink-4: #64748b;
-  --lt-primary: #0f766e;
-  --lt-accent: #10b981;
-  --lt-shadow-sm: 0 1px 2px rgba(15, 118, 110, 0.06), 0 10px 24px -18px rgba(15, 118, 110, 0.22);
-  --lt-shadow-md: 0 2px 6px rgba(15, 118, 110, 0.06), 0 26px 56px -34px rgba(15, 118, 110, 0.30);
+  /* Aliases onto the shared design tokens (src/styles/design-system.css). */
+  --lt-bg: var(--ds-bg);
+  --lt-surface: var(--ds-surface);
+  --lt-surface-soft: var(--ds-surface-2);
+  --lt-border: var(--ds-border);
+  --lt-border-strong: var(--ds-border-strong);
+  --lt-ink: var(--ds-text);
+  --lt-ink-2: var(--ds-text-2);
+  --lt-ink-3: var(--ds-text-muted);
+  --lt-ink-4: var(--ds-text-faint);
+  --lt-primary: var(--ds-primary);
+  --lt-accent: var(--ds-accent);
+  --lt-shadow-sm: var(--ds-shadow-sm);
+  --lt-shadow-md: var(--ds-shadow-md);
   color-scheme: light;
   background-color: var(--lt-bg) !important;
   color: var(--lt-ink) !important;
@@ -943,15 +944,15 @@ html.light [class~="border-white/10"]:not(.theme-dark-stage, .theme-dark-stage *
    13. Mint-Teal & Ice-White accent tokens + helper classes
    ------------------------------------------------------------------------- */
 html.light {
-  --mint-bg-ice-white: #f8fafc;
-  --mint-surface-glass: rgba(240, 253, 244, 0.88);
-  --mint-surface-card: #f1fbf7;
-  --mint-border-subtle: #ccfbf1;
-  --mint-text-slate: #1e293b;
-  --mint-text-muted: #475569;
-  --mint-accent-teal: #0f766e;
-  --mint-accent-live: #10b981;
-  --mint-nav-bg: rgba(255, 252, 245, 0.96);
+  --mint-bg-ice-white: var(--ds-bg);
+  --mint-surface-glass: var(--ds-surface-glass);
+  --mint-surface-card: var(--ds-surface-2);
+  --mint-border-subtle: var(--ds-border);
+  --mint-text-slate: var(--ds-text);
+  --mint-text-muted: var(--ds-text-muted);
+  --mint-accent-teal: var(--ds-primary);
+  --mint-accent-live: var(--ds-accent);
+  --mint-nav-bg: var(--ds-nav-bg);
 }
 
 html.light .mint-glass-card {
@@ -982,15 +983,15 @@ html.light .mint-live-pill svg {
    text around it follow the Mint-Teal & Ice-White palette.
    ------------------------------------------------------------------------- */
 html.light .fm-root {
-  color: #1e293b;
+  color: var(--ds-text);
 }
 html.light .fm-root [class~="bg-[#07130D]"] {
-  background-color: #f8fafc !important;
+  background-color: var(--ds-bg) !important;
 }
 html.light .fm-root [class*="bg-[#0B1F16]"],
 html.light .fm-root [class*="bg-[#0A1C13]"] {
-  background-color: rgba(240, 253, 244, 0.94) !important;
-  box-shadow: var(--lt-shadow-sm);
+  background-color: var(--ds-surface-glass) !important;
+  box-shadow: var(--ds-shadow-sm);
 }
 html.light .fm-root :is(
   [class~="text-[#F7F3E8]"],
@@ -998,14 +999,14 @@ html.light .fm-root :is(
   [class~="text-[#EAF5EC]"],
   [class*="text-[#EAF5EC]"]
 ) {
-  color: #1e293b !important;
+  color: var(--ds-text) !important;
 }
 html.light .fm-root :is(
   [class~="text-slate-200"],
   [class~="text-slate-300"],
   [class~="text-slate-400"]
 ) {
-  color: #475569 !important;
+  color: var(--ds-text-muted) !important;
 }
 html.light .fm-root :is(
   [class~="bg-white/[0.05]"],
@@ -1014,7 +1015,7 @@ html.light .fm-root :is(
   [class~="bg-white/[0.1]"],
   [class~="bg-white/10"]
 ) {
-  background-color: rgba(15, 118, 110, 0.08) !important;
+  background-color: var(--ds-surface-glass-strong) !important;
 }
 html.light .fm-root :is(
   [class~="border-white/10"],
@@ -1022,10 +1023,10 @@ html.light .fm-root :is(
   [class~="border-white/[0.06]"],
   [class~="border-white/[0.08]"]
 ) {
-  border-color: #ccfbf1 !important;
+  border-color: var(--ds-border) !important;
 }
 html.light .fm-root .fm-glow-a {
-  background: radial-gradient(closest-side, rgba(16, 185, 129, 0.16), transparent) !important;
+  background: radial-gradient(closest-side, var(--ds-surface-glass-strong), transparent) !important;
 }
 html.light .fm-root .fm-grain {
   opacity: 0.02 !important;

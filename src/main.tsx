@@ -2,6 +2,7 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import { DownloadApkView } from './components/views/DownloadApkView.tsx';
 import './index.css';
+import './styles/design-system.css';
 import './styles/light-theme.css';
 import { ThemeProvider } from './context/ThemeContext';
 

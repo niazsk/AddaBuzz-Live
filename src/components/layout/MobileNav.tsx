@@ -160,7 +160,7 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
         <span
           className={`relative flex h-8 w-12 items-center justify-center rounded-2xl transition-all duration-200 ${
             active
-              ? 'bg-[#F0FDF4] shadow-[0_6px_14px_-6px_rgba(15,118,110,0.35),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-[#CCFBF1]'
+              ? 'bg-[var(--ds-surface)] shadow-[var(--ds-shadow-sm)] ring-1 ring-[var(--ds-border)]'
               : ''
           }`}
         >
@@ -173,7 +173,7 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
         </span>
         <span
           className="text-[11px] font-medium"
-          style={{ color: active ? '#0F766E' : '#64748B' }}
+          style={{ color: active ? 'var(--ds-primary)' : 'var(--ds-text-faint)' }}
         >
           {label}
         </span>
@@ -183,7 +183,7 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
     return (
       <nav
         aria-label="Mobile navigation"
-        className="mint-bottom-nav lg:hidden fixed bottom-2 left-2 right-2 z-30 h-[calc(64px+env(safe-area-inset-bottom))] rounded-[22px] border border-[#CCFBF1] grid grid-cols-5 items-center px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl shadow-[0_10px_30px_-18px_rgba(15,118,110,0.45),inset_0_1px_0_rgba(255,255,255,0.8)]"
+        className="mint-bottom-nav lg:hidden fixed bottom-2 left-2 right-2 z-30 h-[calc(64px+env(safe-area-inset-bottom))] rounded-[22px] border border-[var(--ds-border)] grid grid-cols-5 items-center px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl shadow-[var(--ds-shadow-md)]"
       >
         {clayTab(
           'Home',
@@ -231,7 +231,7 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(62px+env(safe-area-inset-bottom))] bg-[#0A0C13]/95 border-t border-white/[0.08] grid grid-cols-5 items-center px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_40px_-30px_rgba(0,0,0,0.95)]"
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(62px+env(safe-area-inset-bottom))] bg-[var(--ds-nav-bg)] border-t border-[var(--ds-border)] grid grid-cols-5 items-center px-1 pb-[env(safe-area-inset-bottom)] shadow-[var(--ds-shadow-md)]"
     >
       <Tab
         label="Home"

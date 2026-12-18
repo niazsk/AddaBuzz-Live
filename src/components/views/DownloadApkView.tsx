@@ -30,22 +30,18 @@ export const DownloadApkView: React.FC = () => {
   };
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center justify-between overflow-hidden bg-[#05110e] px-4 py-7 text-white">
+    <div className="relative flex min-h-screen w-full flex-col items-center justify-between overflow-hidden bg-[var(--ds-bg)] px-4 py-7 text-[var(--ds-text)]">
       {/* Aurora background glow */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-24 left-1/2 h-[380px] w-[520px] -translate-x-1/2 rounded-full opacity-55 blur-3xl"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 40%, rgba(16, 224, 152, 0.42), rgba(14, 165, 233, 0.18) 55%, transparent 75%)',
-        }}
+        className="ds-aurora pointer-events-none absolute -top-24 left-1/2 h-[380px] w-[520px] -translate-x-1/2 rounded-full opacity-55 blur-3xl"
       />
 
       <main className="relative z-10 flex w-full max-w-[430px] flex-col items-center text-center">
         {/* App icon + floating badges */}
         <div className="relative mb-5 flex items-center justify-center">
           <div className="h-24 w-24 rounded-[28px] border border-emerald-300/35 bg-gradient-to-br from-emerald-400/25 via-teal-400/15 to-cyan-500/20 p-2 shadow-[0_0_45px_rgba(16,185,129,0.35)] backdrop-blur-md">
-            <div className="flex h-full w-full items-center justify-center rounded-[22px] border border-white/10 bg-[#0b1320]">
+            <div className="flex h-full w-full items-center justify-center rounded-[22px] border border-[var(--ds-border)] bg-[var(--ds-surface-3)]">
               <img src="/icon.svg" alt="AddaBuzz Live" className="h-12 w-12" />
             </div>
           </div>
@@ -78,7 +74,7 @@ export const DownloadApkView: React.FC = () => {
 
         {/* Invite code bar */}
         {inviteCode && (
-          <div className="mt-5 flex w-full items-center justify-between rounded-2xl border border-emerald-300/25 bg-white/[0.06] px-4 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl">
+          <div className="mt-5 flex w-full items-center justify-between rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-surface-glass)] px-4 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl">
             <div className="flex items-center gap-2.5 text-left">
               <span className="text-sm text-emerald-300">✨</span>
               <span className="text-[13px] font-bold tracking-wider text-white sm:text-[14px]">
@@ -97,13 +93,13 @@ export const DownloadApkView: React.FC = () => {
 
         {/* Meta pills */}
         <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 text-[12px] text-slate-200/90">
-          <span className="rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 backdrop-blur-md">
+          <span className="rounded-full border border-[var(--ds-border)] bg-[var(--ds-surface-glass)] px-3 py-1 backdrop-blur-md">
             🤖 Android OS
           </span>
-          <span className="rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 backdrop-blur-md">
+          <span className="rounded-full border border-[var(--ds-border)] bg-[var(--ds-surface-glass)] px-3 py-1 backdrop-blur-md">
             ⬇ {APK_SIZE_LABEL}
           </span>
-          <span className="rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 backdrop-blur-md">
+          <span className="rounded-full border border-[var(--ds-border)] bg-[var(--ds-surface-glass)] px-3 py-1 backdrop-blur-md">
             🛡 Verified
           </span>
         </div>
@@ -124,7 +120,7 @@ export const DownloadApkView: React.FC = () => {
         </a>
 
         {/* Horizontal 3-column install steps */}
-        <section className="mt-5 w-full rounded-3xl border border-white/15 bg-white/[0.06] p-4 shadow-[0_12px_30px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+        <section className="mt-5 w-full rounded-3xl border border-[var(--ds-border)] bg-[var(--ds-surface-glass)] p-4 shadow-[var(--ds-shadow-md)] backdrop-blur-xl">
           <div className="mb-3 flex items-center justify-center gap-2 text-[13px] font-bold text-emerald-100">
             <span className="text-emerald-300">◎</span>
             <span>Easy Installation</span>
@@ -141,7 +137,7 @@ export const DownloadApkView: React.FC = () => {
                 <div className="mb-2 flex h-7 w-7 items-center justify-center rounded-full border border-emerald-200/60 bg-emerald-400 text-[12px] font-extrabold text-[#042119] shadow-[0_0_14px_rgba(52,211,153,0.65)]">
                   {step.num}
                 </div>
-                <div className="w-full rounded-2xl border border-white/10 bg-[#091c17]/75 px-2 py-2.5 text-[10.5px] leading-snug text-slate-100/90">
+                <div className="w-full rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-surface-2)] px-2 py-2.5 text-[10.5px] leading-snug text-[var(--ds-text-2)]">
                   {step.text}
                 </div>
               </div>
@@ -151,7 +147,7 @@ export const DownloadApkView: React.FC = () => {
       </main>
 
       {/* Footer trust line */}
-      <footer className="relative z-10 mt-5 text-center text-[11px] text-slate-300/75">
+      <footer className="relative z-10 mt-5 text-center text-[11px] text-[var(--ds-text-muted)]">
         ★ Safe &amp; Secure • Direct Install • No Play Store needed
       </footer>
     </div>
