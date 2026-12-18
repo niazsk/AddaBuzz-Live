@@ -60,6 +60,8 @@ import {
   startLocalMediaCapture,
 } from '../../lib/mediaProvider';
 import { SfuRoomHandle, connectSfuRoom } from '../../lib/sfuClient';
+import { attemptMediaPlay, releaseMediaElement, retryPendingAudio } from '../../lib/audioPlayback';
+import { useAudioBlockedCount } from '../../hooks/useAudioBlocked';
 import {
   ViewerStreamState,
   joinGuestStream,
@@ -253,13 +255,28 @@ const GuestTileMedia: React.FC<{
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
-    if (audioRef.current) audioRef.current.srcObject = stream;
-    if (videoRef.current) videoRef.current.srcObject = stream;
-  }, [stream]);
+    const audio = audioRef.current;
+    const video = videoRef.current;
+    if (audio) audio.srcObject = stream;
+    if (video) video.srcObject = stream;
+    // Unmuted remote audio may be blocked until the next gesture.
+    attemptMediaPlay(audio);
+    return () => {
+      releaseMediaElement(audio);
+    };
+  }, [stream, muted]);
+  useEffect(() => () => releaseMediaElement(audioRef.current), []);
   const hasVideo = stream.getVideoTracks().length > 0;
   return (
     <>
-      <audio ref={audioRef} autoPlay muted={muted} className="hidden" />
+      {/* Kept in the DOM with zero layout: display:none breaks media in some
+          WebViews, and removing it stops audio entirely. */}
+      <audio
+        ref={audioRef}
+        autoPlay
+        muted={muted}
+        className="pointer-events-none absolute h-px w-px opacity-0"
+      />
       {hasVideo && !audioOnly ? (
         <video
           ref={videoRef}
@@ -564,6 +581,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   // Viewers hear the room straight away (no "tap for sound" gate).
   const [remoteMuted, setRemoteMuted] = useState(false);
+  const audioBlockedCount = useAudioBlockedCount();
   const [broadcastState, setBroadcastState] = useState<ViewerStreamState>('connecting');
   const [guestStreams, setGuestStreams] = useState<Record<string, MediaStream>>({});
   const sfuHandleRef = useRef<SfuRoomHandle | null>(null);
@@ -1357,10 +1375,13 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   }, [sfuMode, isParticipant, viewerUid, room.roomId, room.status, isOfflineSimulated, guestUidsKey]);
 
   useEffect(() => {
-    if (remoteVideoRef.current) {
-      remoteVideoRef.current.srcObject = remoteStream;
+    const el = remoteVideoRef.current;
+    if (el) {
+      el.srcObject = remoteStream;
+      // The element carries the remote audio; retry when autoplay is blocked.
+      attemptMediaPlay(el);
     }
-  }, [remoteStream, room.mode]);
+  }, [remoteStream, room.mode, remoteMuted]);
 
   const handleToggleMic = () => {
     if (!mediaActive) {
@@ -2344,6 +2365,16 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           : undefined
       }
     >
+      {audioBlockedCount > 0 && (
+        <button
+          type="button"
+          onClick={retryPendingAudio}
+          className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[70] inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-amber-400 px-4 py-2 text-xs font-bold text-[#241804] shadow-[0_14px_34px_-14px_rgba(245,185,63,0.95)] ring-1 ring-amber-100/70"
+        >
+          <Volume2 className="h-4 w-4" aria-hidden="true" />
+          Tap to enable audio
+        </button>
+      )}
       {/* Stage background: solo = full-screen host feed; multi-guest = ambient gradient (host lives in Seat 1) */}
       <div className="absolute inset-0">
         {isSolo ? (
@@ -2356,7 +2387,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 muted={remoteMuted}
                 className={
                   room.mode === 'AUDIO'
-                    ? 'hidden'
+                    ? 'pointer-events-none absolute h-px w-px opacity-0'
                     : 'absolute inset-0 w-full h-full object-cover'
                 }
               />
@@ -2500,7 +2531,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                           autoPlay
                           playsInline
                           muted={remoteMuted}
-                          className="hidden"
+                          className="pointer-events-none absolute h-px w-px opacity-0"
                         />
                       )}
                       <div className="absolute inset-0 flex items-center justify-center">
