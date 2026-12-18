@@ -583,6 +583,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [remoteMuted, setRemoteMuted] = useState(false);
   const audioBlockedCount = useAudioBlockedCount();
   const [broadcastState, setBroadcastState] = useState<ViewerStreamState>('connecting');
+  const [reconnectTick, setReconnectTick] = useState(0);
   const [guestStreams, setGuestStreams] = useState<Record<string, MediaStream>>({});
   const sfuHandleRef = useRef<SfuRoomHandle | null>(null);
   const [sfuMode, setSfuMode] = useState<'checking' | 'sfu' | 'p2p'>('checking');
@@ -1217,7 +1218,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       }
       handle?.disconnect();
     };
-  }, [sfuUserId, sfuDisplayName, sfuRole, room.roomId, room.hostUid, room.status, isOfflineSimulated, isOwnerHost]);
+  }, [sfuUserId, sfuDisplayName, sfuRole, room.roomId, room.hostUid, room.status, isOfflineSimulated, isOwnerHost, reconnectTick]);
 
   // Publish or unpublish local camera/mic stream on the active SFU connection
   useEffect(() => {
@@ -1276,7 +1277,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const receivesHost = Boolean(currentUser) && !isOwnerHost;
   const isParticipant = Boolean(currentUser);
   const viewerUid = currentUser?.uid;
-  const [reconnectTick, setReconnectTick] = useState(0);
   const retryAttemptsRef = useRef(0);
   useEffect(() => {
     retryAttemptsRef.current = 0;
@@ -2896,6 +2896,19 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
             {broadcastState === 'ended' ? 'Stream ended' : 'Connecting to live…'}
           </span>
+        </div>
+      )}
+
+      {sfuMode === 'sfu' && broadcastState === 'ended' && room.status === 'LIVE' && (
+        <div className="absolute top-16 inset-x-0 z-30 flex justify-center px-4">
+          <button
+            type="button"
+            onClick={() => setReconnectTick((t) => t + 1)}
+            className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3.5 py-1.5 text-[11px] font-bold text-[#241804] shadow-[0_10px_26px_-12px_rgba(245,185,63,0.95)] ring-1 ring-amber-100/70"
+          >
+            <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Audio disconnected · Tap to reconnect
+          </button>
         </div>
       )}
 

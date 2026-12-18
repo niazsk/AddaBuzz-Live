@@ -92,6 +92,26 @@ export async function connectSfuRoom(
     }
   });
 
+  // The SFU engine can close its transports (ICE failure / backgrounding).
+  // Clear the remote streams so the UI does not pretend audio still flows,
+  // and let the view offer a reconnect.
+  room.on(RoomEvent.Disconnected, () => {
+    if (disconnected) return;
+    onBroadcastState?.('ended');
+    onHostStream(null);
+    room.remoteParticipants.forEach((p) => clearParticipantStream(p.identity));
+  });
+
+  room.on(RoomEvent.Reconnecting, () => {
+    if (!disconnected) onBroadcastState?.('connecting');
+  });
+
+  room.on(RoomEvent.Reconnected, () => {
+    if (disconnected) return;
+    onBroadcastState?.('live');
+    room.remoteParticipants.forEach((p) => emitParticipantStream(p));
+  });
+
   room.on(RoomEvent.ParticipantConnected, () => {
     updatePeerCount();
   });
@@ -125,6 +145,15 @@ export async function connectSfuRoom(
       disconnect: () => {},
     };
   }
+
+  // LiveKit plays remote audio through its own elements; browsers can block
+  // them until a gesture. Resume on the next tap instead of staying silent.
+  const resumeAudio = () => {
+    if (room.canPlaybackAudio) return;
+    void room.startAudio().catch(() => {});
+  };
+  document.addEventListener('pointerdown', resumeAudio, true);
+  document.addEventListener('keydown', resumeAudio, true);
 
   // Emit any tracks already present upon joining
   room.remoteParticipants.forEach((participant) => {
@@ -170,6 +199,8 @@ export async function connectSfuRoom(
   const disconnect = () => {
     if (disconnected) return;
     disconnected = true;
+    document.removeEventListener('pointerdown', resumeAudio, true);
+    document.removeEventListener('keydown', resumeAudio, true);
     void unpublishAll().finally(() => {
       void room.disconnect();
     });

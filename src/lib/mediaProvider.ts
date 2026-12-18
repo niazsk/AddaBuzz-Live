@@ -1,5 +1,5 @@
 import { RoomMode } from '../types/app';
-import { apiUrl } from './apiBase';
+import { liveApiUrl } from './apiBase';
 import { auth } from './firebase';
 
 export interface MediaSessionTokenResponse {
@@ -23,7 +23,7 @@ export async function requestMediaSessionToken(params: {
       headers.Authorization = `Bearer ${idToken}`;
     }
 
-    const res = await fetch(apiUrl('/api/media/session-token'), {
+    const res = await fetch(liveApiUrl('/api/media/session-token'), {
       method: 'POST',
       headers,
       body: JSON.stringify(params),
