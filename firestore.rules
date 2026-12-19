@@ -726,8 +726,17 @@ service cloud.firestore {
           ) ||
           // Lucky open: the sender pays the box price and wins the revealed
           // value back as Coins; the recipient keeps 2% of it as Diamonds.
+          // The gift id must be one of the known Lucky boxes (3D set + legacy).
           (
-            data.giftId.matches('^lucky_[a-z]+$') &&
+            data.giftId in [
+              'kiss', 'rose', 'applause', 'lollipop', 'bubble_gun', 'crystal_shoes', 'crystal',
+              'lucky_star', 'lucky_yacht', 'lucky_castle', 'lucky_lion', 'lucky_phoenix',
+              'lucky_dragon', 'lucky_galaxy', 'lucky_diamond', 'lucky_treasure',
+              'lucky_jackpot', 'lucky_legend',
+              'lucky_bag', 'lucky_bell', 'lucky_clover', 'lucky_coin', 'lucky_lantern',
+              'lucky_egg', 'lucky_rainbow', 'lucky_crown', 'lucky_comet', 'lucky_heart',
+              'lucky_melody', 'lucky_jet'
+            ] &&
             'luckyValue' in data &&
             data.luckyValue is int && data.luckyValue >= 0 && data.luckyValue <= data.giftAmount * 520 &&
             'luckyMultiplier' in data &&
