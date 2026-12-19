@@ -250,6 +250,12 @@ main h1.font-display[class*="text-lg"] {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-8px); }
 }
+/* Lucky gift 3D artwork: gentle bob without moving the layout */
+@keyframes lucky-gift-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+.lucky-gift-bob { animation: lucky-gift-bob 3.2s ease-in-out infinite; }
 .gfx-pop-premium {
   animation:
     gfx-pop-in 0.55s cubic-bezier(0.25, 1.2, 0.4, 1) both,

@@ -47,8 +47,10 @@ const ALL_GIFTS: GiftCatalogItem[] = [
   { giftId: 'aurora_dragon', name: 'Aurora Dragon', currency: 'COIN', price: 1000000, accentHex: '#30B7E9', imageUrl: '/gifts/aurora_dragon.png', effect: 'aurora' },
 ];
 
-// Storefront catalog: only gifts priced at or below 5,000 coins.
-export const GIFT_CATALOG: GiftCatalogItem[] = ALL_GIFTS.filter((g) => g.price <= 5000);
+// Full picker catalog: every tier (classic / premium / luxury) is included so
+// the Premium and Luxury tabs are never empty. Affordability is enforced by the
+// per-item balance checks in the pickers and the wallet transaction itself.
+export const GIFT_CATALOG: GiftCatalogItem[] = ALL_GIFTS;
 
 // Every gift id (including retired expensive ones) stays resolvable so
 // historical gift events and counters never break.

@@ -859,8 +859,8 @@ export async function updateOwnProfile(
             const lockAgency = String(lockSnap.data().agencyUid ?? '');
             if (lockAgency && lockAgency !== agentUid) {
               throw new Error(
-                `This host is already assigned to another agency (${lockAgency}). ` +
-                  'The current SP/Agent must remove the assignment first.'
+                `এই হোস্ট ইতিমধ্যে অন্য এজেন্সিতে (${lockAgency}) সংযুক্ত। ` +
+                  'বর্তমান SP/Agent আগে সংযোগটি সরালে তবেই নতুন এজেন্সিতে যোগ দেওয়া যাবে।'
               );
             }
           }
@@ -868,8 +868,8 @@ export async function updateOwnProfile(
           const currentAgency = String(profile.superAgentUid ?? '') || String(profile.hostAgencyUid ?? '');
           if (currentAgency && currentAgency !== agentUid) {
             throw new Error(
-              `This host is already assigned to another agency (${currentAgency}). ` +
-                'The current SP/Agent must remove the assignment first.'
+              `এই হোস্টের ইতিমধ্যে একটি এজেন্সি (${currentAgency}) আছে। ` +
+                'বর্তমান SP/Agent আগে সেটি সরালে তবেই পরিবর্তন করা যাবে।'
             );
           }
           tx.update(doc(db, 'users', uid), payload);
@@ -923,7 +923,7 @@ export async function updateOwnProfile(
       (error.message.startsWith('You cannot add yourself') ||
         error.message.startsWith('This user is not') ||
         error.message.startsWith('Only User accounts') ||
-        error.message.startsWith('This host is already'))
+        error.message.startsWith('এই হোস্ট'))
     ) {
       throw error;
     }
@@ -3729,89 +3729,6 @@ export async function addAgencyMemberDoc(
   // Adding an Agent now goes through the Promote flow: an Agent ID is
   // assigned and the original identity is saved for Demote.
   await promoteUserDoc(superAgent, targetUser, 'AGENT');
-  return;
-
-  const memberId = `${superAgent.uid}_${targetUser.uid}`;
-  const userRef = doc(db, 'users', targetUser.uid);
-  const lockRef = doc(db, 'hostAssignments', targetUser.uid);
-  const memberRef = doc(db, 'agencyMembers', memberId);
-
-  try {
-    await runTransaction(db, async (tx) => {
-      // Exclusive Host <-> agency lock: read it first, then write the
-      // assignment and the lock in the SAME transaction. The rules re-check
-      // the lock server-side, so two agencies can never both claim a host.
-      const [lockSnap, targetSnap] = await Promise.all([tx.get(lockRef), tx.get(userRef)]);
-      if (!targetSnap.exists()) throw new Error('This user no longer exists.');
-      const target = targetSnap.data() as { superAgentUid?: string; hostAgencyUid?: string };
-
-      if (lockSnap.exists()) {
-        const lockAgency = String(lockSnap.data().agencyUid ?? '');
-        if (lockAgency && lockAgency !== superAgent.uid) {
-          throw new Error(
-            `This host is already assigned to another agency (${lockAgency}). ` +
-              'The current SP/Agent must remove the assignment first.'
-          );
-        }
-      }
-
-      const currentAgency = target.superAgentUid || target.hostAgencyUid || '';
-      if (currentAgency && currentAgency !== superAgent.uid) {
-        throw new Error(
-          `This user already has an agency assigned (${currentAgency}). ` +
-            'The current SP/Agent must remove it first.'
-        );
-      }
-
-      const userUpdates: Record<string, unknown> = {
-        superAgentUid: superAgent.uid,
-        updatedAt: serverTimestamp(),
-      };
-      if (memberType === 'AGENT') {
-        userUpdates.accountType = 'AGENT';
-      } else {
-        userUpdates.isHost = true;
-        userUpdates.hostAgencyUid = superAgent.uid;
-      }
-      tx.update(userRef, userUpdates);
-
-      tx.set(
-        memberRef,
-        {
-          id: memberId,
-          superAgentUid: superAgent.uid,
-          memberUid: targetUser.uid,
-          memberPlatformId: targetUser.platformId,
-          memberUsername: clampStr(targetUser.username, 32),
-          memberDisplayName: clampStr(targetUser.displayName, 64),
-          memberType,
-          commissionRate: memberType === 'AGENT' ? 0.05 : 0.1,
-          createdAt: serverTimestamp(),
-          createdAtMillis: Date.now(),
-        },
-        { merge: true }
-      );
-
-      if (lockSnap.exists()) {
-        tx.update(lockRef, { memberType, updatedAt: serverTimestamp() });
-      } else {
-        tx.set(lockRef, {
-          hostUid: targetUser.uid,
-          agencyUid: superAgent.uid,
-          memberType,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-    });
-    mirrorUserToDirectory(targetUser.uid);
-    mirrorUserToDirectory(superAgent.uid);
-  } catch (error) {
-    if (error instanceof Error && error.message.startsWith('This host is already')) throw error;
-    if (error instanceof Error && error.message.startsWith('This user already has')) throw error;
-    if (error instanceof Error && error.message.startsWith('This user no longer')) throw error;
-    handleFirestoreError(error, OperationType.WRITE, `agencyMembers/${memberId}`);
-  }
 }
 
 /**

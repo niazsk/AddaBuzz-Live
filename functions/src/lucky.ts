@@ -150,6 +150,13 @@ export interface LuckyBox {
 
 /** Lucky boxes catalog (kept in sync with src/data/luckyGifts.ts). */
 export const LUCKY_BOXES: Record<string, LuckyBox> = {
+  kiss: { giftId: 'kiss', name: 'Kiss', price: 100 },
+  rose: { giftId: 'rose', name: 'Rose', price: 100 },
+  applause: { giftId: 'applause', name: 'Applause', price: 200 },
+  lollipop: { giftId: 'lollipop', name: 'Lollipop', price: 250 },
+  bubble_gun: { giftId: 'bubble_gun', name: 'Bubble Gun', price: 2000 },
+  crystal_shoes: { giftId: 'crystal_shoes', name: 'Crystal Shoes', price: 2000 },
+  crystal: { giftId: 'crystal', name: 'Crystal', price: 2000 },
   lucky_bag: { giftId: 'lucky_bag', name: 'Lucky Bag', price: 200 },
   lucky_bell: { giftId: 'lucky_bell', name: 'Lucky Bell', price: 300 },
   lucky_clover: { giftId: 'lucky_clover', name: 'Lucky Clover', price: 500 },
@@ -162,7 +169,7 @@ export const LUCKY_BOXES: Record<string, LuckyBox> = {
   lucky_heart: { giftId: 'lucky_heart', name: 'Lucky Heart', price: 2500 },
   lucky_melody: { giftId: 'lucky_melody', name: 'Lucky Melody', price: 3000 },
   lucky_jet: { giftId: 'lucky_jet', name: 'Lucky Jet', price: 4000 },
-  lucky_star: { giftId: 'lucky_star', name: 'Lucky Star', price: 5000 },
+  lucky_star: { giftId: 'lucky_star', name: 'Lucky Star', price: 500 },
   lucky_yacht: { giftId: 'lucky_yacht', name: 'Lucky Yacht', price: 6000 },
   lucky_castle: { giftId: 'lucky_castle', name: 'Lucky Castle', price: 8000 },
   lucky_lion: { giftId: 'lucky_lion', name: 'Lucky Lion', price: 10000 },

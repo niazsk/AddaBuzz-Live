@@ -2702,10 +2702,7 @@ service cloud.firestore {
             incoming().memberType == 'HOST' &&
             isValidId(incoming().superAgentUid) &&
             incoming().superAgentUid != request.auth.uid &&
-            get(/databases/$(database)/documents/users/$(incoming().superAgentUid)).data.accountType in ['SP', 'AGENT'] &&
-            // Verify the target user exists and is an SP/Agent (not blocked by isHost check
-            // or current superAgentUid match, which would prevent first-time assignment).
-            get(/databases/$(database)/documents/users/$(incoming().superAgentUid)).data.accountType in ['SP', 'AGENT', 'BD Agent']
+            get(/databases/$(database)/documents/users/$(incoming().superAgentUid)).data.accountType in ['SP', 'AGENT']
           )
         ) &&
         memberId == incoming().superAgentUid + '_' + incoming().memberUid &&

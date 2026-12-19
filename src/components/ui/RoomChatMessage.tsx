@@ -64,6 +64,8 @@ export function RoleTag({ accountType }: { accountType: RoomComment['accountType
 
 interface RoomChatMessageProps {
   comment: RoomComment;
+  /** Opens the same profile card/drawer used for seated users. */
+  onOpenUserProfile?: (comment: RoomComment) => void;
 }
 
 /**
@@ -73,7 +75,10 @@ interface RoomChatMessageProps {
  * C. room join notice (dark pill, green level chip, ": Joined")
  * D. system / game-win broadcast (emerald box, gold prize)
  */
-export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({ comment }) => {
+export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({
+  comment,
+  onOpenUserProfile,
+}) => {
   const isVip = comment.accountType !== 'USER';
 
   // ---- C. Room join notification -------------------------------------------
@@ -94,12 +99,26 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({ comment }) => 
             </span>
           </span>
         ) : null}
-        <span
-          className="truncate text-[11px] font-semibold"
-          style={{ color: '#CBD5E1', textShadow: TEXT_SHADOW }}
-        >
-          {comment.displayName}
-        </span>
+        {onOpenUserProfile ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenUserProfile(comment);
+            }}
+            className="max-w-full truncate text-left text-[11px] font-semibold hover:underline active:opacity-80 focus:outline-none focus-visible:underline touch-manipulation"
+            style={{ color: '#CBD5E1', textShadow: TEXT_SHADOW }}
+          >
+            {comment.displayName}
+          </button>
+        ) : (
+          <span
+            className="truncate text-[11px] font-semibold"
+            style={{ color: '#CBD5E1', textShadow: TEXT_SHADOW }}
+          >
+            {comment.displayName}
+          </span>
+        )}
         <span className="shrink-0 text-[10px]" style={{ color: '#94A3B8' }}>
           joined
         </span>

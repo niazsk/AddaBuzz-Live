@@ -9,9 +9,9 @@ export function seatCapacityOf(count: number): SeatCapacity {
   return 24;
 }
 
-const SEAT_MAX_PX: Record<SeatCapacity, number> = { 7: 76, 15: 58, 24: 46 };
-// 24-seat rooms render 24 guests + Host = 25 cells: 5 columns give a balanced
-// 5x5 grid with no stranded seat on its own bottom row.
+const SEAT_MAX_PX: Record<SeatCapacity, number> = { 7: 76, 15: 54, 24: 40 };
+// Guest seats render in full plus the Host slot: 24-seat rooms = 25 cells, so
+// 5 columns give a balanced 5x5 grid with no stranded seat on its own row.
 const GRID_COLS: Record<SeatCapacity, number> = { 7: 4, 15: 4, 24: 5 };
 
 /**
@@ -118,7 +118,7 @@ export const RoyalNeonLoungeShell: React.FC<RoyalNeonLoungeShellProps> = ({
   onInviteSeat,
 }) => {
   const { capacity } = getRoomSeatLayout(seatCount);
-  const guestCount = capacity; // 7, 15, or 24 guest seats
+  const guestCount = capacity; // mock preview: Host + capacity guest seats
 
   // Grid config per capacity
   const gridCols = { 7: 4, 15: 4, 24: 5 }[capacity];

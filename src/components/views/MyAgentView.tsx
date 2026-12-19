@@ -115,13 +115,9 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
         setError('Agent not found with this ID or username.');
         return;
       }
-      if (
-        profile.accountType !== 'AGENT' &&
-        profile.accountType !== 'SP' &&
-        profile.accountType !== 'BD Agent'
-      ) {
+      if (profile.accountType !== 'AGENT' && profile.accountType !== 'SP') {
         setResolvedAgent(null);
-        setError('This user is not an SP, Agent, or BD Agent.');
+        setError('This user is not an SP or Agent. A Host can only join an SP or Agent.');
         return;
       }
       // Single-Binding Lock: if user is already bound to another SP/Agent,

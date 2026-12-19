@@ -15,26 +15,22 @@ export type LuckyGiftBox = {
   accentHex?: string;
   imageUrl?: string;
   effect?: string;
+  /** Marked for the 3D-art lucky set (art in LuckyGift3DArt.tsx). */
+  isLucky?: boolean;
 };
 
 /** Original lucky box catalog - kept for backward compatibility.
  *  Artwork (imageUrl/accentHex/effect) is required so the Lucky tab in the
  *  live room can render each box icon. */
 const ALL_LUCKY_GIFTS: Record<string, LuckyGiftBox> = {
-  lucky_spark: { giftId: 'lucky_spark', name: 'Lucky Spark', price: 100, accentHex: '#FDE047', imageUrl: '/gifts/fireworks.png', effect: 'stars' },
-  lucky_bag: { giftId: 'lucky_bag', name: 'Lucky Bag', price: 200, accentHex: '#F0A92E', imageUrl: '/gifts/balloon_gift_box.png', effect: 'confetti' },
-  lucky_bell: { giftId: 'lucky_bell', name: 'Lucky Bell', price: 300, accentHex: '#F59E0B', imageUrl: '/gifts/blooming_ribbons.png', effect: 'confetti' },
-  lucky_clover: { giftId: 'lucky_clover', name: 'Lucky Clover', price: 500, accentHex: '#22C55E', imageUrl: '/gifts/love_drop.png', effect: 'hearts' },
-  lucky_coin: { giftId: 'lucky_coin', name: 'Lucky Coin', price: 700, accentHex: '#EAB308', imageUrl: '/gifts/happy_weekend.png', effect: 'stars' },
-  lucky_lantern: { giftId: 'lucky_lantern', name: 'Lucky Lantern', price: 900, accentHex: '#F97316', imageUrl: '/gifts/moonlight_flower.png', effect: 'glow' },
-  lucky_egg: { giftId: 'lucky_egg', name: 'Lucky Egg', price: 1000, accentHex: '#FBE14A', imageUrl: '/gifts/mystery_firework.png', effect: 'fireworks' },
-  lucky_rainbow: { giftId: 'lucky_rainbow', name: 'Lucky Rainbow', price: 1200, accentHex: '#A78BFA', imageUrl: '/gifts/fountain.png', effect: 'confetti' },
-  lucky_crown: { giftId: 'lucky_crown', name: 'Lucky Crown', price: 1500, accentHex: '#FACC15', imageUrl: '/gifts/royal_crown.png', effect: 'stars' },
-  lucky_comet: { giftId: 'lucky_comet', name: 'Lucky Comet', price: 2000, accentHex: '#38BDF8', imageUrl: '/gifts/fireworks.png', effect: 'fireworks' },
-  lucky_heart: { giftId: 'lucky_heart', name: 'Lucky Heart', price: 2500, accentHex: '#F43F5E', imageUrl: '/gifts/beating_heart.png', effect: 'hearts' },
-  lucky_melody: { giftId: 'lucky_melody', name: 'Lucky Melody', price: 3000, accentHex: '#C084FC', imageUrl: '/gifts/lovely_music.png', effect: 'notes' },
-  lucky_jet: { giftId: 'lucky_jet', name: 'Lucky Jet', price: 4000, accentHex: '#60A5FA', imageUrl: '/gifts/private_jet.png', effect: 'streaks' },
-  lucky_star: { giftId: 'lucky_star', name: 'Lucky Star', price: 5000, accentHex: '#7DD3FC', imageUrl: '/gifts/diamond_tree.png', effect: 'diamonds' },
+  kiss: { giftId: 'kiss', name: 'Kiss', price: 100, accentHex: '#E11D48', effect: 'hearts', isLucky: true },
+  rose: { giftId: 'rose', name: 'Rose', price: 100, accentHex: '#F43F5E', effect: 'petals', isLucky: true },
+  applause: { giftId: 'applause', name: 'Applause', price: 200, accentHex: '#F59E0B', effect: 'burst', isLucky: true },
+  lollipop: { giftId: 'lollipop', name: 'Lollipop', price: 250, accentHex: '#EC4899', effect: 'confetti', isLucky: true },
+  bubble_gun: { giftId: 'bubble_gun', name: 'Bubble Gun', price: 2000, accentHex: '#84CC16', effect: 'confetti', isLucky: true },
+  crystal_shoes: { giftId: 'crystal_shoes', name: 'Crystal Shoes', price: 2000, accentHex: '#22D3EE', effect: 'glow', isLucky: true },
+  crystal: { giftId: 'crystal', name: 'Crystal', price: 2000, accentHex: '#A855F7', effect: 'diamonds', isLucky: true },
+  lucky_star: { giftId: 'lucky_star', name: 'Lucky Star', price: 500, accentHex: '#7DD3FC', imageUrl: '/gifts/diamond_tree.png', effect: 'diamonds', isLucky: true },
   lucky_yacht: { giftId: 'lucky_yacht', name: 'Lucky Yacht', price: 6000, accentHex: '#34D399', imageUrl: '/gifts/luxury_yacht.png', effect: 'aurora' },
   lucky_castle: { giftId: 'lucky_castle', name: 'Lucky Castle', price: 8000, accentHex: '#818CF8', imageUrl: '/gifts/galaxy_castle.png', effect: 'stars' },
   lucky_lion: { giftId: 'lucky_lion', name: 'Lucky Lion', price: 10000, accentHex: '#EAB308', imageUrl: '/gifts/golden_lion.png', effect: 'embers' },
