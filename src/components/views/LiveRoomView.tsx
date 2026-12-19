@@ -2458,7 +2458,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         <button
           type="button"
           onClick={retryPendingAudio}
-          className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[70] inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-amber-400 px-4 py-2 text-xs font-bold text-[#241804] shadow-[0_14px_34px_-14px_rgba(245,185,63,0.95)] ring-1 ring-amber-100/70"
+          className="fixed left-1/2 top-[calc(var(--safe-top)+4.25rem)] z-[70] inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-amber-400 px-4 py-2 text-xs font-bold text-[#241804] shadow-[0_14px_34px_-14px_rgba(245,185,63,0.95)] ring-1 ring-amber-100/70"
         >
           <Volume2 className="h-4 w-4" aria-hidden="true" />
           Tap to enable audio
@@ -2870,8 +2870,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       {/* Top overlay bar */}
       <div className={`${isSolo ? 'absolute top-0 inset-x-0' : 'relative order-1 shrink-0'} z-30 px-3 sm:px-4 ${
         isSolo
-          ? 'pt-[calc(env(safe-area-inset-top)+0.75rem)]'
-          : 'pt-[calc(env(safe-area-inset-top)+0.5rem)]'
+          ? 'pt-[calc(var(--safe-top)+0.75rem)]'
+          : 'pt-[calc(var(--safe-top)+0.5rem)]'
       } flex items-center justify-between gap-1.5 sm:gap-2`}>
         <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
           <button
@@ -2965,7 +2965,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       <div
         className={`${
           isSolo
-            ? 'absolute top-[calc(env(safe-area-inset-top)+3.5rem)] inset-x-0 pb-1'
+            ? 'absolute top-[calc(var(--safe-top)+3.5rem)] inset-x-0 pb-1'
             : 'relative order-1 shrink-0 mt-1.5 mb-3 min-h-[18px]'
         } z-30 px-3 sm:px-4 flex items-center gap-1.5 min-w-0`}
       >

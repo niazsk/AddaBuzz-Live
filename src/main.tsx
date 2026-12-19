@@ -6,6 +6,16 @@ import './styles/design-system.css';
 import './styles/light-theme.css';
 import { ThemeProvider } from './context/ThemeContext';
 
+// The Android APK exposes the AddaBuzzApp bridge and draws edge-to-edge, where
+// env(safe-area-inset-top) can be 0. Mark the document so CSS can apply a
+// status-bar fallback (see html.in-webview in index.css).
+if (typeof window !== 'undefined') {
+  const isAndroidWebView =
+    Boolean((window as { AddaBuzzApp?: unknown }).AddaBuzzApp) ||
+    /Android.*;\s*wv\)/i.test(navigator.userAgent);
+  if (isAndroidWebView) document.documentElement.classList.add('in-webview');
+}
+
 // Invite links (`?ref=<code>&download=apk`) open the dedicated, minimal APK
 // download page instead of the app shell.
 const isApkDownloadPage =

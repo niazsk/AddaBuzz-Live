@@ -420,7 +420,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
             className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 via-black/25 to-transparent"
           />
 
-          <div className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:px-5 sm:pt-5">
+          <div className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-3 pt-[calc(var(--safe-top)+0.75rem)] sm:px-5 sm:pt-5">
             <button
               type="button"
               onClick={onClose}

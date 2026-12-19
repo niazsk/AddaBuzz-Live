@@ -782,7 +782,22 @@ html.light textarea:not(.theme-dark-stage *)::placeholder {
    ===================================================================== */
 :root {
   --kb-inset: 0px;
+  /* Status-bar / safe-area insets. env() reports 0 in some Android WebViews,
+     so html.in-webview raises the top inset to a status-bar fallback. */
+  --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+/* Edge-to-edge Android WebView (targetSdk 35): guarantee status-bar clearance
+   even when env(safe-area-inset-top) is 0. Real cutout insets still win. */
+html.in-webview {
+  --safe-top: max(env(safe-area-inset-top, 0px), 24px);
+}
+/* Reusable shell/header insets - use these instead of ad-hoc env() offsets. */
+.safe-top {
+  padding-top: var(--safe-top);
+}
+.safe-bottom {
+  padding-bottom: var(--safe-bottom);
 }
 
 /* Dynamic viewport height everywhere (mobile browser chrome / WebView). */

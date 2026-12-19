@@ -41,7 +41,7 @@ export const MobileTopBar: React.FC<MobileNavProps> = ({
   isSignedIn = false,
 }) => {
   return (
-    <header className="lg:hidden sticky top-0 z-30 min-h-13 px-3 sm:px-4 pt-[env(safe-area-inset-top)] flex items-center justify-between bg-[#08090E]/95 border-b border-white/[0.07] shadow-[0_16px_40px_-32px_rgba(56,189,248,0.7)]">
+    <header className="lg:hidden sticky top-0 z-30 min-h-13 px-3 sm:px-4 pt-[var(--safe-top)] flex items-center justify-between bg-[#08090E]/95 border-b border-white/[0.07] shadow-[0_16px_40px_-32px_rgba(56,189,248,0.7)]">
       <BrandLogo />
       <div className="flex items-center gap-1.5">
         <ThemeToggle compact />
