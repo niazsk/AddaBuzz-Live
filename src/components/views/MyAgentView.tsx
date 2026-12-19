@@ -11,12 +11,12 @@ import {
 import { UserProfile } from '../../types/app';
 import {
   updateOwnProfile,
-  fetchUserProfile,
   fetchAgencyBinding,
 } from '../../lib/firestoreService';
 import {
   isUserDirectoryIssue,
   lookupUserByQuery,
+  UserDirectoryAuthError,
 } from '../../lib/userDirectoryService';
 import { Avatar } from '../ui/Avatar';
 import { RewardTrackingView } from './RewardTrackingView';
@@ -86,30 +86,10 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
       return;
     }
     try {
-      let profile: UserProfile | null = null;
-      let lookupError: Error | null = null;
-      try {
-        // Platform ID / @username lookup from the Supabase directory, so it
-        // is not limited to the first slice of the public user list.
-        profile = await lookupUserByQuery(idOrUsername.trim());
-      } catch (err) {
-        // Only swallow "directory not yet deployed" errors; re-throw everything
-        // else so the caller can distinguish the real cause.
-        if (!isUserDirectoryIssue(err)) {
-          lookupError = err instanceof Error ? err : new Error(String(err));
-          throw lookupError;
-        }
-        // Directory API not deployed yet — fall through to Firestore path.
-      }
-      if (!profile) {
-        try {
-          profile = await fetchUserProfile(idOrUsername.trim());
-        } catch (err) {
-          // Propagate Firestore-level errors so the UI can distinguish
-          // "not found" from "permission denied" or network problems.
-          throw err;
-        }
-      }
+      // Platform ID / @username lookup from the directory ONLY. The query is
+      // never treated as a Firestore UID: platform IDs are not document ids,
+      // and doing that produced false "Agent not found" results.
+      const profile = await lookupUserByQuery(idOrUsername.trim());
       if (!profile) {
         setResolvedAgent(null);
         setError('Agent not found with this ID or username.');
@@ -132,7 +112,13 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
     } catch (err) {
       // Distinguish common failure modes for a clearer user message.
       const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes('permission') || msg.includes('Permission')) {
+      if (err instanceof UserDirectoryAuthError) {
+        setError(err.message);
+      } else if (isUserDirectoryIssue(err)) {
+        setError(
+          'User directory is unavailable right now. Please check your connection and try again.'
+        );
+      } else if (msg.includes('permission') || msg.includes('Permission')) {
         setError(
           'Permission denied to look up this agent. Verify your email is verified and you have access.'
         );

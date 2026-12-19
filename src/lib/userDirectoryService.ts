@@ -1,5 +1,5 @@
 import { auth } from './firebase';
-import { apiUrl } from './apiBase';
+import { liveApiUrl } from './apiBase';
 import type { UserProfile } from '../types/app';
 
 /**
@@ -40,6 +40,16 @@ export class UserCapacityReachedError extends Error {
   }
 }
 
+/** The directory API rejected the caller's Firebase credentials. */
+export class UserDirectoryAuthError extends Error {
+  constructor(
+    message = 'Your sign-in could not be verified for the user directory. Please sign in again.'
+  ) {
+    super(message);
+    this.name = 'UserDirectoryAuthError';
+  }
+}
+
 async function authToken(): Promise<string | null> {
   const user = auth.currentUser;
   if (!user) return null;
@@ -63,13 +73,19 @@ async function requestJson<T>(
 
   let res: Response;
   try {
-    res = await fetch(apiUrl(path), { ...init, headers });
+    // The user directory is served by the always-on Render API; the Vercel
+    // deployment does not expose /api/users/* (404).
+    res = await fetch(liveApiUrl(path), { ...init, headers });
   } catch {
     throw new UserDirectoryUnavailableError('User directory is unreachable.');
   }
 
   if (res.status === 503 || res.status === 404) {
     throw new UserDirectoryUnavailableError();
+  }
+  if (res.status === 401 || res.status === 403) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new UserDirectoryAuthError(body.error || undefined);
   }
   if (res.status === 409) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
