@@ -23,4 +23,4 @@ const configuredWebUrl =
 export const PUBLIC_WEB_URL =
   (typeof configuredWebUrl === 'string' && configuredWebUrl.trim()
     ? configuredWebUrl.trim().replace(/\/+$/, '')
-    : 'https://addabuzz-live-api.vercel.app');
+    : 'https://addabuzz-live-usa.web.app');
