@@ -212,6 +212,34 @@ export default function App() {
   const roomDeepLinkHandledRef = useRef(false);
   const walletReturnRef = useRef<AppSection>('profile');
   const adminReturnRef = useRef<AppSection>('profile');
+
+  // Android/browser Back: every section (and live room) change becomes a
+  // history entry, so the hardware Back button navigates inside the app
+  // instead of closing it. The initial entry is replaced, never duplicated.
+  const historySeededRef = useRef(false);
+  useEffect(() => {
+    const state = { section: activeSection, roomId: activeRoomId };
+    if (!historySeededRef.current) {
+      historySeededRef.current = true;
+      window.history.replaceState(state, '');
+      return;
+    }
+    const current = window.history.state as { section?: AppSection; roomId?: string | null } | null;
+    if (current?.section === state.section && (current?.roomId ?? null) === state.roomId) {
+      return;
+    }
+    window.history.pushState(state, '');
+  }, [activeSection, activeRoomId]);
+
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => {
+      const state = event.state as { section?: AppSection; roomId?: string | null } | null;
+      setActiveRoomId(state?.roomId ?? null);
+      setActiveSection(state?.section ?? 'discover');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [coinBalance, setCoinBalance] = useState<number>(0);
   const [diamondBalance, setDiamondBalance] = useState<number>(0);
   const [tradingCoinBalance, setTradingCoinBalance] = useState<number>(0);

@@ -268,12 +268,12 @@ html.light [class*="bg-[linear-gradient(150deg,rgba(66,26,136"] {
   box-shadow: var(--lt-shadow-sm) !important;
 }
 
-/* Announcement / offline strips — pastel alerts */
-html.light [class*="bg-gradient-to"][class*="from-amber-950"] {
+/* Announcement / offline strips — pastel alerts (never inside the dark live stage) */
+html.light [class*="bg-gradient-to"][class*="from-amber-950"]:not(.theme-dark-stage, .theme-dark-stage *) {
   background-image: linear-gradient(90deg, #fffbeb 0%, #fef3c7 100%) !important;
   border-color: #fde68a !important;
 }
-html.light [class*="bg-gradient-to"][class*="from-violet-950"] {
+html.light [class*="bg-gradient-to"][class*="from-violet-950"]:not(.theme-dark-stage, .theme-dark-stage *) {
   background-image: linear-gradient(90deg, #f5f3ff 0%, #fdf4ff 100%) !important;
   border-color: #e9d5ff !important;
 }

@@ -1905,6 +1905,12 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     },
   } as const;
 
+  // Back from a live board returns to the Live Room Games selection page.
+  const backToGames = () => {
+    setBoardTab('chat');
+    setShowGamesModal(true);
+  };
+
   // Boards are shared between the solo dock and the multi-guest stage area.
   const gameBoardContent = !currentUser ? (
     <button
@@ -1922,14 +1928,14 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       currentUser={currentUser}
       coinBalance={coinBalance}
       isOffline={isOfflineSimulated}
-      onBack={() => setBoardTab('chat')}
+      onBack={backToGames}
     />
   ) : (
     <GoldenFlowerLiveBoard
       currentUser={currentUser}
       coinBalance={coinBalance}
       isOffline={isOfflineSimulated}
-      onBack={() => setBoardTab('chat')}
+      onBack={backToGames}
     />
   );
 
@@ -2559,7 +2565,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       {!isSolo && (
         <div
           ref={stageRef}
-          className={`relative z-10 order-2 flex-1 min-h-0 px-3 sm:px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden overscroll-contain ${royalLayout.capacity >= 15 ? 'pt-2 pb-2' : 'pt-2 pb-3 sm:pb-4'} overflow-y-auto`}
+          className={`relative z-10 order-2 flex-1 min-h-0 overflow-hidden px-3 sm:px-5 ${royalLayout.capacity >= 15 ? 'pt-2 pb-2' : 'pt-2 pb-3 sm:pb-4'}`}
         >
           {(
           <div
@@ -3049,7 +3055,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
       {/* Bottom stack: chat, controls, input — content anchors to the bottom so
           controls never drift down when the chat input opens (it overlays). */}
-      <div className={`${isSolo ? 'absolute inset-x-0 bottom-0' : 'relative order-3 h-[200px] shrink-0'} z-0 flex min-h-0 flex-col justify-end gap-2 bg-[linear-gradient(180deg,rgba(36,13,68,0.10)_0%,rgba(20,8,43,0.35)_45%,rgba(9,5,20,0.60)_100%)] px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur-md [mask-image:linear-gradient(to_bottom,transparent,black_22%)] sm:px-4`}>
+      <div className={`${isSolo ? 'absolute inset-x-0 bottom-0' : `relative order-3 ${keyboardOpen ? 'h-auto' : 'h-[220px]'} min-h-0 shrink`} z-0 flex min-h-0 flex-col justify-end gap-2 bg-[linear-gradient(180deg,rgba(36,13,68,0.10)_0%,rgba(20,8,43,0.35)_45%,rgba(9,5,20,0.60)_100%)] px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur-md [mask-image:linear-gradient(to_bottom,transparent,black_22%)] sm:px-4`}>
         {/* Live game board header (solo rooms; multi-guest shows the seat strip instead) */}
         {boardTab !== 'chat' && isSolo && (
           <div className="mx-auto flex w-full max-w-md items-center justify-between pb-1">
@@ -3068,11 +3074,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           </div>
         )}
 
-        {!isSolo && showGiftTray ? null : !isSolo && boardTab !== 'chat' ? (
-          <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/90 shadow-2xl backdrop-blur-2xl">
-            {gameBoardContent}
-          </div>
-        ) : boardTab === 'chat' && !showGiftTray ? (
+        {!isSolo && showGiftTray ? null : boardTab === 'chat' && !showGiftTray ? (
         isSolo ? (
           <div
             ref={chatScrollRef}
@@ -3241,35 +3243,6 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               </div>
           </div>
         )
-        ) : isSolo && !showGiftTray ? (
-          <div className="mx-auto w-full max-w-md max-h-[50vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#0B0D16]/90 shadow-2xl backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {!currentUser ? (
-              <button
-                type="button"
-                onClick={onOpenAuth}
-                className="block w-full px-3 py-4 text-left"
-              >
-                <span className="text-xs font-semibold text-white">Sign in to play the live boards</span>
-                <span className="mt-0.5 block text-[10px] text-slate-400">
-                  Fruit Manor and Golden Flower run live with everyone in this room.
-                </span>
-              </button>
-            ) : boardTab === 'fruit' ? (
-              <FruitManorLiveBoard
-                currentUser={currentUser}
-                coinBalance={coinBalance}
-                isOffline={isOfflineSimulated}
-                onBack={() => setBoardTab('chat')}
-              />
-            ) : (
-              <GoldenFlowerLiveBoard
-                currentUser={currentUser}
-                coinBalance={coinBalance}
-                isOffline={isOfflineSimulated}
-                onBack={() => setBoardTab('chat')}
-              />
-            )}
-          </div>
         ) : null}
 
         {/* Gift / Lucky tray (solo rooms; compact in-flow panel) */}
@@ -3297,7 +3270,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
         {/* Bottom input + live toolbar (chat mode; game mode uses the compact row below) */}
         {(isSolo || (boardTab === 'chat' && !showGiftTray)) && (
-        <form onSubmit={handleSubmitChat} className="flex flex-col gap-2">
+        <form onSubmit={handleSubmitChat} className="flex shrink-0 flex-col gap-2">
           {!showGiftTray && boardTab === 'chat' && (isSolo || chatInputOpen) && (
           <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
@@ -3334,7 +3307,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                     ? 'Comment'
                     : "What's up..."
                 }
-                className={`h-11 w-full rounded-full border pl-4 pr-12 text-sm text-white backdrop-blur-xl placeholder:text-slate-400 focus:outline-none ${
+                className={`h-10 w-full rounded-xl border pl-3.5 pr-11 text-[13px] text-white backdrop-blur-xl placeholder:text-slate-400 focus:outline-none ${
                   isSolo
                     ? 'bg-[#15163A]/80 border-white/10 focus:border-cyan-400/60'
                     : 'border-white/[0.08] bg-white/[0.05] focus:border-fuchsia-400/40 focus:ring-2 focus:ring-fuchsia-500/15'
@@ -3346,13 +3319,13 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 aria-label="Insert emoji"
                 title="Emoji"
                 aria-expanded={emojiOpen}
-                className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+                className={`absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
                   emojiOpen
                     ? 'bg-fuchsia-500/30 text-fuchsia-200'
                     : 'text-slate-300 hover:bg-white/10'
                 }`}
               >
-                <Smile className="w-4.5 h-4.5" />
+                <Smile className="w-4 h-4" />
               </button>
             </div>
             <button
@@ -3364,12 +3337,12 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 sendingChat
               }
               aria-label="Send comment"
-              className="w-11 h-11 rounded-full bg-gradient-to-br from-fuchsia-500 to-violet-600 hover:from-fuchsia-400 hover:to-violet-500 disabled:opacity-40 flex items-center justify-center text-white shrink-0 shadow-lg shadow-fuchsia-950/40 transition-all active:scale-95"
+              className="w-10 h-10 rounded-xl bg-gradient-to-br from-fuchsia-500 to-violet-600 hover:from-fuchsia-400 hover:to-violet-500 disabled:opacity-40 flex items-center justify-center text-white shrink-0 shadow-lg shadow-fuchsia-950/40 transition-all active:scale-95"
             >
               {sendingChat ? (
-                <Loader2 className="w-4.5 h-4.5 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Send className="w-4.5 h-4.5" />
+                <Send className="w-4 h-4" />
               )}
             </button>
           </div>
@@ -3533,6 +3506,20 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         {/* Game/gift mode keeps the same compact option strip below the board */}
         {!isSolo && !keyboardOpen && (boardTab !== 'chat' || showGiftTray) && renderOptionStrip()}
       </div>
+
+      {/* Games board is its OWN layer: above the seat layer (z-10) and chat
+          (z-20), with internal scrolling and a fixed share of the viewport. */}
+      {boardTab !== 'chat' && !showGiftTray && (
+        <div className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-2xl px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+          <div className="gfx-sheet flex max-h-[min(480px,calc(100dvh-var(--safe-top)-1rem))] min-h-0 flex-col overflow-hidden rounded-2xl border border-violet-400/25 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
+            {/* The boards were designed for a 200px dock: zoom scales the whole
+                board (wheel, text, buttons) up without overflowing the width. */}
+            <div className="flex min-h-0 flex-1 flex-col [zoom:1.05] sm:[zoom:1.15]">
+              {gameBoardContent}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Gift / Lucky tray is its own layer, separate from the seat/chat page */}
       {!isSolo && showGiftTray && (

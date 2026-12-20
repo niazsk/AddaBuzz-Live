@@ -179,8 +179,8 @@ export const FruitManorLiveBoard: React.FC<FruitManorLiveBoardProps> = ({
         <span className="shrink-0 rounded-full bg-amber-400/10 px-1.5 py-0.5 text-amber-200/80">pool {formatCoins(poolStake)}</span>
       </div>
 
-      <div className="flex items-center gap-2">
-        <div className="w-[72px] sm:w-[80px] shrink-0">
+      <div className="flex min-h-0 flex-1 flex-col items-center gap-1.5">
+        <div className="w-[min(44vw,28vh,160px)] shrink-0">
           <FruitWheel
             fruits={CFG.fruits}
             roundId={round?.roundId ?? ''}
@@ -197,7 +197,7 @@ export const FruitManorLiveBoard: React.FC<FruitManorLiveBoardProps> = ({
           />
         </div>
 
-        <div className="grid flex-1 grid-cols-4 gap-0.5">
+        <div className="grid w-full grid-cols-4 gap-1">
           {CFG.fruits.map((f) => {
             const st = poolByFruit[f.fruitId] ?? 0;
             const mine = myByFruit.get(f.fruitId) ?? 0;
@@ -222,18 +222,18 @@ export const FruitManorLiveBoard: React.FC<FruitManorLiveBoardProps> = ({
                   boxShadow: isWinner ? `0 0 0 1.5px ${f.accentHex}, 0 0 18px ${f.accentHex}55` : undefined,
                 }}
               >
-                <FruitIcon fruitId={f.fruitId} className="h-3.5 w-3.5" />
-                <span className="text-[6.5px] font-black leading-tight tabular-nums" style={{ color: f.accentHex }}>
+                <FruitIcon fruitId={f.fruitId} className="h-4 w-4" />
+                <span className="text-[7.5px] font-black leading-tight tabular-nums" style={{ color: f.accentHex }}>
                   ×{f.multiplier}
                 </span>
-                <span className="w-full truncate text-center text-[6px] font-semibold leading-tight text-[#EAF5EC]/80">{f.label}</span>
+                <span className="w-full truncate text-center text-[7px] font-semibold leading-tight text-[#EAF5EC]/80">{f.label}</span>
                 {st > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 rounded-full border border-amber-300/60 bg-gradient-to-r from-amber-400 to-amber-500 px-0.5 font-mono text-[5.5px] font-black leading-tight text-[#3B2A05] shadow">
+                  <span className="absolute -right-0.5 -top-0.5 rounded-full border border-amber-300/60 bg-gradient-to-r from-amber-400 to-amber-500 px-0.5 font-mono text-[6.5px] font-black leading-tight text-[#3B2A05] shadow">
                     {formatCoins(st)}
                   </span>
                 )}
                 {mine > 0 && (
-                  <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 rounded-full border border-emerald-300/50 bg-emerald-500/90 px-0.5 font-mono text-[5px] font-black leading-tight text-emerald-950 shadow">
+                  <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 rounded-full border border-emerald-300/50 bg-emerald-500/90 px-0.5 font-mono text-[6px] font-black leading-tight text-emerald-950 shadow">
                     YOU
                   </span>
                 )}

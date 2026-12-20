@@ -330,8 +330,8 @@ export const GoldenFlowerLiveBoard: React.FC<GoldenFlowerLiveBoardProps> = ({
                 isWinner
                   ? 'border-amber-300/70 bg-amber-400/[0.10] shadow-[0_0_16px_-6px_rgba(251,191,36,0.55)]'
                   : bettingOpen
-                  ? 'border-cyan-300/20 bg-[#0A2233]/70 hover:border-cyan-300/50 active:scale-[0.97]'
-                  : 'border-white/[0.07] bg-[#0A1626]/70'
+                  ? 'border-amber-300/25 bg-[#221607]/75 hover:border-amber-300/60 active:scale-[0.97]'
+                  : 'border-white/[0.07] bg-[#161006]/70'
               }`}
             >
               <div className="relative flex -space-x-4">
@@ -344,7 +344,7 @@ export const GoldenFlowerLiveBoard: React.FC<GoldenFlowerLiveBoardProps> = ({
                     delay={revealed ? i * 90 + s.seat * 40 : 0}
                   />
                 ))}
-                <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded border border-cyan-300/40 bg-[#062A3F]/95 px-1 text-[6px] font-black leading-tight text-cyan-200">
+                <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded border border-amber-300/40 bg-[#2A1A06]/95 px-1 text-[6px] font-black leading-tight text-amber-200">
                   ×2.98
                 </span>
               </div>
@@ -362,7 +362,7 @@ export const GoldenFlowerLiveBoard: React.FC<GoldenFlowerLiveBoardProps> = ({
                   {formatCoins(snap?.potBySeat[s.seat] ?? 0)}
                 </span>
               </div>
-              <span className="h-2 text-[6px] font-semibold leading-none text-sky-300">
+              <span className="h-2 text-[6px] font-semibold leading-none text-amber-200">
                 {mySeatStake > 0 ? `Me ${formatCoins(mySeatStake)}` : ''}
               </span>
             </button>
