@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { APK_DOWNLOAD_URL, APK_SIZE_LABEL, APK_VERSION } from '../../lib/apkDownload';
+import { BrandLogo } from '../BrandLogo';
 
 /**
  * Invite / APK download landing page (Style #3: emerald-to-cyan aurora with
@@ -40,10 +41,15 @@ export const DownloadApkView: React.FC = () => {
       <main className="relative z-10 flex w-full max-w-[430px] flex-col items-center text-center">
         {/* App icon + floating badges */}
         <div className="relative mb-5 flex items-center justify-center">
-          <div className="h-24 w-24 rounded-[28px] border border-emerald-300/35 bg-gradient-to-br from-emerald-400/25 via-teal-400/15 to-cyan-500/20 p-2 shadow-[0_0_45px_rgba(16,185,129,0.35)] backdrop-blur-md">
-            <div className="flex h-full w-full items-center justify-center rounded-[22px] border border-[var(--ds-border)] bg-[var(--ds-surface-3)]">
-              <img src="/icon.svg" alt="AddaBuzz Live" className="h-12 w-12" />
-            </div>
+          <div className="relative flex h-24 w-24 items-center justify-center rounded-[28px] border border-emerald-300/35 bg-gradient-to-br from-emerald-400/20 via-teal-400/10 to-cyan-500/15 shadow-[0_0_45px_rgba(16,185,129,0.35)] backdrop-blur-md">
+            <span
+              aria-hidden="true"
+              className="absolute inset-3 rounded-[20px] bg-gradient-to-br from-violet-500 via-indigo-500 to-sky-400 opacity-25 blur-lg"
+            />
+            <BrandLogo
+              className="relative h-[60px] w-[60px] drop-shadow-[0_6px_14px_rgba(56,120,248,0.45)]"
+              roundedClassName="rounded-[18px]"
+            />
           </div>
 
           <span className="absolute -left-14 top-1 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/10 text-xs backdrop-blur-md">

@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { AppSection } from '../../types/app';
 import { useTheme } from '../../context/ThemeContext';
-import { BrandLogo } from '../ui/BrandLogo';
+import { BrandLogo } from '../BrandLogo';
 import { PWAInstallButton } from '../ui/PWAInstallButton';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import {

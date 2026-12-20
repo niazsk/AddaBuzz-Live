@@ -16,7 +16,7 @@ import {
 import { LiveRoom, RoomCategory, RoomMode, UserProfile } from '../../types/app';
 import { ROOM_CATEGORIES } from '../../data/previewData';
 import { Avatar } from '../ui/Avatar';
-import { BrandLogo } from '../ui/BrandLogo';
+import { BrandLogo } from '../BrandLogo';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { PWAInstallButton } from '../ui/PWAInstallButton';
 import { useTheme } from '../../context/ThemeContext';
@@ -312,7 +312,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       {/* ── Header ─────────────────────────────────────────────────────── */}
       <header className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <BrandLogo compact />
+          <BrandLogo className="h-8 w-8" />
           <div className="min-w-0">
             <p
               className={`truncate font-display text-[15px] font-black leading-tight tracking-tight ${

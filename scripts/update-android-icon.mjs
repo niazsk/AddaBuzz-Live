@@ -3,10 +3,8 @@ import path from "node:path";
 import sharp from "sharp";
 
 const candidates = [
-  "D:\\AddaBuzz Project\\public\\app-icon.jpg",
-  "C:\\Users\\Niaz SK\\Downloads\\9281437794561903307.jpg",
-  // Rendered artwork (public/app-icon.svg -> public/app-icon.png)
-  "D:\\AddaBuzz Project\\public\\app-icon.png",
+  // Single official brand asset (web + Android use the same source).
+  "D:\\AddaBuzz Project\\public\\brand\\addabuzz-official-logo.png",
 ];
 
 const sourcePath = candidates.find((p) => fs.existsSync(p));

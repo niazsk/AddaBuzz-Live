@@ -388,17 +388,6 @@ export interface RewardProfile {
   activeMs?: number;
 }
 
-export interface HostRewardProfile {
-  uid: string;
-  day: string;
-  liveSeconds: number;
-  giftsReceived: number;
-  newFollowers: number;
-  firstLiveDone: boolean;
-  validDays: number;
-  claimed: string[];
-}
-
 export type LanguageCode = 'en' | 'bn' | 'hi' | 'ur' | 'ar' | 'id' | 'tr' | 'es' | 'fr';
 
 export interface NotificationPrefs {

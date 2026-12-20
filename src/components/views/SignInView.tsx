@@ -24,7 +24,7 @@ import {
   isSuperAgentBootstrapEmail,
   isUsernameAvailable,
 } from '../../lib/firestoreService';
-import { BrandLogo } from '../ui/BrandLogo';
+import { BrandLogo } from '../BrandLogo';
 import { isEmailDomainValid } from '../../lib/emailValidator';
 
 interface SignInViewProps {

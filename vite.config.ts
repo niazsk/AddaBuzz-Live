@@ -15,11 +15,9 @@ export default defineConfig(() => {
         // origin) can skip SW registration it cannot support.
         injectRegister: false,
         includeAssets: [
-          'icon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
+          'brand/addabuzz-official-logo.png',
+          'brand/addabuzz-official-logo-192.png',
+          'brand/addabuzz-official-logo-maskable.png',
         ],
         manifest: {
           id: '/',
@@ -34,19 +32,19 @@ export default defineConfig(() => {
           scope: '/',
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: '/brand/addabuzz-official-logo-192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: '/brand/addabuzz-official-logo.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: '/brand/addabuzz-official-logo-maskable.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',

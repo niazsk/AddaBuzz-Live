@@ -11,7 +11,7 @@ import {
   LayoutDashboard,
 } from 'lucide-react';
 import { AppSection, UserProfile } from '../../types/app';
-import { BrandLogo } from '../ui/BrandLogo';
+import { BrandLogo } from '../BrandLogo';
 import { Avatar } from '../ui/Avatar';
 import { PWAInstallButton } from '../ui/PWAInstallButton';
 import { ThemeToggle } from '../ui/ThemeToggle';

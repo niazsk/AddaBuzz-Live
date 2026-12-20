@@ -18,7 +18,7 @@ import {
   isSuperAgentBootstrapEmail,
   isUsernameAvailable,
 } from '../../lib/firestoreService';
-import { BrandLogo } from '../ui/BrandLogo';
+import { BrandLogo } from '../BrandLogo';
 import { useTheme } from '../../context/ThemeContext';
 
 interface AuthModalProps {

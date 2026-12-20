@@ -18,8 +18,8 @@ messaging.onBackgroundMessage((payload) => {
   const notificationTitle = title ?? 'AddaBuzz Live';
   const notificationOptions = {
     body: body ?? 'New notification',
-    icon: icon ?? '/pwa-192x192.png',
-    badge: '/pwa-192x192.png',
+    icon: icon ?? '/brand/addabuzz-official-logo-192.png',
+    badge: '/brand/addabuzz-official-logo-192.png',
     data: data ?? payload.data,
     tag: payload.collapseKey ?? 'addabuzz-notification',
     renotify: true,
