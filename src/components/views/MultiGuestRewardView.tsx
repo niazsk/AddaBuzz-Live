@@ -40,7 +40,7 @@ const formatLakh = (n: number) => `${(n / 100000).toLocaleString('en-US')}L`;
 
 /**
  * Multi-Guest Broad Reward page (SP / Agent / User): 15-day pack, daily
- * Diamond claim (3h board + gift requirement) and 5% maturity.
+ * Diamond claim (3h board + gift requirement) and 10% maturity.
  */
 export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
   currentUser,

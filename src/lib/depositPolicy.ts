@@ -9,7 +9,7 @@ export const WALLET_POLICY = {
 // Deposit Reward policy
 //
 // Everyone (SP / Agent / User): 15-day deposit vault. The accumulated deposit
-// earns 5% Diamonds, credited automatically at maturity. A tier claim is added
+// earns 10% Diamonds, credited automatically at maturity. A tier claim is added
 // on top when the member has received the tier's minimum Diamond gifts and met
 // the activity conditions (board time + daily activity).
 //
@@ -21,7 +21,7 @@ export const WALLET_POLICY = {
 export const DEPOSIT_TERM_DAYS = 15;
 export const DEPOSIT_REWARD_WINDOW_DAYS = 15;
 export const AGENCY_DEPOSIT_TERM_DAYS = 30;
-export const DEPOSIT_REWARD_PERCENT = 5;
+export const DEPOSIT_REWARD_PERCENT = 10;
 // Legacy alias used by the deposit UI.
 export const DEPOSIT_BONUS_PERCENT = DEPOSIT_REWARD_PERCENT;
 export const DEPOSIT_MIN_AMOUNT = 1000;
@@ -119,7 +119,7 @@ export function validateDepositAmount(
   return { ok: true, amount: normalized };
 }
 
-/** 5% of the deposited amount, rounded down to whole Diamonds. */
+/** 10% of the deposited amount, rounded down to whole Diamonds. */
 export function computeDepositReward(
   amount: number,
   bonusPercent: number = DEPOSIT_REWARD_PERCENT
@@ -199,7 +199,7 @@ export function agencyShareThreshold(role: AgencyShareRole): number {
 // accumulated deposit reaches the role's first tier and pays daily shares
 // (SP: 5% of its Agents' commission + 10% of its Hosts' broad reward claims;
 // Agent: 10% of its Hosts' claims) for 30 days. At the end of the term the
-// accumulated deposit earns 5% extra Diamonds automatically.
+// accumulated deposit earns 10% extra Diamonds automatically.
 // ---------------------------------------------------------------------------
 
 export function commissionRewardEligible(
@@ -231,7 +231,7 @@ export function canTakeCommissionReward(input: {
   return !commissionRewardActive(input.activeCommissionStartMs, input.nowMs);
 }
 
-/** 5% of the accumulated deposit, paid to the Diamond balance at term end. */
+/** 10% of the accumulated deposit, paid to the Diamond balance at term end. */
 export function commissionRewardMaturityDiamonds(accumulatedDeposit: number): number {
   return computeDepositReward(accumulatedDeposit);
 }
@@ -262,7 +262,7 @@ export function computeAgencyShareAmounts(
 //   10,00,000 -> 1,000 gifts/day -> 15,000 Diamonds/day
 // Each day also needs 3 hours on a multi-guest board, counted only from
 // sessions of at least 5 minutes. At the end of the 15-day term the deposit
-// matures and 5% extra Diamonds are credited.
+// matures and 10% extra Diamonds are credited.
 // ===========================================================================
 export const MULTI_GUEST_TERM_DAYS = 15;
 export const MULTI_GUEST_MIN_SESSION_MINUTES = 5;
@@ -320,7 +320,7 @@ export function multiGuestDailyEligibility(input: MultiGuestDailyInput): MultiGu
   };
 }
 
-/** Deposit plus 5% extra, credited to Diamonds at maturity. */
+/** Deposit plus 10% extra, credited to Diamonds at maturity. */
 export function multiGuestMaturityDiamonds(principal: number): number {
   if (!Number.isFinite(principal) || principal <= 0) return 0;
   return Math.floor(principal) + computeDepositReward(principal);

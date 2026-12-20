@@ -101,7 +101,6 @@ import {
   NotificationPrefs,
   ReportRecord,
   RewardProfile,
-  HostRewardProfile,
   RoomCategory,
   RoomComment,
   RoomModerator,
@@ -3017,6 +3016,8 @@ export async function withdrawDiamondsToAgency(
     if (error instanceof Error && error.message.startsWith('SP can only')) throw error;
     if (error instanceof Error && error.message.startsWith('You cannot withdraw')) throw error;
     if (error instanceof Error && error.message.startsWith('Minimum withdrawal')) throw error;
+    if (error instanceof Error && error.message.startsWith('Amount too small')) throw error;
+    if (error instanceof Error && error.message.startsWith('Wallet not initialized')) throw error;
     handleFirestoreError(error, OperationType.WRITE, `wallets/${sender.uid}`);
   }
 }
@@ -4870,7 +4871,7 @@ export async function refundAllActiveDeposits(
   };
 }
 
-// Credits the 5% Diamond reward for a matured deposit. Idempotent: the
+// Credits the 10% Diamond reward for a matured deposit. Idempotent: the
 // rewardCredited flag and the ledger doc make replays a no-op.
 export async function claimDepositReward(
   uid: string,
@@ -4918,7 +4919,7 @@ export async function claimDepositReward(
           currency: 'DIAMOND',
           direction: 'CREDIT',
           amount: rewardAmount,
-          reason: `${DEPOSIT_TERM_DAYS}-Day Deposit Reward (5%)`,
+          reason: `${DEPOSIT_TERM_DAYS}-Day Deposit Reward (10%)`,
           idempotencyKey: ledgerKey,
           createdAt: serverTimestamp(),
         });
@@ -4926,7 +4927,7 @@ export async function claimDepositReward(
       });
       if (credited > 0) {
         // Tier claim runs in its own bounded transaction: a failure here must
-        // never roll back the 5% reward that was just credited.
+        // never roll back the 10% reward that was just credited.
         await claimDepositTierReward(uid, recordId).catch(() => undefined);
       }
       return credited;
@@ -5378,7 +5379,7 @@ export async function startCommissionReward(
   });
 }
 
-/** Pays the 30-day maturity: 5% of the accumulated deposit, in Diamonds. */
+/** Pays the 30-day maturity: 10% of the accumulated deposit, in Diamonds. */
 export async function claimCommissionRewardMaturity(
   user: UserProfile
 ): Promise<{ diamonds: number }> {
@@ -5649,7 +5650,7 @@ export async function claimMultiGuestDailyReward(
 }
 
 /**
- * At the end of the 15-day pack, credits the matured 5% Diamond reward.
+ * At the end of the 15-day pack, credits the matured 10% Diamond reward.
  * Idempotent: claimDepositReward uses the record flag + ledger receipt.
  */
 export async function settleMultiGuestMaturity(
@@ -5670,7 +5671,7 @@ export async function settleMultiGuestMaturity(
   }
 }
 
-/** Estimated Diamonds at maturity for a deposit: principal + 5%. */
+/** Estimated Diamonds at maturity for a deposit: principal + 10%. */
 export { multiGuestMaturityDiamonds, multiGuestRemainingDays, multiGuestTier, multiGuestPackLocked };
 
 export async function fetchAgencyRewardShareStatus(

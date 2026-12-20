@@ -33,7 +33,7 @@ interface CommissionRewardViewProps {
 
 /**
  * Commission Reward page (SP / Agent): 30-day term, deposit tiers, daily
- * sub-commission rates and the 5% maturity. Data comes from the existing
+ * sub-commission rates and the 10% maturity. Data comes from the existing
  * reward-share status helper - no new collection or rule.
  */
 export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ currentUser, onToast }) => {

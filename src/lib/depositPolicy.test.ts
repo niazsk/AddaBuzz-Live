@@ -62,11 +62,11 @@ test('validateDepositAmount enforces min, max, balance, and integer floor', () =
   assert.deepEqual(valid, { ok: true, amount: 10_500 });
 });
 
-test('deposit reward credits 5% of the deposit', () => {
-  assert.equal(DEPOSIT_REWARD_PERCENT, 5);
-  assert.equal(computeDepositReward(200000), 10000);
-  assert.equal(computeDepositReward(1_005), 50);
-  assert.equal(computeDepositReward(1000), 50);
+test('deposit reward credits 10% of the deposit', () => {
+  assert.equal(DEPOSIT_REWARD_PERCENT, 10);
+  assert.equal(computeDepositReward(200000), 20000);
+  assert.equal(computeDepositReward(1_005), 100);
+  assert.equal(computeDepositReward(1000), 100);
   assert.equal(computeDepositReward(0), 0);
   assert.equal(computeDepositReward(-100), 0);
 });
@@ -181,13 +181,13 @@ test('Commission Reward: one active reward per agency, 30-day term', () => {
   );
 });
 
-test('Commission Reward maturity pays 5% of the accumulated deposit', () => {
-  assert.equal(commissionRewardMaturityDiamonds(800000), 40000);
-  assert.equal(commissionRewardMaturityDiamonds(12800000), 640000);
+test('Commission Reward maturity pays 10% of the accumulated deposit', () => {
+  assert.equal(commissionRewardMaturityDiamonds(800000), 80000);
+  assert.equal(commissionRewardMaturityDiamonds(12800000), 1280000);
   assert.equal(commissionRewardMaturityDiamonds(0), 0);
 });
 
-test('Multi-Guest Broad Reward: 15-day pack and 5% maturity', () => {
+test('Multi-Guest Broad Reward: 15-day pack and 10% maturity', () => {
   const day = 24 * 60 * 60 * 1000;
   assert.equal(MULTI_GUEST_TERM_DAYS, 15);
   const start = 1_700_000_000_000;
@@ -197,9 +197,9 @@ test('Multi-Guest Broad Reward: 15-day pack and 5% maturity', () => {
   assert.equal(multiGuestRemainingDays(end, start), 15);
   assert.equal(multiGuestRemainingDays(end, start + 10 * day), 5);
   assert.equal(multiGuestRemainingDays(end, end + 1), 0);
-  // deposit + 5% extra, credited as Diamonds
-  assert.equal(multiGuestMaturityDiamonds(200000), 210000);
-  assert.equal(multiGuestMaturityDiamonds(1000), 1050);
+  // deposit + 10% extra, credited as Diamonds
+  assert.equal(multiGuestMaturityDiamonds(200000), 220000);
+  assert.equal(multiGuestMaturityDiamonds(1000), 1100);
   assert.equal(multiGuestMaturityDiamonds(0), 0);
 });
 

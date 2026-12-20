@@ -463,7 +463,7 @@ service cloud.firestore {
         data.termEndsAt is timestamp &&
         data.termEndsAt == data.startedAt + duration.value(30, 'd') &&
         data.startedAt >= request.time - duration.value(1, 'h') &&
-        data.status in ['ACTIVE', 'COMPLETED'] &&
+        data.status in ['ACTIVE', 'COMPLETED', 'CLOSED'] &&
         data.createdAt == request.time &&
         data.updatedAt == request.time;
     }
@@ -2194,6 +2194,18 @@ service cloud.firestore {
                 getAfter(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.validDays ==
                   get(/databases/$(database)/documents/hostRewardProfiles/$(uid)).data.validDays - 5
               )
+            ) ||
+            (
+              // Commission Reward maturity: exactly 5% of the accumulated
+              // deposit, paid once when the 30-day term closes the reward.
+              isOwner(uid) &&
+              after.diamondBalance > before.diamondBalance &&
+              exists(/databases/$(database)/documents/commissionRewards/$(uid)) &&
+              get(/databases/$(database)/documents/commissionRewards/$(uid)).data.status != 'CLOSED' &&
+              existsAfter(/databases/$(database)/documents/commissionRewards/$(uid)) &&
+              getAfter(/databases/$(database)/documents/commissionRewards/$(uid)).data.status == 'CLOSED' &&
+              after.diamondBalance - before.diamondBalance ==
+                get(/databases/$(database)/documents/commissionRewards/$(uid)).data.accumulatedDeposit * 10 / 100
             )
           )
         ) ||
@@ -2523,6 +2535,20 @@ service cloud.firestore {
               !exists(/databases/$(database)/documents/rewardShares/$(incoming().idempotencyKey)) &&
               existsAfter(/databases/$(database)/documents/rewardShares/$(incoming().idempotencyKey)) &&
               rewardShareLedgerMatches(uid)
+            ) ||
+            (
+              // Commission Reward maturity ledger: the reward doc closes in
+              // the same request and pays exactly 5% of the accumulated deposit.
+              incoming().idempotencyKey.matches('^crw_.*$') &&
+              isOwner(uid) &&
+              incoming().direction == 'CREDIT' &&
+              incoming().currency == 'DIAMOND' &&
+              incoming().amount == walletDiamondDelta(uid) &&
+              exists(/databases/$(database)/documents/commissionRewards/$(uid)) &&
+              existsAfter(/databases/$(database)/documents/commissionRewards/$(uid)) &&
+              getAfter(/databases/$(database)/documents/commissionRewards/$(uid)).data.status == 'CLOSED' &&
+              incoming().amount ==
+                get(/databases/$(database)/documents/commissionRewards/$(uid)).data.accumulatedDeposit * 10 / 100
             ) ||
             (
               // 15-Day Deposit principal return.

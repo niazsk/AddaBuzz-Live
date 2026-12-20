@@ -134,7 +134,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
     }
   };
 
-  // The 5% Diamond reward is applied automatically as soon as a deposit
+  // The 10% Diamond reward is applied automatically as soon as a deposit
   // matures (Spark has no scheduler, so this runs whenever the page is open).
   useEffect(() => {
     if (!currentUser) return;
