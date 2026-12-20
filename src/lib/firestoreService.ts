@@ -3,6 +3,7 @@ import {
   collectionGroup,
   deleteDoc,
   doc,
+  documentId,
   getDoc,
   getDocFromCache,
   getDocs,
@@ -441,6 +442,47 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Batch profile resolver
+//
+// The public user subscription is capped (subscribePublicUsers: limit 60), so
+// followers / following / visitors / request senders / live room hosts outside
+// that list would otherwise vanish from the UI. Profiles are fetched by uid in
+// chunks that respect Firestore's `in` limit, de-duplicated and cached.
+// ---------------------------------------------------------------------------
+const PROFILE_CACHE_TTL_MS = 5 * 60 * 1000;
+const IN_QUERY_LIMIT = 30;
+const profileCache = new Map<string, { profile: UserProfile; at: number }>();
+
+/** Profiles for the given uids, loading (and caching) the missing ones. */
+export async function resolveUserProfiles(uids: string[]): Promise<UserProfile[]> {
+  const unique = Array.from(
+    new Set(uids.filter((uid) => typeof uid === 'string' && uid.trim().length > 0))
+  );
+  const now = Date.now();
+  const missing = unique.filter((uid) => {
+    const hit = profileCache.get(uid);
+    return !hit || now - hit.at > PROFILE_CACHE_TTL_MS;
+  });
+  for (let i = 0; i < missing.length; i += IN_QUERY_LIMIT) {
+    const chunk = missing.slice(i, i + IN_QUERY_LIMIT);
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'users'), where(documentId(), 'in', chunk))
+      );
+      snap.docs.forEach((d) => {
+        profileCache.set(d.id, { profile: profileFromData(d.data()), at: now });
+      });
+    } catch {
+      // A failed chunk must never break the UI: unresolved uids are retried
+      // on the next call.
+    }
+  }
+  return unique
+    .map((uid) => profileCache.get(uid)?.profile)
+    .filter((p): p is UserProfile => Boolean(p));
 }
 
 export async function fetchAgencyBinding(uid: string): Promise<{
@@ -5374,8 +5416,8 @@ export async function startCommissionReward(
     startedAt: Timestamp.fromMillis(nowMs),
     termEndsAt: Timestamp.fromMillis(commissionRewardTermEndMs(nowMs)),
     status: 'ACTIVE',
-    createdAt: Timestamp.fromMillis(nowMs),
-    updatedAt: Timestamp.fromMillis(nowMs),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   });
 }
 

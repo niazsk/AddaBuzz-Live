@@ -10,9 +10,11 @@ import {
   CreditCard,
   Crown,
   Edit3,
+  Eye,
   Gamepad2,
   Gem,
   Gift,
+  Heart,
   LayoutDashboard,
   LogIn,
   LogOut,
@@ -48,6 +50,7 @@ import {
   accountRoleLabel,
   fetchCoverImage,
   isBdAgentProfile,
+  resolveUserProfiles,
   saveCoverImage,
 } from '../../lib/firestoreService';
 import { visibleBio } from '../../lib/profileBio';
@@ -243,6 +246,42 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [statsList, setStatsList] = useState<
     'followers' | 'following' | 'friends' | 'visitors' | null
   >(null);
+  // Relationship uids can fall outside the capped user subscription: resolve
+  // the missing profiles through the cached batch loader instead of dropping.
+  const [extraUsers, setExtraUsers] = useState<Record<string, UserProfile>>({});
+  useEffect(() => {
+    const uids = Array.from(
+      new Set([
+        ...followersUids,
+        ...followingUids,
+        ...visitorUids,
+        ...followingUids.filter((uid) => followersUids.includes(uid)),
+      ])
+    );
+    const missing = uids.filter(
+      (uid) =>
+        uid !== currentUser?.uid &&
+        !allUsers.some((u) => u.uid === uid) &&
+        !extraUsers[uid]
+    );
+    if (missing.length === 0) return;
+    let alive = true;
+    void resolveUserProfiles(missing)
+      .then((profiles) => {
+        if (!alive || profiles.length === 0) return;
+        setExtraUsers((prev) => {
+          const next = { ...prev };
+          profiles.forEach((p) => {
+            if (!next[p.uid]) next[p.uid] = p;
+          });
+          return next;
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [followersUids, followingUids, visitorUids, allUsers, currentUser?.uid, extraUsers]);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [photoBusy, setPhotoBusy] = useState<ProfileImageKind | null>(null);
   // Stylish profile frame chosen in the Store.
@@ -363,9 +402,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       : 'Visitors';
   const statsListUsers = statsList
     ? statsListUids[statsList]
-        .map((uid) => allUsers.find((u) => u.uid === uid))
+        .map((uid) => allUsers.find((u) => u.uid === uid) ?? extraUsers[uid])
         .filter((u): u is UserProfile => u !== undefined && u.uid !== currentUser.uid)
+        .sort((a, b) => Number(b.isOnline) - Number(a.isOnline))
     : [];
+
+  const statsListAccent = {
+    followers: { icon: Users, tile: 'from-emerald-400 to-teal-600', glow: 'shadow-emerald-900/40' },
+    following: { icon: UserPlus, tile: 'from-violet-400 to-fuchsia-600', glow: 'shadow-fuchsia-900/40' },
+    friends: { icon: Heart, tile: 'from-rose-400 to-pink-600', glow: 'shadow-rose-900/40' },
+    visitors: { icon: Eye, tile: 'from-sky-400 to-cyan-600', glow: 'shadow-sky-900/40' },
+  }[statsList ?? 'followers'];
 
   const copyText = async (text: string, label: string) => {
     try {
@@ -994,32 +1041,43 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             onClick={() => setStatsList(null)}
           >
             <div
-              className="flex w-full flex-col overflow-hidden rounded-t-[26px] border border-white/[0.1] bg-[#0B0E18] shadow-[0_-20px_60px_-20px_rgba(0,0,0,0.9)] sm:max-h-[80vh] sm:max-w-md sm:rounded-[26px]"
+              className="flex max-h-[78dvh] w-full flex-col overflow-hidden rounded-t-[26px] border border-white/[0.1] bg-[#0B0E18] shadow-[0_-20px_60px_-20px_rgba(0,0,0,0.9)] sm:max-h-[80vh] sm:max-w-md sm:rounded-[26px]"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex shrink-0 items-center justify-between border-b border-white/[0.07] px-5 py-4">
-                <div>
-                  <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.22em] text-cyan-300/80">
-                    Connections
-                  </p>
-                  <h2 id="stats-list-title" className="mt-0.5 font-display text-base font-semibold text-white">
-                    {statsListTitle}
-                  </h2>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    {statsListUsers.length} {statsListUsers.length === 1 ? 'person' : 'people'}
-                  </p>
+              <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-white/20 sm:hidden" />
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br ${statsListAccent.tile} text-white shadow-lg ${statsListAccent.glow} ring-1 ring-white/25`}
+                  >
+                    <statsListAccent.icon className="h-4.5 w-4.5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.22em] text-cyan-300/80">
+                      Connections
+                    </p>
+                    <h2
+                      id="stats-list-title"
+                      className="mt-0.5 flex items-center gap-1.5 font-display text-base font-semibold text-white"
+                    >
+                      {statsListTitle}
+                      <span className="rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-slate-300 ring-1 ring-white/10">
+                        {statsListUsers.length}
+                      </span>
+                    </h2>
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setStatsList(null)}
                   aria-label={`Close ${statsListTitle}`}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-300 transition-colors hover:bg-white/[0.10] hover:text-white"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-300 transition-colors hover:bg-white/[0.10] hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="divide-y divide-white/[0.05] overflow-y-auto">
+              <div className="divide-y divide-white/[0.05] overflow-y-auto pb-[var(--safe-bottom)]">
                 {statsListUsers.length === 0 ? (
                   <div className="space-y-2 px-5 py-12 text-center">
                     <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.03]">
@@ -1048,12 +1106,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           }}
                           className="flex items-center gap-3 min-w-0 flex-1 text-left"
                         >
-                          <Avatar
-                            name={user.displayName}
-                            color={user.avatarColor}
-                            src={user.avatarUrl}
-                            size="sm"
-                          />
+                          <span className="relative shrink-0">
+                            <Avatar
+                              name={user.displayName}
+                              color={user.avatarColor}
+                              src={user.avatarUrl}
+                              size="sm"
+                            />
+                            {user.frameId && user.frameId !== 'none' && (
+                              <ProfileFrameOverlay frameId={user.frameId} />
+                            )}
+                            {user.isOnline && (
+                              <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#0B0E18] bg-emerald-400" />
+                            )}
+                          </span>
                           <div className="min-w-0">
                             <p className="text-sm font-semibold text-white truncate">
                               {user.displayName}

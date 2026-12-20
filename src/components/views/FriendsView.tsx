@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Clock,
@@ -17,7 +18,9 @@ import {
 } from 'lucide-react';
 import { FriendRequest, LiveRoom, UserProfile } from '../../types/app';
 import { Avatar } from '../ui/Avatar';
+import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { RoomCard } from '../cards/RoomCard';
+import { resolveUserProfiles } from '../../lib/firestoreService';
 import { formatRelativeMs, isPresenceOnline } from '../../lib/chatService';
 
 type FriendsTab = 'all' | 'online' | 'following' | 'requests';
@@ -55,7 +58,7 @@ interface ConfirmState {
 }
 
 const ONLINE_DOT =
-  'absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-[#0D1017]';
+  'absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-[#131726]';
 
 const primaryBtn =
   'inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-pink-600 px-3 py-2 text-[11px] font-semibold text-white shadow-lg shadow-fuchsia-900/30 transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-45';
@@ -127,6 +130,53 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
 
   const byUid = useMemo(() => new Map(users.map((u) => [u.uid, u])), [users]);
 
+  // Relationship uids (followers, following, friend requests, live room hosts)
+  // can all fall outside the capped 60-user subscription: resolve them through
+  // the cached batch loader and merge them here.
+  const relationshipUids = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...followingUids,
+          ...followerUids,
+          ...friendRequests.flatMap((r) => [r.fromUid, r.toUid]),
+          ...rooms.map((r) => r.hostUid),
+        ])
+      ),
+    [followingUids, followerUids, friendRequests, rooms]
+  );
+  const [extraUsers, setExtraUsers] = useState<Record<string, UserProfile>>({});
+  useEffect(() => {
+    const missing = relationshipUids.filter(
+      (uid) => uid !== currentUser?.uid && !byUid.has(uid) && !extraUsers[uid]
+    );
+    if (missing.length === 0) return;
+    let alive = true;
+    void resolveUserProfiles(missing)
+      .then((profiles) => {
+        if (!alive || profiles.length === 0) return;
+        setExtraUsers((prev) => {
+          const next = { ...prev };
+          profiles.forEach((p) => {
+            if (!next[p.uid]) next[p.uid] = p;
+          });
+          return next;
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [relationshipUids, byUid, currentUser?.uid, extraUsers]);
+
+  const resolvedByUid = useMemo(() => {
+    const merged = new Map(byUid);
+    Object.entries(extraUsers).forEach(([uid, profile]) => {
+      if (!merged.has(uid)) merged.set(uid, profile);
+    });
+    return merged;
+  }, [byUid, extraUsers]);
+
   const friends = useMemo(() => {
     const following = new Set(followingUids);
     return followerUids
@@ -144,18 +194,18 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
     () =>
       followingUids
         .filter((uid) => !blockedUids.includes(uid))
-        .map((uid) => byUid.get(uid))
+        .map((uid) => resolvedByUid.get(uid))
         .filter((u): u is UserProfile => Boolean(u) && u!.uid !== currentUser?.uid),
-    [followingUids, blockedUids, byUid, currentUser?.uid]
+    [followingUids, blockedUids, resolvedByUid, currentUser?.uid]
   );
 
   const followers = useMemo(
     () =>
       followerUids
         .filter((uid) => !blockedUids.includes(uid))
-        .map((uid) => byUid.get(uid))
+        .map((uid) => resolvedByUid.get(uid))
         .filter((u): u is UserProfile => Boolean(u) && u!.uid !== currentUser?.uid),
-    [followerUids, blockedUids, byUid, currentUser?.uid]
+    [followerUids, blockedUids, resolvedByUid, currentUser?.uid]
   );
 
   const onlineFriends = useMemo(
@@ -183,11 +233,6 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
     [friendRequests, currentUser]
   );
 
-  const pendingUids = useMemo(
-    () => new Set(friendRequests.flatMap((r) => [r.fromUid, r.toUid])),
-    [friendRequests]
-  );
-
   const recommended = useMemo(() => {
     const friendSet = new Set(friends.map((u) => u.uid));
     return users
@@ -211,6 +256,28 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
     return rooms.filter((r) => friendUids.has(r.hostUid));
   }, [rooms, friends]);
 
+  // Never drop a live room while its host profile is still resolving: fall
+  // back to room metadata and let the batch resolver fill the real profile in.
+  const hostForRoom = (room: LiveRoom): UserProfile =>
+    resolvedByUid.get(room.hostUid) ?? {
+      uid: room.hostUid,
+      platformId: 'AB-HOST',
+      username: 'host',
+      displayName: 'Live Host',
+      bio: '',
+      country: '',
+      gender: 'Prefer not to say',
+      accountType: 'USER',
+      avatarColor: '#6366F1',
+      coverGradient: room.fallbackGradient,
+      followersCount: 0,
+      followingCount: 0,
+      visitorsCount: 0,
+      isOnline: true,
+      showPresence: true,
+      lastActiveLabel: 'Live now',
+    };
+
   const query = search.trim().toLowerCase();
   const matches = (u: UserProfile) =>
     !query ||
@@ -229,6 +296,31 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
       r.title.toLowerCase().includes(query) ||
       r.category.toLowerCase().includes(query) ||
       Boolean(host && matches(host))
+    );
+  });
+
+  const visibleIncomingRequests = incomingRequests.filter((r) => {
+    if (!query) return true;
+    const sender = resolvedByUid.get(r.fromUid);
+    return (
+      r.fromDisplayName.toLowerCase().includes(query) ||
+      r.fromUsername.toLowerCase().includes(query) ||
+      Boolean(
+        sender &&
+          (sender.displayName.toLowerCase().includes(query) ||
+            sender.username.toLowerCase().includes(query) ||
+            sender.platformId.toLowerCase().includes(query))
+      )
+    );
+  });
+  const visibleOutgoingRequests = outgoingRequests.filter((r) => {
+    if (!query) return true;
+    const target = resolvedByUid.get(r.toUid);
+    return Boolean(
+      target &&
+        (target.displayName.toLowerCase().includes(query) ||
+          target.username.toLowerCase().includes(query) ||
+          target.platformId.toLowerCase().includes(query))
     );
   });
 
@@ -304,9 +396,9 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
 
   const confirmRemoveFriend = (user: UserProfile) =>
     setConfirm({
-      title: `Remove ${user.displayName}?`,
-      body: `@${user.username} will be removed from your friends. You can send a new friend request later.`,
-      confirmLabel: 'Remove friend',
+      title: `Unfollow ${user.displayName}?`,
+      body: `This unfollows @${user.username} and breaks your mutual friendship until you both follow each other again. You can send a new friend request later.`,
+      confirmLabel: 'Unfollow',
       tone: 'danger',
       action: () => {
         onToggleFollow(user.uid);
@@ -379,8 +471,8 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
             <button
               type="button"
               onClick={() => confirmRemoveFriend(user)}
-              title="Remove friend"
-              aria-label={`Remove ${user.displayName} from friends`}
+              title="Unfollow (breaks mutual friendship)"
+              aria-label={`Unfollow ${user.displayName} - removes mutual friendship`}
               className="ml-auto grid h-8 w-8 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-slate-400 transition-colors hover:bg-rose-500/15 hover:text-rose-200"
             >
               <UserMinus className="h-3.5 w-3.5" />
@@ -428,11 +520,26 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
     );
   };
 
-  const modalUsers =
-    listModal === 'followers' ? followers : listModal === 'following' ? followedUsers : [];
+  const modalUsers = (
+    listModal === 'followers' ? followers : listModal === 'following' ? followedUsers : []
+  ).filter(matches);
+
+  const isOnlineNow = (u: UserProfile) =>
+    u.showPresence !== false && isPresenceOnline({ uid: u.uid, lastSeenMs: presence[u.uid] ?? 0 });
+  const onlineFollowers = followers.filter((u) => !isFriend(u.uid) && isOnlineNow(u)).filter(matches);
+  const onlineFollowing = followedUsers
+    .filter((u) => !isFriend(u.uid) && isOnlineNow(u))
+    .filter(matches);
+  // One de-duplicated online count for the header pill, so it always agrees
+  // with the green dots shown in the lists and sheets.
+  const onlineEveryoneCount = new Map(
+    [...friends, ...followers, ...followedUsers]
+      .filter(isOnlineNow)
+      .map((u) => [u.uid, true] as const)
+  ).size;
 
   return (
-    <div className="space-y-6 pb-10">
+    <div className="space-y-6 pb-[calc(4.75rem+env(safe-area-inset-bottom))]">
       {/* Header */}
       <div className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-gradient-to-br from-[#1B1035] via-[#160F2E] to-[#0E1430] p-5 sm:p-6">
         <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-fuchsia-500/20 blur-3xl" />
@@ -450,25 +557,25 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
             </div>
           </div>
           <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold">
-            <span className="rounded-full border border-fuchsia-300/20 bg-fuchsia-500/10 px-2.5 py-1 text-fuchsia-100">
+            <span className="rounded-full border border-white/20 bg-gradient-to-r from-fuchsia-500 to-pink-500 px-2.5 py-1 font-bold text-white shadow-[0_4px_14px_-6px_rgba(217,70,239,0.8)]">
               {friends.length} friends
             </span>
             <span className="rounded-full border border-emerald-300/20 bg-emerald-500/10 px-2.5 py-1 text-emerald-100">
-              {onlineFriends.length} online
+              {onlineEveryoneCount} online
             </span>
             <button
               type="button"
               onClick={() => setListModal('followers')}
               className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-slate-200 hover:bg-white/[0.1]"
             >
-              {followers.length} followers
+              {followerUids.length} followers
             </button>
             <button
               type="button"
               onClick={() => setListModal('following')}
               className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-slate-200 hover:bg-white/[0.1]"
             >
-              {followedUsers.length} following
+              {followingUids.length} following
             </button>
           </div>
         </div>
@@ -555,8 +662,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                   </div>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {visibleLiveRooms.map((room) => {
-                      const host = byUid.get(room.hostUid);
-                      if (!host) return null;
+                      const host = hostForRoom(room);
                       return (
                         <RoomCard
                           key={room.roomId}
@@ -615,30 +721,64 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
           )}
 
           {tab === 'online' && (
-            <section className="space-y-3">
-              <h2 className="font-display text-base font-semibold text-white">Online friends</h2>
-              <p className="text-[11px] text-slate-400">
-                Online status comes from live presence heartbeats, not stored profile flags.
-              </p>
-              {visibleOnline.length === 0 ? (
-                <div className="rounded-2xl border border-white/[0.08] bg-[#111420] p-8 text-center">
-                  <p className="text-sm font-semibold text-white">
-                    {query ? 'No online friends match your search' : 'No friends are online right now'}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    {query
-                      ? 'Try another search.'
-                      : 'Open AddaBuzz on another device to see presence appear here.'}
-                  </p>
-                </div>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  {visibleOnline.map((user) => (
-                    <FriendCard key={user.uid} user={user} />
-                  ))}
-                </div>
+            <div className="space-y-6">
+              <section className="space-y-3">
+                <h2 className="font-display text-base font-semibold text-white">Online friends</h2>
+                <p className="text-[11px] text-slate-400">
+                  Online status comes from live presence heartbeats, not stored profile flags.
+                </p>
+                {visibleOnline.length === 0 ? (
+                  <div className="rounded-2xl border border-white/[0.08] bg-[#111420] p-8 text-center">
+                    <p className="text-sm font-semibold text-white">
+                      {query ? 'No online friends match your search' : 'No friends are online right now'}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {query
+                        ? 'Try another search.'
+                        : 'Open AddaBuzz on another device to see presence appear here.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {visibleOnline.map((user) => (
+                      <FriendCard key={user.uid} user={user} />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {onlineFollowers.length > 0 && (
+                <section className="space-y-3">
+                  <h2 className="flex items-center gap-2 font-display text-base font-semibold text-white">
+                    Online followers
+                    <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-emerald-200 ring-1 ring-emerald-300/25">
+                      {onlineFollowers.length}
+                    </span>
+                  </h2>
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {onlineFollowers.map((user) => (
+                      <FriendCard key={user.uid} user={user} showRemove={false} />
+                    ))}
+                  </div>
+                </section>
               )}
-            </section>
+
+              {onlineFollowing.length > 0 && (
+                <section className="space-y-3">
+                  <h2 className="flex items-center gap-2 font-display text-base font-semibold text-white">
+                    Online following
+                    <span className="rounded-full bg-fuchsia-500/15 px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-fuchsia-200 ring-1 ring-fuchsia-300/25">
+                      {onlineFollowing.length}
+                    </span>
+                  </h2>
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {onlineFollowing.map((user) => (
+                      <FriendCard key={user.uid} user={user} showRemove={false} />
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
           )}
 
           {tab === 'following' && (
@@ -720,13 +860,15 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                 <h2 className="font-display text-base font-semibold text-white">
                   Incoming requests
                 </h2>
-                {incomingRequests.length === 0 ? (
+                {visibleIncomingRequests.length === 0 ? (
                   <div className="rounded-2xl border border-white/[0.08] bg-[#111420] p-6 text-xs text-slate-400">
-                    No pending friend requests right now.
+                    {query && incomingRequests.length > 0
+                      ? 'No incoming requests match your search.'
+                      : 'No pending friend requests right now.'}
                   </div>
                 ) : (
-                  incomingRequests.map((req) => {
-                    const sender = byUid.get(req.fromUid);
+                  visibleIncomingRequests.map((req) => {
+                    const sender = resolvedByUid.get(req.fromUid);
                     return (
                       <div
                         key={req.requestId}
@@ -741,7 +883,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                           />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold text-white">
-                              {req.fromDisplayName}
+                              {req.fromDisplayName || sender?.displayName || `@${req.fromUsername}`}
                             </p>
                             <p className="truncate text-[11px] text-slate-400">
                               @{req.fromUsername} · {req.timestampLabel}
@@ -800,14 +942,16 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                 <h2 className="font-display text-base font-semibold text-white">
                   Sent requests
                 </h2>
-                {outgoingRequests.length === 0 ? (
+                {visibleOutgoingRequests.length === 0 ? (
                   <div className="rounded-2xl border border-white/[0.08] bg-[#111420] p-6 text-xs text-slate-400">
-                    You have not sent any friend requests.
+                    {query && outgoingRequests.length > 0
+                      ? 'No sent requests match your search.'
+                      : 'You have not sent any friend requests.'}
                   </div>
                 ) : (
-                  outgoingRequests.map((req) => {
-                    const target = byUid.get(req.toUid);
-                    const label = target?.displayName ?? 'Creator';
+                  visibleOutgoingRequests.map((req) => {
+                    const target = resolvedByUid.get(req.toUid);
+                    const label = target?.displayName ?? `User ${req.toUid.slice(0, 6)}`;
                     return (
                       <div
                         key={req.requestId}
@@ -825,6 +969,16 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                             Requested · {req.timestampLabel}
                           </p>
                         </div>
+                        {target && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenUserProfile(target)}
+                            className={ghostBtn}
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Profile
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={busy !== null}
@@ -852,18 +1006,28 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
         </>
       )}
 
-      {/* Followers / following sheet */}
-      {listModal && (
+      {/* Followers / following sheet - portaled to body and lifted above the
+          bottom navigation bar so no row can hide under it */}
+      {listModal &&
+        createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-0 pb-[calc(var(--bottom-nav-height,76px)+env(safe-area-inset-bottom,0px))] backdrop-blur-sm sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={listModal === 'followers' ? 'Followers' : 'Following'}
+          onClick={() => setListModal(null)}
         >
-          <div className="w-full max-w-md rounded-t-2xl border border-white/10 bg-[#111420] p-4 sm:rounded-2xl">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-base font-semibold text-white">
+          <div
+            className="flex max-h-[72dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-white/10 bg-[#111420] sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-white/20 sm:hidden" />
+            <div className="flex items-center justify-between px-4 pt-2">
+              <h2 className="flex items-center gap-1.5 font-display text-base font-semibold text-white">
                 {listModal === 'followers' ? 'Followers' : 'Following'}
+                <span className="rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-slate-300 ring-1 ring-white/10">
+                  {listModal === 'followers' ? followerUids.length : followingUids.length}
+                </span>
               </h2>
               <button
                 type="button"
@@ -874,17 +1038,30 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-3 max-h-[60vh] space-y-1 overflow-y-auto">
+            <div className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
               {modalUsers.length === 0 ? (
                 <p className="py-6 text-center text-xs text-slate-400">
-                  {listModal === 'followers'
-                    ? 'No followers yet.'
-                    : 'You are not following anyone yet.'}
+                  {query
+                    ? 'No one matches your search.'
+                    : listModal === 'followers'
+                      ? 'No followers yet.'
+                      : 'You are not following anyone yet.'}
                 </p>
               ) : (
-                modalUsers.map((user) => (
+                modalUsers.map((user) => {
+                  const followsMe = followerUids.includes(user.uid);
+                  const mutual = followsMe && followingUids.includes(user.uid);
+                  return (
                   <div key={user.uid} className="flex items-center gap-2.5 rounded-xl p-2 hover:bg-white/[0.04]">
-                    <Avatar name={user.displayName} color={user.avatarColor} avatarUrl={user.avatarUrl} size="sm" />
+                    <span className="relative shrink-0">
+                      <Avatar name={user.displayName} color={user.avatarColor} avatarUrl={user.avatarUrl} size="sm" />
+                      {user.frameId && user.frameId !== 'none' && (
+                        <ProfileFrameOverlay frameId={user.frameId} />
+                      )}
+                      {user.isOnline && (
+                        <span className="absolute -bottom-0.5 -right-0.5 z-20 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[var(--lt-surface,#111420)]" />
+                      )}
+                    </span>
                     <button
                       type="button"
                       onClick={() => {
@@ -893,18 +1070,55 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                       }}
                       className="min-w-0 flex-1 text-left"
                     >
-                      <p className="truncate text-xs font-semibold text-white">{user.displayName}</p>
+                      <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-white">
+                        <span className="truncate">{user.displayName}</span>
+                        {mutual ? (
+                          <span className="shrink-0 rounded-full bg-fuchsia-500/15 px-1.5 py-px text-[8px] font-bold uppercase tracking-wide text-fuchsia-200 ring-1 ring-fuchsia-300/25">
+                            Mutual
+                          </span>
+                        ) : followsMe ? (
+                          <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-px text-[8px] font-bold uppercase tracking-wide text-emerald-200 ring-1 ring-emerald-300/25">
+                            Follows you
+                          </span>
+                        ) : null}
+                      </p>
                       <p className="truncate text-[10px] text-slate-400">@{user.username}</p>
                     </button>
-                    <button type="button" onClick={() => onStartDirectMessage(user)} className={ghostBtn}>
-                      <MessageSquare className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {listModal === 'following' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirm({
+                              title: `Unfollow ${user.displayName}?`,
+                              body: `This unfollows @${user.username} and breaks your mutual friendship until you both follow each other again.`,
+                              confirmLabel: 'Unfollow',
+                              tone: 'danger',
+                              action: () => {
+                                onToggleFollow(user.uid);
+                                setConfirm(null);
+                              },
+                            })
+                          }
+                          aria-label={`Unfollow ${user.displayName}`}
+                          title="Unfollow"
+                          className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-slate-400 transition-colors hover:bg-rose-500/15 hover:text-rose-200"
+                        >
+                          <UserMinus className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <button type="button" onClick={() => onStartDirectMessage(user)} className={ghostBtn}>
+                        <MessageSquare className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {confirm && (

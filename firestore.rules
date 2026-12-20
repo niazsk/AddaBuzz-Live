@@ -462,10 +462,9 @@ service cloud.firestore {
         data.startedAt is timestamp &&
         data.termEndsAt is timestamp &&
         data.termEndsAt == data.startedAt + duration.value(30, 'd') &&
-        data.startedAt >= request.time - duration.value(1, 'h') &&
         data.status in ['ACTIVE', 'COMPLETED', 'CLOSED'] &&
-        data.createdAt == request.time &&
-        data.updatedAt == request.time;
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     // First-tier deposit gate: SP needs 8 lakh, Agent needs 6 lakh.
@@ -2831,6 +2830,9 @@ service cloud.firestore {
         isValidId(ownerUid) &&
         isOwner(ownerUid) &&
         isValidCommissionReward(incoming(), ownerUid) &&
+        incoming().startedAt >= request.time - duration.value(1, 'h') &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
         get(/databases/$(database)/documents/users/$(ownerUid)).data.accountType in ['SP', 'AGENT', 'BD Agent'] &&
         commissionRewardQualifies(incoming().accumulatedDeposit, incoming().role) &&
         !exists(/databases/$(database)/documents/commissionRewards/$(ownerUid));
@@ -2842,7 +2844,28 @@ service cloud.firestore {
         incoming().role == existing().role &&
         // Restarting is allowed only once the previous 30-day term has ended.
         request.time > existing().termEndsAt &&
-        commissionRewardQualifies(incoming().accumulatedDeposit, incoming().role);
+        commissionRewardQualifies(incoming().accumulatedDeposit, incoming().role) &&
+        (
+          (
+            // Maturity payout: ACTIVE -> CLOSED keeps the term identity and
+            // only stamps updatedAt with the server time (the crw_ ledger and
+            // the 10% wallet delta are validated in their own branches).
+            existing().status != 'CLOSED' &&
+            incoming().status == 'CLOSED' &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().startedAt == existing().startedAt &&
+            incoming().termEndsAt == existing().termEndsAt &&
+            incoming().updatedAt == request.time
+          ) ||
+          (
+            // New term after the previous one ended: fresh server timestamps.
+            incoming().status == 'ACTIVE' &&
+            incoming().startedAt >= request.time - duration.value(1, 'h') &&
+            incoming().termEndsAt == incoming().startedAt + duration.value(30, 'd') &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time
+          )
+        );
       allow delete: if isAdmin();
     }
 
