@@ -161,7 +161,7 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
         <p className="text-xs leading-relaxed text-slate-300">
           For SP and Agent only · term {AGENCY_DEPOSIT_TERM_DAYS} days. Only one Commission Reward can
           run at a time; at the end of the term the accumulated deposit earns{' '}
-          {DEPOSIT_REWARD_PERCENT} Diamond in your Diamond Balance.
+          {DEPOSIT_REWARD_PERCENT}% of the accumulated deposit in Diamonds.
         </p>
         {!role ? (
           <p className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-[11px] text-slate-400">
@@ -208,7 +208,7 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
               disabled={busy}
               className="w-full h-11 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-sm font-bold text-[#04120D] disabled:opacity-50"
             >
-              {busy ? '…' : '30-day term ended - claim 5 Diamond'}
+              {busy ? '…' : `${AGENCY_DEPOSIT_TERM_DAYS}-day term ended - claim ${DEPOSIT_REWARD_PERCENT}% Diamond`}
             </button>
           )}
           {reward?.status === 'CLOSED' && (
@@ -223,7 +223,7 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
         <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-3">
           <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
             <Percent className="h-4 w-4 text-emerald-400" />
-            10 Commission Reward
+            Daily Commission Earnings
           </h3>
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
@@ -317,11 +317,11 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
         </h3>
         {role === 'SP' ? (
           <>
-            <Row label="From Agents' commission" value={`${agencySharePercent('SP', 'AGENT', tiers[0])}`} />
-            <Row label="From Hosts' Broad Reward claim" value={`${agencySharePercent('SP', 'HOST', tiers[0])}`} />
+            <Row label="From Agents' commission" value={`${agencySharePercent('SP', 'AGENT', tiers[0])}%`} />
+            <Row label="From Hosts' Broad Reward claim" value={`${agencySharePercent('SP', 'HOST', tiers[0])}%`} />
           </>
         ) : (
-          <Row label="From Hosts' Broad Reward claim" value={`${agencySharePercent('AGENT', 'HOST', tiers[0])}`} />
+          <Row label="From Hosts' Broad Reward claim" value={`${agencySharePercent('AGENT', 'HOST', tiers[0])}%`} />
         )}
         <p className="inline-flex items-center gap-1.5 text-[10.5px] text-slate-500">
           <CalendarClock className="h-3.5 w-3.5" />

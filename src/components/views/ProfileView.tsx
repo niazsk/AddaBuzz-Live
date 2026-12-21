@@ -37,7 +37,7 @@ import {
 import { AppSection, UserProfile, WalletTransaction } from '../../types/app';
 import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { ProfileNamePlate } from '../ui/ProfileNamePlate';
-import { FRAME_CHANGE_EVENT, getEquippedFrame } from '../../data/profileFrames';
+import { FRAME_CHANGE_EVENT, getEquippedFrame, getFrameById } from '../../data/profileFrames';
 import { NAME_FRAME_CHANGE_EVENT, getEquippedNameFrame } from '../../data/profileNameFrames';
 import { computeLevel, trackedGiftedCoins } from '../../lib/honor';
 import { useTheme } from '../../context/ThemeContext';
@@ -368,6 +368,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   }
 
   const blockedUsers = allUsers.filter((u) => blockedUids.includes(u.uid));
+  // The Winged Rose artwork (and the 112206 showcase profile) sway in 3D.
+  const frameAnimated =
+    currentUser.platformId === '112206' || getFrameById(equippedFrame)?.animated3d === true;
   const isAgentUser =
     currentUser.accountType === 'AGENT' ||
     currentUser.accountType === 'SP' ||
@@ -602,7 +605,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <span
               className={`relative z-10 inline-flex h-20 w-20 shrink-0 items-center justify-center overflow-visible rounded-full shadow-[0_22px_48px_-20px_rgba(0,0,0,0.95)] ${
                 equippedFrame === 'none' ? 'ring-2 ring-cyan-400/50' : ''
-              }`}
+              } ${frameAnimated ? 'frame-3d-stage' : ''}`}
             >
               <Avatar
                 name={currentUser.displayName}
@@ -611,7 +614,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 size="xl"
                 className="relative z-0"
               />
-              <ProfileFrameOverlay frameId={equippedFrame} />
+              <ProfileFrameOverlay
+                frameId={equippedFrame}
+                className={frameAnimated ? 'frame-3d' : ''}
+                scale={0.8}
+              />
               <button
                 type="button"
                 onClick={() => avatarInputRef.current?.click()}
@@ -1030,7 +1037,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </section>
       )}
 
-      {/* Followers / Following / Friends / Visitors list overlay */}
+      {/* Followers / Following / Friends / Visitors list overlay.
+          Portal stage convention: a layer portaled to document.body leaves the
+          .theme-dark-stage subtree, so light-theme overrides DO apply to it.
+          Keep portaled panels theme-aware (paired bg + text tokens) and never
+          portal dark-stage-only panels here. */}
       {statsList &&
         createPortal(
           <div

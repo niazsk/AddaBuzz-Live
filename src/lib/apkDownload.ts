@@ -6,7 +6,7 @@
 // is used by the web buttons and the native Android updater. The `?v=` query
 // busts stale CDN/browser caches after a rebuild.
 export const APK_VERSION = '1.1.3';
-export const APK_SIZE_LABEL = '24.00 MB';
+export const APK_SIZE_LABEL = '20.67 MB';
 export const APK_DOWNLOAD_URL =
   `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=${APK_VERSION}-main`;
 

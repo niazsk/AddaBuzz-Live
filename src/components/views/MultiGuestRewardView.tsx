@@ -7,6 +7,7 @@ import {
   MULTI_GUEST_DAILY_BOARD_MINUTES,
   MULTI_GUEST_MIN_SESSION_MINUTES,
   MULTI_GUEST_TERM_DAYS,
+  DEPOSIT_REWARD_PERCENT,
   DEPOSIT_REWARD_TIERS,
   multiGuestDailyEligibility,
   multiGuestMaturityDiamonds,
@@ -19,6 +20,7 @@ import {
   MultiGuestDailyClaim,
   MultiGuestRewardDoc,
   claimMultiGuestDailyReward,
+  fetchTodayGiftDiamonds,
   refundAllActiveDeposits,
   settleMultiGuestMaturity,
   subscribeDepositRecords,
@@ -54,6 +56,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
   const [claims, setClaims] = useState<MultiGuestDailyClaim[]>([]);
   const [busy, setBusy] = useState(false);
   const [showWatchLive, setShowWatchLive] = useState(false);
+  const [giftDiamonds, setGiftDiamonds] = useState(0);
   const maintenanceRan = useRef(false);
 
   useEffect(() => subscribeDepositRecords(currentUser.uid, setRecords), [currentUser.uid]);
@@ -72,8 +75,23 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
 
   const boardSeconds = Number(rewardProfile?.boardSeconds ?? 0);
   const boardMinutes = Math.floor(boardSeconds / 60);
-  const giftProgress = Number(rewardProfile?.giftsSent ?? 0);
   const claimedToday = claims.some((c) => c.day === todayKey());
+
+  // Gift progress is the same metric the claim verifies: DIAMOND gift credits
+  // received today (not the raw number of gifts sent).
+  useEffect(() => {
+    let alive = true;
+    void fetchTodayGiftDiamonds(currentUser.uid)
+      .then((sum) => {
+        if (alive) setGiftDiamonds(sum);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [currentUser.uid, claims]);
+
+  const giftProgress = giftDiamonds;
 
   const eligibility = useMemo(
     () =>
@@ -197,7 +215,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
           Term {MULTI_GUEST_TERM_DAYS} days, one pack at a time. Stay{' '}
           {MULTI_GUEST_DAILY_BOARD_MINUTES / 60} hours on a multi-guest board each day (each session at
           least {MULTI_GUEST_MIN_SESSION_MINUTES} minutes) and meet the tier gift requirement to claim
-          Diamonds. At the end of the term the deposit matures with a 5 percent Diamond bonus.
+          Diamonds. At the end of the term the deposit matures with a {DEPOSIT_REWARD_PERCENT} percent Diamond bonus.
         </p>
 
         <div className="grid grid-cols-2 gap-2">
@@ -224,7 +242,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
             </p>
           </div>
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
-            <p className="text-[10px] uppercase tracking-wide text-slate-400">Maturity (deposit + 5)</p>
+            <p className="text-[10px] uppercase tracking-wide text-slate-400">Maturity (deposit + {DEPOSIT_REWARD_PERCENT})</p>
             <p className="font-mono text-xs font-bold text-amber-300">
               {maturityDiamonds.toLocaleString()} 💎
             </p>
@@ -349,7 +367,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
           </li>
           <li className="flex items-start gap-2">
             <CalendarClock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
-            After {MULTI_GUEST_TERM_DAYS} days the deposit matures with a 5 Diamond bonus, credited automatically (duplicate settlement blocked).
+            After {MULTI_GUEST_TERM_DAYS} days the deposit matures with a {DEPOSIT_REWARD_PERCENT} Diamond bonus, credited automatically (duplicate settlement blocked).
           </li>
         </ul>
       </section>

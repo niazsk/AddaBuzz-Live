@@ -12,6 +12,8 @@ export interface ProfileFrame {
   zoom?: number; // artwork size as a multiple of the avatar box (image only)
   offsetY?: number; // artwork vertical nudge, % of artwork height (image only)
   pattern?: 'double' | 'dashed'; // ring layering variant
+  /** Gentle 3D sway animation when rendered (see .frame-3d in index.css). */
+  animated3d?: boolean;
   description: string;
 }
 

@@ -9,7 +9,7 @@ export function seatCapacityOf(count: number): SeatCapacity {
   return 24;
 }
 
-const SEAT_MAX_PX: Record<SeatCapacity, number> = { 7: 76, 15: 54, 24: 40 };
+const SEAT_MAX_PX: Record<SeatCapacity, number> = { 7: 55, 15: 39, 24: 29 };
 // Guest seats render in full plus the Host slot: 24-seat rooms = 25 cells, so
 // 5 columns give a balanced 5x5 grid with no stranded seat on its own row.
 const GRID_COLS: Record<SeatCapacity, number> = { 7: 4, 15: 4, 24: 5 };

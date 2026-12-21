@@ -77,7 +77,10 @@ html.light [class~="text-slate-100"]:not(.theme-dark-stage, .theme-dark-stage *)
 html.light [class~="text-slate-200"]:not(.theme-dark-stage, .theme-dark-stage *),
 html.light [class~="text-[#F4F6FB]"]:not(.theme-dark-stage, .theme-dark-stage *),
 html.light [class~="text-[#F7F3E8]"]:not(.theme-dark-stage, .theme-dark-stage *),
-html.light [class~="text-[#EAF5EC]"]:not(.theme-dark-stage, .theme-dark-stage *) {
+html.light [class~="text-[#EAF5EC]"]:not(.theme-dark-stage, .theme-dark-stage *),
+html.light [class~="text-[#CBD5E1]"]:not(.theme-dark-stage, .theme-dark-stage *),
+html.light [class~="text-[#E2E8F0]"]:not(.theme-dark-stage, .theme-dark-stage *),
+html.light [class~="text-[#94A3B8]"]:not(.theme-dark-stage, .theme-dark-stage *) {
   color: var(--lt-ink) !important;
 }
 
@@ -187,8 +190,8 @@ html.light :is([class*="text-lime-200/"], [class*="text-lime-300/"], [class*="te
 }
 
 /* Gradient headings / brand text */
-html.light .text-gradient,
-html.light .bg-clip-text,
+html.light .text-gradient:not(.theme-dark-stage, .theme-dark-stage *),
+html.light .bg-clip-text:not(.theme-dark-stage, .theme-dark-stage *),
 html.light main h1.font-display[class*="text-2xl"],
 html.light main h1.font-display[class*="text-xl"],
 html.light main h1.font-display[class*="text-lg"] {
@@ -252,17 +255,17 @@ html.light :is(
 }
 
 /* Discover empty state */
-html.light [class*="bg-[linear-gradient(160deg,rgba(32,20,64"] {
+html.light [class*="bg-[linear-gradient(160deg,rgba(32,20,64"]:not(.theme-dark-stage, .theme-dark-stage *) {
   background-image: linear-gradient(160deg, #ffffff 0%, #f7f8ff 55%, #eef4ff 100%) !important;
 }
 
 /* Game hub rows — mint-teal glass */
-html.light [class*="bg-[linear-gradient(150deg,rgba(17,67,43"] {
+html.light [class*="bg-[linear-gradient(150deg,rgba(17,67,43"]:not(.theme-dark-stage, .theme-dark-stage *) {
   background-image: linear-gradient(150deg, #f0fdf4 0%, #f1fbf7 100%) !important;
   border-color: var(--lt-border) !important;
   box-shadow: var(--lt-shadow-sm) !important;
 }
-html.light [class*="bg-[linear-gradient(150deg,rgba(66,26,136"] {
+html.light [class*="bg-[linear-gradient(150deg,rgba(66,26,136"]:not(.theme-dark-stage, .theme-dark-stage *) {
   background-image: linear-gradient(150deg, #f0fdfa 0%, #f1fbf7 100%) !important;
   border-color: #ccfbf1 !important;
   box-shadow: var(--lt-shadow-sm) !important;

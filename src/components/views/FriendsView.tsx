@@ -247,8 +247,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
         (a, b) =>
           Number(Boolean(b.isNewCreator)) - Number(Boolean(a.isNewCreator)) ||
           b.followersCount - a.followersCount
-      )
-      .slice(0, 8);
+      );
   }, [users, friends, followingUids, blockedUids, currentUser?.uid]);
 
   const liveFriendRooms = useMemo(() => {
@@ -1007,7 +1006,11 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
       )}
 
       {/* Followers / following sheet - portaled to body and lifted above the
-          bottom navigation bar so no row can hide under it */}
+          bottom navigation bar so no row can hide under it.
+          Portal stage convention: layers portaled to document.body leave the
+          .theme-dark-stage subtree, so light-theme overrides DO apply to them.
+          Keep portaled panels theme-aware (paired bg + text tokens) and never
+          portal dark-stage-only panels here. */}
       {listModal &&
         createPortal(
         <div

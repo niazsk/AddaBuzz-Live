@@ -184,7 +184,9 @@ const SeatAvatar: React.FC<{
           }}
         />
       )}
-      {hasPurchasedFrame && <ProfileFrameOverlay frameId={frameId} />}
+      {hasPurchasedFrame && (
+        <ProfileFrameOverlay frameId={frameId} scale={0.8} insetClassName="-inset-1.5" />
+      )}
       <div
         className="h-full w-full overflow-hidden rounded-full border border-white/25"
         style={{ background: `linear-gradient(145deg, ${color}, #0F172A)` }}
@@ -2587,7 +2589,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 openGiftForUid(host.uid);
               }}
             >
-              <div className="order-2 z-30 w-full min-w-0 text-center">
+              <div className="order-2 relative z-20 w-full min-w-0 text-center leading-none">
                 <span className="inline-block max-w-full truncate align-middle">
                   <SeatNameRow name={host.displayName} compact={compactStage} />
                 </span>
@@ -2646,8 +2648,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   )}
                 </div>
               </div>
-              <div className="order-3 flex h-3.5 items-center justify-center">
-                <SeatGiftCounter diamonds={giftEarnings.get(host.uid) ?? 0} compact />
+              <div className="order-3 relative z-20 flex h-3 items-center justify-center">
+                <SeatGiftCounter diamonds={giftEarnings.get(host.uid) ?? 0} compact={compactStage} />
               </div>
             </div>
 
@@ -2700,7 +2702,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   }}
                 >
                   <div className="flex h-full min-w-0 flex-col items-center justify-start gap-0.5 pt-0.5">
-                    <div className="order-2 w-full min-w-0 text-center leading-none">
+                    <div className="order-2 relative z-20 w-full min-w-0 text-center leading-none">
                       {isOccupied && (
                         <span className="inline-block max-w-full truncate align-middle">
                           <SeatNameRow
@@ -2843,7 +2845,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
                     </div>
                     {isOccupied ? (
-                      <div className="order-3 flex h-3 items-center justify-center">
+                      <div className="order-3 relative z-20 flex h-3 items-center justify-center">
                         <SeatGiftCounter
                           diamonds={seat.occupantUid ? giftEarnings.get(seat.occupantUid) ?? 0 : 0}
                           compact={compactStage || tinySeat}

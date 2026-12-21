@@ -5595,6 +5595,25 @@ export function subscribeMultiGuestDailyClaims(
  * Conditions: an active 15-day pack, 3 hours on a multi-guest board today,
  * and the tier's gift requirement. One claim per day (receipt doc).
  */
+/** Sum of DIAMOND gift credits received today - the exact metric the
+ *  Multi-Guest daily claim and its UI progress use. */
+export async function fetchTodayGiftDiamonds(uid: string): Promise<number> {
+  const dayStartMs = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`) || 0;
+  const snap = await getDocs(
+    query(collection(db, 'wallets', uid, 'transactions'), orderBy('createdAt', 'desc'), limit(200))
+  );
+  let sum = 0;
+  for (const giftDoc of snap.docs) {
+    const data = giftDoc.data();
+    if (data.currency !== 'DIAMOND' || data.direction !== 'CREDIT') continue;
+    if (!String(data.idempotencyKey ?? '').startsWith('gift_')) continue;
+    const created = tsToMs(data.createdAt);
+    if (dayStartMs && created && created < dayStartMs) continue;
+    sum += Number(data.amount ?? 0);
+  }
+  return sum;
+}
+
 export async function claimMultiGuestDailyReward(
   user: UserProfile,
   record: DepositRecord

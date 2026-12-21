@@ -4,6 +4,10 @@ import { PROFILE_FRAME_BY_ID } from '../../data/profileFrames';
 interface ProfileFrameOverlayProps {
   frameId?: string | null;
   className?: string;
+  /** Shrinks (or grows) the artwork relative to its catalog zoom. */
+  scale?: number;
+  /** Margin around the avatar box (default: 8px on each side). */
+  insetClassName?: string;
 }
 
 const ringMask = {
@@ -17,7 +21,12 @@ const ringMask = {
  * Renders a stylish frame around a profile avatar. `none`/unknown = nothing.
  * Parent must be `relative`.
  */
-export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({ frameId, className = '' }) => {
+export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({
+  frameId,
+  className = '',
+  scale = 1,
+  insetClassName = '-inset-2',
+}) => {
   if (!frameId || frameId === 'none') return null;
   const frame = PROFILE_FRAME_BY_ID.get(frameId);
   if (!frame || frame.id === 'none') return null;
@@ -42,10 +51,20 @@ export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({ frameI
     ]
       .filter(Boolean)
       .join(' ');
+    // Some legacy artworks have an opaque center instead of a transparent
+    // opening: cut a soft hole exactly at the avatar edge so the profile shows
+    // through. Modern transparent rings are left untouched.
+    const avatarRadiusPct = Math.round(50 / zoom);
+    const legacyHoleMask = frame.id.startsWith('ind_')
+      ? {
+          WebkitMaskImage: `radial-gradient(circle at 50% 50%, transparent ${avatarRadiusPct - 3}%, #000 ${avatarRadiusPct + 2}%)`,
+          maskImage: `radial-gradient(circle at 50% 50%, transparent ${avatarRadiusPct - 3}%, #000 ${avatarRadiusPct + 2}%)`,
+        }
+      : {};
     return (
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute -inset-2 z-10 overflow-visible ${className}`}
+        className={`pointer-events-none absolute ${insetClassName} z-10 overflow-visible ${className}`}
       >
         {/* Metallic rim light: crisp conic sheen, no blurry halo. */}
         <span
@@ -57,6 +76,14 @@ export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({ frameI
             opacity: 0.28,
           }}
         />
+        {className.includes('frame-3d') && (
+          <>
+            <span aria-hidden="true" className="frame-3d-glow" />
+            <span aria-hidden="true" className="frame-3d-spark frame-3d-spark-1">✦</span>
+            <span aria-hidden="true" className="frame-3d-spark frame-3d-spark-2">✦</span>
+            <span aria-hidden="true" className="frame-3d-spark frame-3d-spark-3">✦</span>
+          </>
+        )}
         <img
           src={frame.image}
           alt=""
@@ -65,9 +92,11 @@ export const ProfileFrameOverlay: React.FC<ProfileFrameOverlayProps> = ({ frameI
           className="profile-frame-art pointer-events-none absolute left-1/2 top-1/2 max-w-none select-none object-contain transition-transform duration-300 ease-out group-hover:scale-[1.035]"
           style={{
             filter: artFilter,
-            width: `${zoom * 100}%`,
-            height: `${zoom * 100}%`,
+            width: `${zoom * scale * 100}%`,
+            height: `${zoom * scale * 100}%`,
+            maxWidth: 'none',
             transform: `translate(-50%, ${nudged}%)`,
+            ...legacyHoleMask,
           }}
         />
         <span

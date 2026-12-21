@@ -1351,11 +1351,11 @@ service cloud.firestore {
     match /rewardProfiles/{uid} {
       allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
       allow delete: if isAdmin();
-      allow create: if isVerifiedUser() &&
+      allow create: if isSignedIn() &&
         isOwner(uid) &&
         isValidRewardProfile(incoming(), uid) &&
         incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser() &&
+      allow update: if isSignedIn() &&
         isOwner(uid) &&
         isValidRewardProfile(incoming(), uid) &&
         incoming().uid == existing().uid &&
@@ -2792,13 +2792,16 @@ service cloud.firestore {
 
     // Per-day daily reward totals used by the 15-day deposit reward sharing
     match /dailyRewardEarnings/{earningId} {
+      // Missing documents are readable (nothing is disclosed) so the claim
+      // transaction can read-then-create the day's receipt.
       allow get: if isValidId(earningId) && isSignedIn() && (
+        resource == null ||
         existing().uid == request.auth.uid ||
         isAdmin() ||
         isAgencyOfUser(existing().uid)
       );
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow create, update: if isVerifiedUser() &&
+      allow create, update: if isSignedIn() &&
         isValidId(earningId) &&
         isValidDailyRewardEarning(incoming(), earningId);
       allow delete: if isAdmin();
@@ -2807,7 +2810,7 @@ service cloud.firestore {
     // Agency reward shares: one immutable audit doc per owner/day/source
     match /rewardShares/{shareId} {
       allow get: if isValidId(shareId) && isSignedIn() && (
-        existing().recipientUid == request.auth.uid ||
+        (resource != null && existing().recipientUid == request.auth.uid) ||
         isAdmin()
       );
       allow list: if isAdmin() || (isSignedIn() && resource.data.recipientUid == request.auth.uid);
@@ -2892,7 +2895,10 @@ service cloud.firestore {
     // receipt is immutable and readable by the owner's SP/Agent for the 10%
     // commission step.
     match /multiGuestDailyClaims/{claimId} {
+      // Missing documents are readable (nothing is disclosed) so the claim
+      // transaction can read-then-create the day's receipt.
       allow get: if isValidId(claimId) && isSignedIn() && (
+        resource == null ||
         existing().uid == request.auth.uid ||
         isAdmin() ||
         isAgencyOfUser(existing().uid)

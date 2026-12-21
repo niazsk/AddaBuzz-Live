@@ -106,20 +106,20 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({
               e.stopPropagation();
               onOpenUserProfile(comment);
             }}
-            className="max-w-full truncate text-left text-[11px] font-semibold hover:underline active:opacity-80 focus:outline-none focus-visible:underline touch-manipulation"
-            style={{ color: '#CBD5E1', textShadow: TEXT_SHADOW }}
+            className="max-w-full truncate text-left text-[11px] font-semibold text-[#CBD5E1] hover:underline active:opacity-80 focus:outline-none focus-visible:underline touch-manipulation"
+            style={{ textShadow: TEXT_SHADOW }}
           >
             {comment.displayName}
           </button>
         ) : (
           <span
-            className="truncate text-[11px] font-semibold"
-            style={{ color: '#CBD5E1', textShadow: TEXT_SHADOW }}
+            className="truncate text-[11px] font-semibold text-[#CBD5E1]"
+            style={{ textShadow: TEXT_SHADOW }}
           >
             {comment.displayName}
           </span>
         )}
-        <span className="shrink-0 text-[10px]" style={{ color: '#94A3B8' }}>
+        <span className="shrink-0 text-[10px] text-[#94A3B8]">
           joined
         </span>
       </div>
@@ -138,10 +138,10 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({
           className="w-fit max-w-full"
         >
           <p className="text-xs leading-snug" style={{ textShadow: TEXT_SHADOW }}>
-            <span className="font-semibold" style={{ color: '#FDBA74' }}>
+            <span className="font-semibold text-orange-300">
               {winner}
             </span>{' '}
-            <span style={{ color: '#E2E8F0' }}>{middle}</span>{' '}
+            <span className="text-[#E2E8F0]">{middle}</span>{' '}
             <span className="font-semibold" style={{ color: '#FDE047' }}>
               {prize}
             </span>
@@ -154,7 +154,7 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({
         dir="auto"
         className="w-fit max-w-full"
       >
-        <p className="text-xs leading-snug" style={{ color: '#E2E8F0', textShadow: TEXT_SHADOW }}>
+        <p className="text-xs leading-snug text-[#E2E8F0]" style={{ textShadow: TEXT_SHADOW }}>
           {comment.text}
         </p>
       </div>
@@ -193,16 +193,13 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({
       >
         {comment.displayName}
       </span>
-      <span className="mr-1 inline-block align-middle text-[12px] font-medium" style={{ color: 'rgba(255,255,255,0.4)' }}>
+      <span className="mr-1 inline-block align-middle text-[12px] font-medium text-white/40">
         :
       </span>
       <span
         dir="auto"
-        className="align-middle text-[12px] font-medium leading-[1.4]"
-        style={{
-          color: '#FFFFFF',
-          textShadow: TEXT_SHADOW,
-        }}
+        className="align-middle text-[12px] font-medium leading-[1.4] text-white"
+        style={{ textShadow: TEXT_SHADOW }}
       >
         <TextWithMentions text={comment.text} />
       </span>
