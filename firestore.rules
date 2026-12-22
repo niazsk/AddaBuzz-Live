@@ -2591,6 +2591,19 @@ service cloud.firestore {
               incoming().amount == walletCoinDelta(uid)
             ) ||
             (
+              // Food Feast Arena payouts / bet refunds (idempotent per round).
+              // Max win = 50,000 chip x 45 = 2,250,000 + 1,000 jackpot.
+              incoming().idempotencyKey.matches('^gameRound_FF-[0-9]+_.*_(win|refund)$') &&
+              isOwner(uid) &&
+              incoming().direction == 'CREDIT' &&
+              incoming().currency == 'COIN' &&
+              (
+                (incoming().idempotencyKey.matches('.*_win$') && incoming().amount <= 2251000) ||
+                (incoming().idempotencyKey.matches('.*_refund$') && incoming().amount <= 50000)
+              ) &&
+              incoming().amount == walletCoinDelta(uid)
+            ) ||
+            (
               // Instant arcade payouts / refunds (Coin Flip, Bingo, Plinko,
               // Crash, Mines, Hi-Lo, Roulette).
               incoming().idempotencyKey.matches('^(cf|bb|pl|cr|mn|hl|rl)-.*$') &&

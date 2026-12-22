@@ -34,6 +34,12 @@ import {
   type FirestoreUserDoc,
 } from './src/lib/firestoreUsers';
 import { detectProfanity } from './src/lib/profanity';
+import {
+  createInitialState as createFoodFeastState,
+  placeBet as placeFoodFeastBet,
+  publicState as foodFeastPublicState,
+  tickRound as tickFoodFeastRound,
+} from './src/games/foodFeast/engine';
 import firebaseConfig from './firebase-applet-config.json';
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
@@ -1977,6 +1983,53 @@ async function startServer() {
         clearInterval(heartbeat);
         gfStreams.delete(res);
       });
+    });
+
+    // ── Food Feast Arena: shared-board live game (server-authoritative) ──
+    // The round ticker, draw and settlement snapshot live here; the client
+    // only renders state and settles its own wallet idempotently.
+    let foodFeastState = createFoodFeastState(Date.now());
+    setInterval(() => {
+      foodFeastState = tickFoodFeastRound(foodFeastState, Date.now(), Math.random());
+    }, 500);
+
+    app.get('/api/games/food-feast/state', async (req, res) => {
+      // Public state; a Bearer token (if present) personalises myBet/mySettlement.
+      let uid: string | undefined;
+      const token = extractBearerToken(req.headers.authorization);
+      if (token) {
+        try {
+          const user = await verifyFirebaseIdToken(token, {
+            projectId: process.env.FIREBASE_PROJECT_ID?.trim() || firebaseConfig.projectId,
+          });
+          uid = user.uid;
+        } catch {
+          uid = undefined;
+        }
+      }
+      res.json(foodFeastPublicState(foodFeastState, uid));
+    });
+
+    app.post('/api/games/food-feast/bet', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const { foodId, stake, betKey } = req.body ?? {};
+      if (typeof betKey !== 'string' || !betKey.startsWith('gameRound_')) {
+        res.status(400).json({ error: 'Invalid bet key.' });
+        return;
+      }
+      const result = placeFoodFeastBet(foodFeastState, {
+        uid,
+        foodId: String(foodId ?? ''),
+        stake: Number(stake),
+        betKey,
+      });
+      if (!result.ok) {
+        res.status(409).json({ error: result.reason });
+        return;
+      }
+      foodFeastState = result.state;
+      res.json({ ok: true, roundId: foodFeastState.roundId });
     });
 
         app.use(express.static(distDir));

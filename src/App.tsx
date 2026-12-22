@@ -144,6 +144,7 @@ import { GameHistoryView } from './components/views/GameHistoryView';
 import { GoldenFlowerView } from './components/views/GoldenFlowerView';
 import { GfHistoryView } from './components/views/GfHistoryView';
 import { CoinFlipView } from './components/views/CoinFlipView';
+import { FoodFeastView } from './components/views/FoodFeastView';
 import { PlinkoView } from './components/views/PlinkoView';
 import { HiLoView } from './components/views/HiLoView';
 import { RouletteView } from './components/views/RouletteView';
@@ -2497,6 +2498,7 @@ export default function App() {
               onOpenFruitManor={() => setActiveSection('fruit-manor')}
               onOpenGoldenFlower={() => setActiveSection('golden-flower')}
               onOpenCoinFlip={() => setActiveSection('coin-flip')}
+              onOpenFoodFeast={() => setActiveSection('food-feast')}
               onOpenPlinko={() => setActiveSection('plinko')}
               onOpenHiLo={() => setActiveSection('hi-lo')}
               onOpenRoulette={() => setActiveSection('roulette')}
@@ -2510,6 +2512,17 @@ export default function App() {
               isOffline={isOffline}
               onBack={() => setActiveSection('games')}
               onOpenAuth={() => setActiveSection('signin')}
+            />
+          )}
+
+          {activeSection === 'food-feast' && (
+            <FoodFeastView
+              currentUser={currentUser}
+              coinBalance={coinBalance}
+              isOffline={isOffline}
+              onBack={() => setActiveSection('games')}
+              onOpenAuth={() => setActiveSection('signin')}
+              onRecharge={() => setActiveSection('wallet')}
             />
           )}
 

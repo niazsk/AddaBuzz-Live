@@ -648,7 +648,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
       </div>
 
       <div
-        className={`${PANE} grid min-h-[420px] max-h-[calc(100dvh-var(--safe-top)-9.5rem)] grid-cols-1 md:min-h-[560px] md:max-h-none md:grid-cols-12`}
+        className={`${PANE} grid auto-rows-fr min-h-[420px] max-h-[calc(100dvh-var(--safe-top)-9.5rem)] grid-cols-1 md:min-h-[560px] md:max-h-none md:grid-cols-12`}
       >
         {/* Conversation list */}
         <div
@@ -1252,7 +1252,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
                   <form
                     onSubmit={handleSubmit}
-                    className="flex shrink-0 items-center gap-1.5 border-t border-white/[0.08] p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+                    className="flex shrink-0 items-center gap-1.5 border-t border-[var(--ds-border)] bg-[var(--ds-surface-2)]/70 p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
                   >
                     <input
                       ref={imageInputRef}
@@ -1320,7 +1320,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                           ? 'Offline — reconnect to message'
                           : `Message ${selectedPartner.displayName}…`
                       }
-                      className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#090B12] px-3 text-sm text-white placeholder:text-slate-500 focus:border-sky-500/60 focus:outline-none"
+                      className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--ds-border)] bg-[var(--ds-surface-3)] px-3 text-sm text-[var(--ds-text)] placeholder:text-[var(--ds-text-faint)] focus:border-sky-500/60 focus:outline-none"
                     />
                     <button
                       type="button"

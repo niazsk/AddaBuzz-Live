@@ -11,6 +11,7 @@ import {
   Joystick,
   Layers,
   Users,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { FRUIT_BY_ID, formatCoins } from '../../games/fruitManor/config';
 import { FruitIcon } from '../games/FruitIcon';
@@ -22,6 +23,7 @@ interface GamesViewProps {
   onOpenFruitManor: () => void;
   onOpenGoldenFlower: () => void;
   onOpenCoinFlip: () => void;
+  onOpenFoodFeast: () => void;
   onOpenPlinko: () => void;
   onOpenHiLo: () => void;
   onOpenRoulette: () => void;
@@ -44,12 +46,20 @@ export const GamesView: React.FC<GamesViewProps> = ({
   onOpenPlinko,
   onOpenHiLo,
   onOpenRoulette,
+  onOpenFoodFeast,
 }) => {
   const fruitMaxMultiplier = Math.max(
     ...Array.from(FRUIT_BY_ID.values()).map((f) => f.multiplier)
   );
 
   const instantGames: ArcadeGame[] = [
+    {
+      name: 'Food Feast Arena',
+      stat: 'Shared live board · up to ×45',
+      art: <UtensilsCrossed className="relative h-5 w-5 text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />,
+      chip: 'from-rose-300 via-red-500 to-orange-600',
+      onOpen: onOpenFoodFeast,
+    },
     {
       name: 'Coin Flip Arena',
       stat: '×1.96 payout',

@@ -34,6 +34,7 @@ export type AppSection =
   | 'plinko'
   | 'hi-lo'
   | 'roulette'
+  | 'food-feast'
   | 'wallet'
   | 'coins-trading'
   | 'super-agent-list'
