@@ -28,7 +28,7 @@ const RAW_FOODS: Array<Omit<FoodFeastFood, 'weight'>> = [
   // 4.5X (not 5X) keeps every food at the same expected return: with 8 foods
   // and fair weights, RTP = 1 / SUM(1/multiplier) = 89.5%.
   { id: 'tomato', label: 'Tomato', emoji: '🍅', multiplier: 4.5, accentHex: '#F87171' },
-  { id: 'turnip', label: 'Turnip', emoji: '🥕', multiplier: 4.5, accentHex: '#FB923C' },
+  { id: 'turnip', label: 'Turnip', emoji: '🥬', multiplier: 4.5, accentHex: '#FB923C' },
   { id: 'mushroom', label: 'Mushroom', emoji: '🍄', multiplier: 4.5, accentHex: '#E879F9' },
   { id: 'maize', label: 'Maize', emoji: '🌽', multiplier: 4.5, accentHex: '#FACC15' },
   { id: 'sausage', label: 'Sausage', emoji: '🌭', multiplier: 10, accentHex: '#FDBA74' },
@@ -61,7 +61,7 @@ export const JACKPOT_TARGET = 1000;
 export const JACKPOT_MIN_BET = 5000;
 
 export const PHASE_MS: Record<FoodFeastPhase, number> = {
-  BETTING: 20000,
+  BETTING: 15000,
   DRAWING: 5000,
   RESULT: 5000,
 };
