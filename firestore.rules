@@ -308,11 +308,12 @@ service cloud.firestore {
           'lastActiveLabel', 'isNewCreator', 'isSuspended', 'isHost',
           'superAgentUid', 'hostAgencyUid', 'frameId', 'nameFrameId',
           'coverHeight', 'avatarSize',
-          'ownedFrameIds', 'ownedNameFrameIds', 'createdAt', 'updatedAt'
+          'ownedFrameIds', 'ownedNameFrameIds', 'giftedCoins', 'createdAt', 'updatedAt'
         ]) &&
         data.uid == uid &&
         isValidId(data.uid) &&
         data.platformId is string && data.platformId.size() >= 3 && data.platformId.size() <= 32 &&
+        (!('giftedCoins' in data) || (data.giftedCoins is int && data.giftedCoins >= 0 && data.giftedCoins <= 1000000000)) &&
         data.username is string && data.username.size() >= 3 && data.username.size() <= 32 && data.username.matches('^[a-z0-9_]+$') &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64 &&
         (!('bio' in data) || (data.bio is string && data.bio.size() <= 300)) &&
@@ -518,7 +519,7 @@ service cloud.firestore {
         data.uid == uid &&
         isValidId(data.uid) &&
         isValidId(data.depositRecordId) &&
-        data.tierAmount is int && data.tierAmount in [3000, 7000, 15000] &&
+        data.tierAmount is int && data.tierAmount in [200000, 500000, 1000000] &&
         data.startedAt is timestamp &&
         data.termEndsAt is timestamp &&
         data.termEndsAt == data.startedAt + duration.value(15, 'd') &&
@@ -875,6 +876,9 @@ service cloud.firestore {
         data.recipientUid == request.auth.uid &&
         data.recipientRole in ['SP', 'AGENT'] &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == data.recipientRole &&
+        // Shares exist only while the agency's Commission Reward is taken.
+        exists(/databases/$(database)/documents/commissionRewards/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/commissionRewards/$(request.auth.uid)).data.termEndsAt > request.time &&
         // Exact rate: SP takes 5% of Agents and 10% of Hosts; Agent 10% of Hosts.
         ((data.recipientRole == 'SP' && data.sourceRole == 'AGENT' && data.percent == 5) ||
           (data.recipientRole == 'SP' && data.sourceRole == 'HOST' && data.percent == 10) ||
@@ -1147,8 +1151,21 @@ service cloud.firestore {
               'lastActiveLabel', 'followingCount', 'updatedAt',
               'superAgentUid', 'hostAgencyUid', 'isHost', 'frameId', 'nameFrameId',
               'coverHeight', 'avatarSize',
-              'ownedFrameIds', 'ownedNameFrameIds'
+              'ownedFrameIds', 'ownedNameFrameIds', 'giftedCoins'
             ]) &&
+            (
+              // Gifted-Coins level counter: monotonic, capped per write, and
+              // only while the wallet is not gaining coins in the same request.
+              !incoming().diff(existing()).affectedKeys().hasAny(['giftedCoins']) ||
+              (
+                incoming().giftedCoins is int &&
+                incoming().giftedCoins >= existing().get('giftedCoins', 0) &&
+                incoming().giftedCoins - existing().get('giftedCoins', 0) <= 1000000 &&
+                existsAfter(/databases/$(database)/documents/wallets/$(uid)) &&
+                get(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance >=
+                  getAfter(/databases/$(database)/documents/wallets/$(uid)).data.coinBalance
+              )
+            ) &&
             (
               !incoming().diff(existing()).affectedKeys().hasAny(['superAgentUid', 'hostAgencyUid']) ||
               (
@@ -2852,7 +2869,7 @@ service cloud.firestore {
         incoming().startedAt >= request.time - duration.value(1, 'h') &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        get(/databases/$(database)/documents/users/$(ownerUid)).data.accountType in ['SP', 'AGENT', 'BD Agent'] &&
+        get(/databases/$(database)/documents/users/$(ownerUid)).data.accountType in ['SP', 'AGENT'] &&
         commissionRewardQualifies(incoming().accumulatedDeposit, incoming().role) &&
         !exists(/databases/$(database)/documents/commissionRewards/$(ownerUid));
       allow update: if isVerifiedUser() &&
@@ -2895,6 +2912,8 @@ service cloud.firestore {
       allow create: if isVerifiedUser() &&
         isValidId(uid) &&
         isOwner(uid) &&
+        // User / Host only: agency accounts (SP, Agent, BD Agent) never take it.
+        get(/databases/$(database)/documents/users/$(uid)).data.accountType == 'USER' &&
         isValidMultiGuestReward(incoming(), uid) &&
         !exists(/databases/$(database)/documents/multiGuestRewards/$(uid));
       allow update: if isVerifiedUser() &&
@@ -2922,6 +2941,8 @@ service cloud.firestore {
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create: if isVerifiedUser() &&
         isValidId(claimId) &&
+        // User / Host only (the pack itself is already restricted).
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'USER' &&
         isValidMultiGuestDailyClaim(incoming(), claimId);
       allow update, delete: if false;
     }

@@ -11,13 +11,13 @@ import {
 import { UserProfile, WalletTransaction } from '../../types/app';
 import {
   computeLevel,
+  effectiveGiftedCoins,
   giftActivity,
   honorBadges,
   levelFloor,
   levelLadder,
   LEVEL_STEP_COINS,
   LEVEL_THRESHOLDS,
-  trackedGiftedCoins,
 } from '../../lib/honor';
 
 interface HonorLevelViewProps {
@@ -35,7 +35,7 @@ export const HonorLevelView: React.FC<HonorLevelViewProps> = ({
   transactions,
   onBack,
 }) => {
-  const gifted = trackedGiftedCoins(currentUser.uid, transactions);
+  const gifted = effectiveGiftedCoins(currentUser, currentUser.uid, transactions);
   const progress = computeLevel(gifted);
   const badges = honorBadges(
     {

@@ -32,7 +32,7 @@ import {
   FRAME_CHANGE_EVENT,
   syncFrameStateFromServer,
 } from './data/profileFrames';
-import { computeLevel, recordGiftedCoins, trackedGiftedCoins } from './lib/honor';
+import { computeLevel, effectiveGiftedCoins, recordGiftedCoins } from './lib/honor';
 import {
   NAME_FRAME_CHANGE_EVENT,
   syncNameFrameStateFromServer,
@@ -1255,7 +1255,7 @@ export default function App() {
       assertCleanText(text);
       await postRoomMessageDoc(roomId, me, text, {
         kind: 'chat',
-        level: computeLevel(trackedGiftedCoins(me.uid, transactions)).level,
+        level: computeLevel(effectiveGiftedCoins(me, me.uid, transactions)).level,
       });
     } catch (err) {
       pushToast(
@@ -2229,7 +2229,7 @@ export default function App() {
           onOpenAuth={() => setAuthOpen(true)}
           myLevel={
             currentUser
-              ? computeLevel(trackedGiftedCoins(currentUser.uid, transactions)).level
+              ? computeLevel(effectiveGiftedCoins(currentUser, currentUser.uid, transactions)).level
               : undefined
           }
         />

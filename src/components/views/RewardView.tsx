@@ -52,10 +52,13 @@ export const RewardView: React.FC<RewardViewProps> = ({
   // accounts. USER (including a Host USER) never sees it.
   const canSeeCommission =
     currentUser.accountType === 'SP' || currentUser.accountType === 'AGENT';
+  // User / Host only - agency accounts (SP, Agent, BD Agent) cannot take it.
+  const canSeeMultiGuest = currentUser.accountType === 'USER';
 
   useEffect(() => {
     if (!canSeeCommission && rewardTab === 'COMMISSION') setRewardTab('CENTER');
-  }, [canSeeCommission, rewardTab]);
+    if (!canSeeMultiGuest && rewardTab === 'MULTIGUEST') setRewardTab('CENTER');
+  }, [canSeeCommission, canSeeMultiGuest, rewardTab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,7 +119,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
       {[
         { id: 'CENTER', label: 'Reward Center' },
         ...(canSeeCommission ? [{ id: 'COMMISSION', label: 'Commission' }] : []),
-        { id: 'MULTIGUEST', label: 'Broad Reward' },
+        ...(canSeeMultiGuest ? [{ id: 'MULTIGUEST', label: 'Broad Reward' }] : []),
       ].map((tabDef) => (
         <button
           key={tabDef.id}
@@ -146,7 +149,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
     );
   }
 
-  if (rewardTab === 'MULTIGUEST') {
+  if (rewardTab === 'MULTIGUEST' && canSeeMultiGuest) {
     return (
       <div className="mx-auto max-w-2xl space-y-4 pb-12">
         <button type="button" onClick={() => setRewardTab('CENTER')} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white">

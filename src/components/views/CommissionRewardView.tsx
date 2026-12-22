@@ -88,7 +88,14 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
   const stories = role === 'SP' ? [...hostStories, ...agentStories] : hostStories;
 
   const nowMs = Date.now();
-  const termActive = reward !== null && (reward.termEndsAt?.getTime() ?? 0) > nowMs;
+  const termRunning = reward !== null && (reward.termEndsAt?.getTime() ?? 0) > nowMs;
+  // A Commission Reward is ACTIVE only while the agency still holds one of
+  // the Deposit Tiers: no qualifying deposit, no active commission.
+  const accumulatedDeposit = deposits
+    .filter((d) => !d.principalWithdrawn)
+    .reduce((sum, d) => sum + d.amount, 0);
+  const hasDepositTier = role ? agencyTierLevel(role, accumulatedDeposit) > 0 : false;
+  const termActive = termRunning && hasDepositTier;
   const termEnded = reward !== null && (reward.termEndsAt?.getTime() ?? 0) <= nowMs;
   const daysLeft = termActive
     ? Math.max(0, Math.ceil(((reward?.termEndsAt?.getTime() ?? 0) - nowMs) / (24 * 60 * 60 * 1000)))
@@ -171,8 +178,8 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
               <p className="text-[10px] uppercase tracking-wide text-slate-400">Status</p>
-              <p className={`text-xs font-bold ${status?.qualifies ? 'text-emerald-300' : 'text-slate-300'}`}>
-                {status?.qualifies ? 'Eligible · Active' : 'Not eligible yet'}
+              <p className={`text-xs font-bold ${hasDepositTier ? 'text-emerald-300' : 'text-amber-300'}`}>
+                {hasDepositTier ? 'Deposit tier · Active' : 'Deposit required'}
               </p>
             </div>
             <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
@@ -199,6 +206,12 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
           {termActive && (
             <p className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.08] px-3 py-2.5 text-[11px] text-emerald-200">
               ✅ Active - commission accrues daily for up to 30 days. You cannot start another until this term ends.
+            </p>
+          )}
+          {termRunning && !hasDepositTier && (
+            <p className="rounded-xl border border-amber-400/25 bg-amber-400/[0.08] px-3 py-2.5 text-[11px] text-amber-200">
+              ⏸ Paused - a Deposit Tier is required. Take any deposit tier (SP 8L+, Agent 6L+) to
+              keep the Commission Reward active and receive shares.
             </p>
           )}
           {termEnded && reward?.status === 'ACTIVE' && (

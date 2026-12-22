@@ -39,7 +39,7 @@ import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { ProfileNamePlate } from '../ui/ProfileNamePlate';
 import { FRAME_CHANGE_EVENT, getEquippedFrame, getFrameById } from '../../data/profileFrames';
 import { NAME_FRAME_CHANGE_EVENT, getEquippedNameFrame } from '../../data/profileNameFrames';
-import { computeLevel, trackedGiftedCoins } from '../../lib/honor';
+import { computeLevel, effectiveGiftedCoins, trackedGiftedCoins } from '../../lib/honor';
 import { useTheme } from '../../context/ThemeContext';
 import { OPTION_TILES, OptionKey } from '../profile/optionTilesData';
 import { GlassClayOptionCard } from '../profile/GlassClayOptionCard';
@@ -317,7 +317,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     window.addEventListener(NAME_FRAME_CHANGE_EVENT, handler);
     return () => window.removeEventListener(NAME_FRAME_CHANGE_EVENT, handler);
   }, [currentUser?.uid]);
-  const levelInfo = computeLevel(currentUser ? trackedGiftedCoins(currentUser.uid, transactions) : 0);
+  const levelInfo = computeLevel(
+    currentUser ? effectiveGiftedCoins(currentUser, currentUser.uid, transactions) : 0
+  );
   const { theme } = useTheme();
   const isLight = theme === 'light';
   const myAgencyOption = OPTION_TILES.find((item) => item.key === 'my_agency');

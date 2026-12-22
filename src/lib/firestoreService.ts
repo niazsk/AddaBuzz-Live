@@ -384,6 +384,7 @@ function profileFromData(d: { [key: string]: any }): UserProfile {
     isNewCreator: Boolean(d.isNewCreator ?? false),
     isSuspended: Boolean(d.isSuspended ?? false),
     frameId: d.frameId ? String(d.frameId) : undefined,
+    giftedCoins: Number(d.giftedCoins ?? 0) || undefined,
     nameFrameId: d.nameFrameId ? String(d.nameFrameId) : undefined,
     ownedFrameIds: Array.isArray(d.ownedFrameIds)
       ? (d.ownedFrameIds as unknown[]).filter((id): id is string => typeof id === 'string')
@@ -1094,6 +1095,7 @@ function mapUserProfileDoc(d: DocumentData): UserProfile {
     isNewCreator: Boolean(d.isNewCreator ?? false),
     isSuspended: Boolean(d.isSuspended ?? false),
     frameId: d.frameId ? String(d.frameId) : undefined,
+    giftedCoins: Number(d.giftedCoins ?? 0) || undefined,
     nameFrameId: d.nameFrameId ? String(d.nameFrameId) : undefined,
   };
 }
@@ -1303,6 +1305,7 @@ export function subscribeRoomDetails(
               displayName: String(d.displayName),
               avatarColor: String(d.avatarColor ?? '#6366F1'),
               frameId: d.frameId ? String(d.frameId) : undefined,
+    giftedCoins: Number(d.giftedCoins ?? 0) || undefined,
               preferredSeatNumber:
                 typeof d.preferredSeatNumber === 'number'
                   ? d.preferredSeatNumber
@@ -2424,6 +2427,12 @@ async function sendGiftTransactionCore(
         coinBalance: senderCoinBalance,
         diamondBalance: gift.currency === 'DIAMOND' ? diamonds - gift.price : diamonds,
         ...(lucky ? { lastGiftEventId: eventId } : {}),
+        updatedAt: serverTimestamp(),
+      });
+
+      // Server-backed level counter: cumulative Coins gifted, monotonic.
+      tx.update(doc(db, 'users', sender.uid), {
+        giftedCoins: increment(gift.price),
         updatedAt: serverTimestamp(),
       });
 
@@ -3983,6 +3992,7 @@ function mapUserDoc(d: DocumentData): UserProfile {
     isNewCreator: Boolean(d.isNewCreator ?? false),
     isSuspended: Boolean(d.isSuspended ?? false),
     frameId: d.frameId ? String(d.frameId) : undefined,
+    giftedCoins: Number(d.giftedCoins ?? 0) || undefined,
     nameFrameId: d.nameFrameId ? String(d.nameFrameId) : undefined,
     ownedFrameIds: Array.isArray(d.ownedFrameIds)
       ? (d.ownedFrameIds as unknown[]).filter((id): id is string => typeof id === 'string')
@@ -5574,9 +5584,26 @@ export async function takeMultiGuestReward(
   record: DepositRecord
 ): Promise<void> {
   if (record.uid !== user.uid) throw new Error('This deposit is not yours.');
+  if (user.accountType !== 'USER') {
+    throw new Error('Multi-Guest Broad Reward is only for User / Host accounts.');
+  }
   if (record.principalWithdrawn) throw new Error('This deposit is closed.');
   if (Date.now() < record.maturesAt) throw new Error('The 15-day deposit has not matured yet.');
-  if (record.tierClaimed) throw new Error('This deposit reward has already been claimed.');
+
+  // Tier comes from the ACCUMULATED active deposits (2L / 5L / 10L), not from
+  // a single record's claim amount - the pack and the deposit tier reward are
+  // independent.
+  const vaultSnap = await getDocs(
+    query(collection(db, 'depositVaults', user.uid, 'records'), limit(50))
+  );
+  const accumulatedDeposit = vaultSnap.docs
+    .map(mapDepositRecord)
+    .filter((r) => !r.principalWithdrawn)
+    .reduce((sum, r) => sum + r.amount, 0);
+  const packTier = multiGuestTier(accumulatedDeposit);
+  if (!packTier) {
+    throw new Error('Deposit at least 2,00,000 Coins to unlock a Broad Reward tier.');
+  }
 
   const ref = doc(db, 'multiGuestRewards', user.uid);
   const existing = await getDoc(ref);
@@ -5594,7 +5621,7 @@ export async function takeMultiGuestReward(
   await setDoc(ref, {
     uid: user.uid,
     depositRecordId: record.recordId,
-    tierAmount: Number(record.tierClaimAmount ?? 0),
+    tierAmount: packTier.deposit,
     startedAt: Timestamp.fromMillis(nowMs),
     termEndsAt: Timestamp.fromMillis(nowMs + MULTI_GUEST_TERM_DAYS * DAY_MS),
     status: 'ACTIVE',
@@ -5674,6 +5701,9 @@ export async function claimMultiGuestDailyReward(
   record: DepositRecord
 ): Promise<{ claimDiamonds: number }> {
   if (record.uid !== user.uid) throw new Error('This deposit is not yours.');
+  if (user.accountType !== 'USER') {
+    throw new Error('Multi-Guest Broad Reward is only for User / Host accounts.');
+  }
 
   const day = rewardDayKey();
   const claimId = `${user.uid}_${day}`;
@@ -5682,6 +5712,9 @@ export async function claimMultiGuestDailyReward(
   const rpRef = doc(db, 'rewardProfiles', user.uid);
   const packRef = doc(db, 'multiGuestRewards', user.uid);
   const recordRef = doc(db, 'depositVaults', user.uid, 'records', record.recordId);
+  // The same doc the agency-share settlement reads: adding the claimed
+  // Diamonds here is what makes the SP/Agent 10% share computable.
+  const earningsRef = doc(db, 'dailyRewardEarnings', `${user.uid}_${day}`);
 
   // Accumulated deposit (vault) and today's gift diamonds (wallet ledger) are
   // read before the transaction; the transaction itself only reads its refs.
@@ -5709,12 +5742,13 @@ export async function claimMultiGuestDailyReward(
   let claimDiamonds = 0;
   await runTransaction(db, async (tx) => {
     // ALL reads first.
-    const [claimSnap, walletSnap, rpSnap, packSnap, recordSnap] = await Promise.all([
+    const [claimSnap, walletSnap, rpSnap, packSnap, recordSnap, earnSnap] = await Promise.all([
       tx.get(claimRef),
       tx.get(walletRef),
       tx.get(rpRef),
       tx.get(packRef),
       tx.get(recordRef),
+      tx.get(earningsRef),
     ]);
     if (claimSnap.exists()) throw new Error('Today\'s Broad Reward has already been claimed.');
     if (!walletSnap.exists()) throw new Error('Wallet not initialized.');
@@ -5759,6 +5793,15 @@ export async function claimMultiGuestDailyReward(
       giftDiamonds: giftDiamondsReceived,
       depositRecordId: record.recordId,
       createdAt: serverTimestamp(),
+    });
+    // Feed the agency-share ledger: the SP/Agent 10% is computed from this.
+    const earnData = earnSnap.exists() ? earnSnap.data() : {};
+    tx.set(earningsRef, {
+      uid: user.uid,
+      day,
+      coinReward: Number(earnData.coinReward ?? 0),
+      diamondReward: Number(earnData.diamondReward ?? 0) + claimDiamonds,
+      updatedAt: serverTimestamp(),
     });
   });
 
@@ -5847,6 +5890,17 @@ export async function settleAgencyDailyRewardShares(
     windowEndMs: 0,
   };
   if (!owner || !role) return empty;
+
+  // Shares are paid only while the agency's Commission Reward term is active:
+  // taking the Commission Reward is what unlocks commission from members.
+  const commissionSnap = await getDoc(doc(db, 'commissionRewards', owner.uid)).catch(
+    () => null
+  );
+  const commissionEndMs =
+    commissionSnap && commissionSnap.exists() ? tsToMs(commissionSnap.data().termEndsAt) : 0;
+  if (!commissionEndMs || Date.now() >= commissionEndMs) {
+    return { ...empty, reason: 'no-active-commission' };
+  }
 
   let deposits: DepositRecord[];
   try {

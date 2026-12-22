@@ -186,6 +186,20 @@ export function currentUserLevel(uid: string, transactions: WalletTransaction[])
   return calculateUserLevel(trackedGiftedCoins(uid, transactions)).currentLevel;
 }
 
+/**
+ * Server-backed level source: the cumulative `users/{uid}.giftedCoins` wins;
+ * the device ledger/high-water is only a fallback for offline or pre-backfill
+ * data. Same number on every device once the server value exists.
+ */
+export function effectiveGiftedCoins(
+  profile: { giftedCoins?: number } | null | undefined,
+  uid: string,
+  transactions: WalletTransaction[]
+): number {
+  const server = Math.max(0, Math.floor(Number(profile?.giftedCoins ?? 0)) || 0);
+  return Math.max(server, trackedGiftedCoins(uid, transactions));
+}
+
 export interface HonorInput {
   followers: number;
   visitors: number;

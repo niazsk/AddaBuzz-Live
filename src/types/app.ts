@@ -94,6 +94,8 @@ export interface UserProfile {
   promotedAtMillis?: number;
   frameId?: string;
   nameFrameId?: string;
+  /** Cumulative Coins gifted - server-backed level source (monotonic). */
+  giftedCoins?: number;
   /** Profile cover banner height in px (112-240). */
   coverHeight?: number;
   /** Profile avatar size token. */
