@@ -739,7 +739,10 @@ service cloud.firestore {
             'luckyValue' in data &&
             data.luckyValue is int && data.luckyValue >= 0 && data.luckyValue <= data.giftAmount * 520 &&
             'luckyMultiplier' in data &&
-            data.luckyMultiplier is int && data.luckyMultiplier >= 1 && data.luckyMultiplier <= 5200
+            data.luckyMultiplier is int && data.luckyMultiplier >= 1 && data.luckyMultiplier <= 5200 &&
+            // Recipient reward is the fixed 2% of the box price - a crafted
+            // client cannot mint arbitrary Diamonds through the Lucky branch.
+            data.recipientDiamonds == data.giftAmount * 2 / 100
           )
         ) &&
         data.createdAt == request.time &&

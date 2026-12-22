@@ -4812,7 +4812,7 @@ export async function createDepositRecord(
       currency: 'COIN',
       direction: 'DEBIT',
       amount,
-      reason: `${termDays}-Day Deposit (${termDays} days)`,
+      reason: `${termDays}-Day Deposit`,
       idempotencyKey,
       createdAt: serverTimestamp(),
     });
@@ -4846,6 +4846,7 @@ export async function refundAllActiveDeposits(
   closedCount: number;
   totalRefundedCoins: number;
   refundTransactionIds: string[];
+  failures: string[];
 }> {
   // 1️⃣ Fetch all deposit records for this user (limited to most recent 50).
   const recordsRef = collection(db, 'depositVaults', uid, 'records');
@@ -4859,58 +4860,76 @@ export async function refundAllActiveDeposits(
   );
 
   if (records.length === 0) {
-    return { closedCount: 0, totalRefundedCoins: 0, refundTransactionIds: [] };
+    return { closedCount: 0, totalRefundedCoins: 0, refundTransactionIds: [], failures: [] };
   }
 
-  // 2️⃣ Prepare batch: refund each record and update wallet.
-  const now = Date.now();
-  const batch = writeBatch(db);
+  // 2️⃣ Refund ONE record per transaction: the security rules bind the wallet
+  // credit to a single record through `lastDepositEventId`, so several records
+  // can never be summed into one wallet delta.
   const walletRef = doc(db, 'wallets', uid);
   const refundTransactionIds: string[] = [];
+  const failures: string[] = [];
   let closedCount = 0;
   let totalRefundedCoins = 0;
 
   for (const record of records) {
-    // a) Refund the amount back to the wallet
-    batch.update(walletRef, {
-      coinBalance: increment(record.amount),
-      updatedAt: serverTimestamp(),
-    });
-
-    // b) Mark the deposit as withdrawn (closes it)
     const recordRef = doc(db, 'depositVaults', uid, 'records', record.recordId);
-    batch.update(recordRef, {
-      principalWithdrawn: true,
-      updatedAt: serverTimestamp(),
-    });
+    // Same ledger key as the normal principal withdraw: whichever path runs
+    // first wins, the other becomes a no-op (never a double refund).
+    const ledgerKey = `depw_${record.recordId}`;
+    const ledgerId = gameTxDocId(ledgerKey);
+    const ledgerRef = doc(db, 'wallets', uid, 'transactions', ledgerId);
+    let refunded = false;
+    try {
+      await runTransaction(db, async (tx) => {
+        refunded = false;
+        const [walletSnap, recordSnap, ledgerSnap] = await Promise.all([
+          tx.get(walletRef),
+          tx.get(recordRef),
+          tx.get(ledgerRef),
+        ]);
+        if (ledgerSnap.exists() || !recordSnap.exists()) return;
+        if (!walletSnap.exists()) throw new Error('Wallet not initialized.');
+        const recordData = recordSnap.data();
+        if (recordData.principalWithdrawn === true) return;
+        const amount = Number(recordData.amount ?? 0);
+        if (amount <= 0) return;
+        const coins = Number(walletSnap.data().coinBalance ?? 0);
 
-    // c) Create a transaction log for the refund
-    const txId = gameTxDocId(`refund_${record.recordId}`);
-    const txRef = doc(db, 'wallets', uid, 'transactions', txId);
-    batch.set(txRef, {
-      transactionId: txId,
-      uid,
-      currency: 'COIN',
-      direction: 'DEPOSIT_REFUND',
-      amount: record.amount,
-      reason: `Refund of ${record.amount.toLocaleString('en-US')} Coins from closed deposit (${record.termDays}-day term)`,
-      idempotencyKey: `refund_${record.recordId}_${now}`,
-      createdAt: serverTimestamp(),
-    });
-
-    refundTransactionIds.push(txId);
-    closedCount += 1;
-    totalRefundedCoins += record.amount;
+        tx.update(walletRef, {
+          coinBalance: coins + amount,
+          lastDepositEventId: record.recordId,
+          updatedAt: serverTimestamp(),
+        });
+        tx.update(recordRef, { principalWithdrawn: true, updatedAt: serverTimestamp() });
+        tx.set(ledgerRef, {
+          transactionId: ledgerId,
+          uid,
+          currency: 'COIN',
+          direction: 'CREDIT',
+          amount,
+          reason: clampStr(
+            `Deposit principal refund (${Number(recordData.termDays ?? 15)}-day term)`,
+            160
+          ),
+          idempotencyKey: ledgerKey,
+          createdAt: serverTimestamp(),
+        });
+        refunded = true;
+      });
+      if (refunded) {
+        closedCount += 1;
+        totalRefundedCoins += record.amount;
+        refundTransactionIds.push(ledgerId);
+      }
+    } catch (error) {
+      failures.push(
+        `${record.recordId}: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
   }
 
-  // 3️⃣ Commit the batch
-  await batch.commit();
-
-  return {
-    closedCount,
-    totalRefundedCoins,
-    refundTransactionIds,
-  };
+  return { closedCount, totalRefundedCoins, refundTransactionIds, failures };
 }
 
 // Credits the 10% Diamond reward for a matured deposit. Idempotent: the

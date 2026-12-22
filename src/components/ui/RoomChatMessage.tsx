@@ -40,7 +40,7 @@ export function LevelBadge({ level }: { level: number }) {
         : 'linear-gradient(90deg, #F43F5E, #E11D48)';
   return (
     <span
-      className="inline-flex h-[14px] shrink-0 items-center gap-0.5 rounded-md px-1 align-middle"
+      className="inline-flex h-[14px] shrink-0 items-center gap-0.5 rounded-md px-1 align-middle ring-1 ring-white/25"
       style={{ background, boxShadow: '0 1px 3px rgba(0,0,0,0.45)' }}
     >
       <Moon className="h-[9px] w-[9px] text-white" strokeWidth={2.5} />
@@ -86,12 +86,11 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({
     return (
       <div
         dir="auto"
-        className="inline-flex w-fit max-w-full items-center gap-1"
+        className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 backdrop-blur-sm"
       >
         {comment.level ? (
           <span
-            className="inline-flex h-[13px] shrink-0 items-center gap-0.5 rounded px-1"
-            style={{ background: '#16A34A' }}
+            className="inline-flex h-[14px] shrink-0 items-center gap-0.5 rounded-full bg-gradient-to-r from-emerald-500 to-green-600 px-1 ring-1 ring-white/25 shadow-[0_2px_6px_-2px_rgba(16,185,129,0.85)]"
           >
             <span className="text-[8px] font-bold leading-none text-white">▲</span>
             <span className="text-[9px] font-bold leading-none text-white tabular-nums">
@@ -185,9 +184,10 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({
         <RoleTag accountType={comment.accountType} />
       </span>
       <span
-        className="mr-0.5 inline-block max-w-[96px] truncate align-middle text-[12px] font-semibold"
+        className="mr-1 inline-block max-w-[96px] truncate align-middle rounded-md px-1 py-px text-[11.5px] font-bold"
         style={{
           color: isVip ? '#FDE047' : '#93C5FD',
+          background: isVip ? 'rgba(253,224,71,0.12)' : 'rgba(147,197,253,0.12)',
           textShadow: TEXT_SHADOW,
         }}
       >

@@ -1229,6 +1229,21 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     };
   }, [sfuUserId, sfuDisplayName, sfuRole, room.roomId, room.hostUid, room.status, isOfflineSimulated, isOwnerHost, reconnectTick]);
 
+  // Auto-reconnect when the SFU connection drops mid-room: bounded attempts
+  // (3) with backoff, then the manual "Tap to reconnect" banner stays.
+  const autoReconnectRef = useRef(0);
+  useEffect(() => {
+    if (broadcastState !== 'ended') {
+      autoReconnectRef.current = 0;
+      return;
+    }
+    if (sfuMode !== 'sfu' || room.status !== 'LIVE' || isOfflineSimulated) return;
+    if (autoReconnectRef.current >= 3) return;
+    const attempt = (autoReconnectRef.current += 1);
+    const timer = window.setTimeout(() => setReconnectTick((t) => t + 1), 1500 * attempt);
+    return () => window.clearTimeout(timer);
+  }, [broadcastState, sfuMode, room.status, isOfflineSimulated, reconnectTick]);
+
   // Publish or unpublish local camera/mic stream on the active SFU connection
   useEffect(() => {
     if (sfuMode !== 'sfu' || !sfuConnected) return;
@@ -3254,21 +3269,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           </div>
         )}
 
-        {/* Publisher media status (multi-guest chat mode) */}
-        {canPublishLocalMedia && !isSolo && boardTab === 'chat' && !showGiftTray && mediaActive && (
-          <div className="flex items-center justify-end gap-2">
-            <div className="mr-auto inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-2.5 py-1.5 text-[10px] text-emerald-300 ring-1 ring-white/[0.08] backdrop-blur-xl">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <div className="w-12 h-1 rounded-full bg-white/15 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all duration-75"
-                  style={{ width: `${micMuted ? 0 : audioLevel}%` }}
-                />
-              </div>
-            </div>
-            {/* "Stop preview" button hidden per product decision */}
-          </div>
-        )}
+        {/* Publisher media status indicator intentionally removed. */}
 
         {/* Bottom input + live toolbar (chat mode; game mode uses the compact row below) */}
         {(isSolo || (boardTab === 'chat' && !showGiftTray)) && (

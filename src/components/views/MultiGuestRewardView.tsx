@@ -127,8 +127,19 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
               'info'
             );
           }
-        } catch {
-          /* best effort */
+          if (res.failures.length > 0) {
+            onToast?.(
+              'Deposit refund issue',
+              `${res.failures.length} deposit(s) could not be refunded: ${res.failures[0]}`,
+              'warning'
+            );
+          }
+        } catch (err) {
+          onToast?.(
+            'Deposit refund failed',
+            err instanceof Error ? err.message : 'Please try again.',
+            'warning'
+          );
         }
       }
       if (termEndsMs > 0 && now >= termEndsMs) {

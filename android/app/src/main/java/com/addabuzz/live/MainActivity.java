@@ -51,7 +51,11 @@ public class MainActivity extends android.app.Activity {
         getWindow().setStatusBarColor(Color.parseColor(THEME_BG));
         getWindow().setNavigationBarColor(Color.parseColor(THEME_BG));
 
-        WebView.setWebContentsDebuggingEnabled(true);
+        // Remote debugging is a developer-only tool: never expose the WebView
+        // in release builds.
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
 
         if (Build.VERSION.SDK_INT >= 23) {
             boolean missing = false;
