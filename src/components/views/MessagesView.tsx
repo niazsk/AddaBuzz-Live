@@ -648,7 +648,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
       </div>
 
       <div
-        className={`${PANE} grid min-h-[560px] grid-cols-1 md:grid-cols-12`}
+        className={`${PANE} grid min-h-[420px] max-h-[calc(100dvh-var(--safe-top)-9.5rem)] grid-cols-1 md:min-h-[560px] md:max-h-none md:grid-cols-12`}
       >
         {/* Conversation list */}
         <div
@@ -842,13 +842,13 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
         {/* Thread */}
         <div
-          className={`flex-col md:col-span-8 ${
+          className={`min-h-0 flex-col md:col-span-8 ${
             selectedConv && selectedPartner ? 'flex' : 'hidden md:flex'
           }`}
         >
           {selectedConv && selectedPartner ? (
             <>
-              <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] p-3.5">
+              <div className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0B0D16]/95 p-3.5 backdrop-blur-xl">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <button
                     type="button"
@@ -896,7 +896,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 </div>
               </div>
 
-              <div className="max-h-[46vh] min-h-[280px] flex-1 space-y-3 overflow-y-auto p-4 md:max-h-[420px]">
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
                 {visibleMessages.length === 0 ? (
                   <p className="py-10 text-center text-xs text-slate-500">
                     {selectedPref?.clearedAtMs
@@ -1252,7 +1252,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
                   <form
                     onSubmit={handleSubmit}
-                    className="flex items-center gap-1.5 border-t border-white/[0.08] p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+                    className="flex shrink-0 items-center gap-1.5 border-t border-white/[0.08] p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
                   >
                     <input
                       ref={imageInputRef}

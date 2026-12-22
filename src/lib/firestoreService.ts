@@ -2775,9 +2775,9 @@ export async function transferCoins(
 
   // Quota pauses block runTransaction but plain writes still commit. Admin-only
   // fallback: sequential debit -> credit -> ledgers (rules reject a debit that
-  // would go negative). Not atomic, so a mid-sequence failure is compensated:
-  // if the recipient credit cannot land, the sender debit is reversed before
-  // the error is surfaced, so no Coins are ever silently lost.
+  // would go negative). Not atomic, so every completed step is rolled back in
+  // REVERSE order on failure - including the recipient credit and any ledger
+  // already written - so no partial transfer or minted Coins can remain.
   const adminDirectTransfer = async () => {
     const step = async (label: string, fn: () => Promise<void>) => {
       try {
@@ -2788,6 +2788,9 @@ export async function transferCoins(
       }
     };
     let debited = false;
+    let credited = false;
+    let senderLedgerWritten = false;
+    let recipientLedgerWritten = false;
     try {
       await step('sender debit', () =>
         updateDoc(senderRef, {
@@ -2802,29 +2805,56 @@ export async function transferCoins(
           updatedAt: serverTimestamp(),
         })
       );
+      credited = true;
       await step('sender ledger', () =>
         setDoc(doc(db, 'wallets', sender.uid, 'transactions', debitId), debitLedger)
       );
+      senderLedgerWritten = true;
       await step('recipient ledger', () =>
         setDoc(doc(db, 'wallets', recipient.uid, 'transactions', creditId), creditLedger)
       );
+      recipientLedgerWritten = true;
     } catch (error) {
+      const rollbackErrors: string[] = [];
+      if (recipientLedgerWritten) {
+        try {
+          await deleteDoc(doc(db, 'wallets', recipient.uid, 'transactions', creditId));
+        } catch (e) {
+          rollbackErrors.push(`recipient ledger (${e instanceof Error ? e.message : e})`);
+        }
+      }
+      if (senderLedgerWritten) {
+        try {
+          await deleteDoc(doc(db, 'wallets', sender.uid, 'transactions', debitId));
+        } catch (e) {
+          rollbackErrors.push(`sender ledger (${e instanceof Error ? e.message : e})`);
+        }
+      }
+      if (credited) {
+        try {
+          await updateDoc(recipientRef, {
+            [creditField]: increment(-value),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (e) {
+          rollbackErrors.push(`recipient credit (${e instanceof Error ? e.message : e})`);
+        }
+      }
       if (debited) {
-        // Compensate the debit so the sender never loses the Coins.
         try {
           await updateDoc(senderRef, {
             [debitField]: increment(value),
             updatedAt: serverTimestamp(),
           });
-        } catch (rollbackError) {
-          const rollbackMsg =
-            rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
-          throw new Error(
-            `${error instanceof Error ? error.message : String(error)} ` +
-              `— the sender debit could not be reversed (${rollbackMsg}). ` +
-              'Please contact support.'
-          );
+        } catch (e) {
+          rollbackErrors.push(`sender debit (${e instanceof Error ? e.message : e})`);
         }
+      }
+      if (rollbackErrors.length > 0) {
+        throw new Error(
+          `${error instanceof Error ? error.message : String(error)} ` +
+            `— rollback failed for ${rollbackErrors.join(', ')}. Please contact support.`
+        );
       }
       throw error;
     }
@@ -2896,6 +2926,12 @@ export async function transferCoins(
     if (senderRole === 'ADMIN' && classifySyncError(error) !== 'fatal') {
       await adminDirectTransfer();
       return;
+    }
+    if (classifySyncError(error) === 'quota') {
+      // The atomic transaction did not commit: nothing moved.
+      throw new Error(
+        'The server is busy right now - nothing was transferred. Please try again in a moment.'
+      );
     }
     handleFirestoreError(error, OperationType.WRITE, `wallets/${sender.uid}`);
   }
