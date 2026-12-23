@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -164,6 +165,25 @@ public class MainActivity extends android.app.Activity {
                 }
             });
         }
+
+        /**
+         * Keep-screen-on while a live room is open. The web layer calls this
+         * on room enter/exit; the flag is also cleared on pause/destroy so
+         * normal screen sleep always comes back.
+         */
+        @android.webkit.JavascriptInterface
+        public void setKeepScreenOn(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (on) {
+                        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    } else {
+                        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    }
+                }
+            });
+        }
     }
 
     private void startApkUpdate() {
@@ -279,7 +299,20 @@ public class MainActivity extends android.app.Activity {
     }
 
     @Override
+    protected void onPause() {
+        // The web hook re-acquires on resume; never keep the screen awake
+        // while the app is in the background.
+        if (getWindow() != null) {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
+        if (getWindow() != null) {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
         if (pendingFileChooser != null) {
             pendingFileChooser.onReceiveValue(null);
             pendingFileChooser = null;

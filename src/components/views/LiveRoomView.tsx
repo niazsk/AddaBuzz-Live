@@ -62,6 +62,7 @@ import {
 import { SfuRoomHandle, connectSfuRoom } from '../../lib/sfuClient';
 import { attemptMediaPlay, releaseMediaElement, retryPendingAudio } from '../../lib/audioPlayback';
 import { useAudioBlockedCount } from '../../hooks/useAudioBlocked';
+import { useWakeLock } from '../../hooks/useWakeLock';
 import {
   ViewerStreamState,
   joinGuestStream,
@@ -497,6 +498,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   onOpenAuth,
   myLevel,
 }) => {
+  // Inside an active live room the screen must never sleep (any device).
+  useWakeLock(true);
   const isOwnerHost = Boolean(currentUser && room.hostUid === currentUser.uid);
   const [moderators, setModerators] = useState<RoomModerator[]>([]);
   useEffect(() => {
