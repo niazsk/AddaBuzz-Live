@@ -178,7 +178,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             className="fixed inset-0 bg-black/60 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className={`relative w-72 max-w-[85vw] h-full border-r ${t.sidebar} z-10`}>
+          <aside className={`relative w-72 max-w-[85vw] h-full border-r ${t.sidebar} z-10 safe-top safe-bottom`}>
             {renderNavContent(true)}
           </aside>
         </div>

@@ -26,7 +26,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
       aria-modal="true"
       aria-label="Notifications"
     >
-      <div className="w-full max-w-md bg-[#111420] border-l border-white/12 h-full flex flex-col">
+      <div className="w-full max-w-md bg-[#111420] border-l border-white/12 h-full flex flex-col safe-top">
         <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 text-sky-400" />
@@ -54,7 +54,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
+        <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06] safe-bottom">
           {notifications.length === 0 && (
             <div className="p-10 text-center">
               <p className="text-sm font-semibold text-white">You are all caught up</p>

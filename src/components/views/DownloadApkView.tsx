@@ -43,7 +43,7 @@ export const DownloadApkView: React.FC = () => {
   };
 
   return (
-    <div className="theme-dark-stage relative flex min-h-screen w-full flex-col items-center justify-between overflow-hidden bg-[#070B14] px-4 py-7 text-white">
+    <div className="theme-dark-stage relative flex min-h-screen w-full flex-col items-center justify-between overflow-hidden bg-[#070B14] px-4 pt-[calc(var(--safe-top)+1.75rem)] pb-[calc(var(--safe-bottom)+1.75rem)] text-white">
       {/* Neon aurora background */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <div className="absolute -top-32 left-1/2 h-[420px] w-[560px] -translate-x-1/2 rounded-full bg-violet-600/25 blur-3xl" />

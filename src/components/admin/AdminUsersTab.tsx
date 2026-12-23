@@ -252,7 +252,7 @@ export const AdminUsersTab: React.FC<AdminSharedProps & { globalSearch?: string 
       {/* User Detail Drawer */}
       {selectedUser && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs">
-          <div className={`w-full max-w-lg h-full overflow-y-auto p-5 border-l ${t.sidebar} space-y-4`}>
+          <div className={`w-full max-w-lg h-full overflow-y-auto p-5 border-l ${t.sidebar} space-y-4 safe-top safe-bottom`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <Avatar src={selectedUser.avatarUrl} name={selectedUser.displayName} size="md" />

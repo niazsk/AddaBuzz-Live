@@ -24,6 +24,10 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
+import androidx.core.view.OnApplyWindowInsetsListener;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.webkit.WebViewAssetLoader;
 
 import java.io.File;
@@ -89,6 +93,24 @@ public class MainActivity extends android.app.Activity {
         web.addJavascriptInterface(new UpdateBridge(), "AddaBuzzApp");
 
         setContentView(web);
+
+        // Android 15+ draws every app edge-to-edge (targetSdk 35), so the
+        // WebView would otherwise sit under the status bar. Pad it by the
+        // system bars + display cutout so no page header can ever overlap the
+        // status bar, on every device. Older versions already fit the window.
+        if (Build.VERSION.SDK_INT >= 35) {
+            ViewCompat.setOnApplyWindowInsetsListener(web, new OnApplyWindowInsetsListener() {
+                @Override
+                public WindowInsetsCompat onApplyWindowInsets(android.view.View view, WindowInsetsCompat insets) {
+                    Insets bars = insets.getInsets(
+                            WindowInsetsCompat.Type.systemBars()
+                                    | WindowInsetsCompat.Type.displayCutout());
+                    view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                    return insets;
+                }
+            });
+            ViewCompat.requestApplyInsets(web);
+        }
 
         // 3. Force a fresh page every cold start: drop WebView + service-worker
         // caches so an updated bundled build is not shadowed by an old cached copy.
