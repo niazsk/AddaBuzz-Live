@@ -200,6 +200,7 @@ export function publicState(state: FoodFeastState, uid?: string) {
     jackpotProgress: state.jackpotProgress,
     jackpotTarget: JACKPOT_TARGET,
     drawnFoodId: state.phase === 'BETTING' ? null : state.drawnFoodId,
+    rollUnit: state.phase === 'BETTING' ? null : state.rollUnit,
     history: state.history,
     topWinners: state.topWinners,
     players: state.bets.length,
@@ -210,6 +211,7 @@ export function publicState(state: FoodFeastState, uid?: string) {
       label: f.label,
       emoji: f.emoji,
       multiplier: f.multiplier,
+      weight: f.weight,
       accentHex: f.accentHex,
     })),
   };

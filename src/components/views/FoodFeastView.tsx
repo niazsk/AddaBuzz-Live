@@ -31,6 +31,7 @@ interface FoodFeastFoodView {
   label: string;
   emoji: string;
   multiplier: number;
+  weight: number;
   accentHex: string;
 }
 
@@ -53,6 +54,7 @@ interface FoodFeastPublicState {
   history: Array<{ roundId: string; foodId: string; at: number }>;
   topWinners: Array<{ uid: string; payout: number; roundId: string }>;
   players: number;
+  rollUnit: number | null;
   myBets: { foodId: string; stake: number }[];
   mySettlements: FoodFeastSettlementView[];
   foods: FoodFeastFoodView[];
@@ -114,7 +116,9 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
   const [state, setState] = useState<FoodFeastPublicState | null>(null);
   const [selectedFood, setSelectedFood] = useState<string | null>(null);
   const [chip, setChip] = useState<number>(FOOD_FEAST_CHIPS[0]);
-  const [busy, setBusy] = useState(false);
+  /** Foods whose bet is being written right now (optimistic lock). */
+  const [placing, setPlacing] = useState<Record<string, boolean>>({});
+  const [spinIndex, setSpinIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [audioOn, setAudioOn] = useState(true);
@@ -237,74 +241,119 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
 
   const topThree = state?.topWinners.slice(0, 3) ?? [];
 
-  const handleBet = useCallback(async () => {
-    if (!currentUser) {
-      onOpenAuth();
-      return;
-    }
-    if (isOffline || busy || !state || state.phase !== 'BETTING' || !selectedFood) return;
-    if (state.myBets.some((b) => b.foodId === selectedFood)) {
-      setError('You already bet on this food - pick another.');
-      return;
-    }
-    if (coinBalance < chip) {
-      setError('Not enough Coins.');
-      return;
-    }
-    const roundId = state.roundId;
-    const betKey = betLockKey(roundId, currentUser.uid, selectedFood);
-    setBusy(true);
-    setError(null);
-    try {
-      await gameCoinDebit(currentUser.uid, chip, `Food Feast bet (${selectedFood})`, betKey);
-      profitRef.current -= chip;
-      setProfit(profitRef.current);
-      playBeep(600);
-      try {
-        const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
-        const res = await fetch(liveApiUrl('/api/games/food-feast/bet'), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({ foodId: selectedFood, stake: chip, betKey }),
-        });
-        if (!res.ok) {
-          const body = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(body.error || 'Bet was rejected by the server.');
-        }
-      } catch (betError) {
-        // Atomic rollback: the stake never stays debited without a bet.
-        await gameCoinCredit(
-          currentUser.uid,
-          chip,
-          'Food Feast bet rolled back',
-          `${betKey}_refund`
-        ).catch(() => undefined);
-        profitRef.current += chip;
-        setProfit(profitRef.current);
-        throw betError;
+  const handleBet = useCallback(
+    async (foodIdOverride?: string) => {
+      if (!currentUser) {
+        onOpenAuth();
+        return;
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not place the bet.');
-    } finally {
-      setBusy(false);
-    }
-  }, [
-    currentUser,
-    isOffline,
-    busy,
-    state,
-    selectedFood,
-    chip,
-    coinBalance,
-    onOpenAuth,
-    playBeep,
-  ]);
+      const foodId = foodIdOverride ?? selectedFood;
+      if (isOffline || !state || state.phase !== 'BETTING' || !foodId) return;
+      if (placing[foodId]) return;
+      if (state.myBets.some((b) => b.foodId === foodId)) {
+        setError('You already bet on this food - pick another.');
+        return;
+      }
+      if (coinBalance < chip) {
+        setError('Not enough Coins.');
+        return;
+      }
+      const roundId = state.roundId;
+      const betKey = betLockKey(roundId, currentUser.uid, foodId);
+      setPlacing((p) => ({ ...p, [foodId]: true }));
+      setError(null);
+      try {
+        await gameCoinDebit(currentUser.uid, chip, `Food Feast bet (${foodId})`, betKey);
+        profitRef.current -= chip;
+        setProfit(profitRef.current);
+        playBeep(600);
+        try {
+          const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+          const res = await fetch(liveApiUrl('/api/games/food-feast/bet'), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ foodId, stake: chip, betKey }),
+          });
+          if (!res.ok) {
+            const body = (await res.json().catch(() => ({}))) as { error?: string };
+            throw new Error(body.error || 'Bet was rejected by the server.');
+          }
+        } catch (betError) {
+          // Never roll back a duplicate: the same per-item key means the stake
+          // was already booked for this bet, so a refund would mint coins.
+          const duplicate = /already bet/i.test(
+            betError instanceof Error ? betError.message : ''
+          );
+          if (!duplicate) {
+            // Atomic rollback: the stake never stays debited without a bet.
+            await gameCoinCredit(
+              currentUser.uid,
+              chip,
+              'Food Feast bet rolled back',
+              `${betKey}_refund`
+            ).catch(() => undefined);
+            profitRef.current += chip;
+            setProfit(profitRef.current);
+          }
+          throw betError;
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not place the bet.');
+      } finally {
+        setPlacing((p) => {
+          const next = { ...p };
+          delete next[foodId];
+          return next;
+        });
+      }
+    },
+    [
+      currentUser,
+      isOffline,
+      placing,
+      state,
+      selectedFood,
+      chip,
+      coinBalance,
+      onOpenAuth,
+      playBeep,
+    ]
+  );
 
   const bettingOpen = Boolean(state) && state?.phase === 'BETTING' && !isOffline;
-  const overlayOpen = state?.phase === 'DRAWING' || state?.phase === 'RESULT';
+  const drawing = state?.phase === 'DRAWING';
+  const overlayOpen = state?.phase === 'RESULT';
+
+  // Highlight cycle across the eight items while the server draw is revealed.
+  useEffect(() => {
+    if (!drawing) return;
+    const count = Math.max(1, state?.foods.length ?? 8);
+    const timer = window.setInterval(() => setSpinIndex((i) => (i + 1) % count), 130);
+    return () => window.clearInterval(timer);
+  }, [drawing, state?.foods.length]);
+
+  /** Tap-to-bet: an unlocked food bets instantly with the selected chip. */
+  const tapFood = (foodId: string) => {
+    setSelectedFood(foodId);
+    if (!bettingOpen) return;
+    if (state?.myBets.some((b) => b.foodId === foodId) || placing[foodId]) return;
+    void handleBet(foodId);
+  };
+
+  // Result breakdown (server-provided values only - no invented audit data).
+  const myBets = state?.myBets ?? [];
+  const myStaked = myBets.reduce((sum, b) => sum + b.stake, 0);
+  const myPayout = (state?.mySettlements ?? []).reduce((sum, s) => sum + s.payout + s.jackpot, 0);
+  const matchedBets = drawnFood ? myBets.filter((b) => b.foodId === drawnFood.id) : [];
+  // The credit queue is the reconciliation source: a win still listed there
+  // is being retried, anything else was already written to the wallet.
+  const pendingCredit =
+    state && uid
+      ? readPendingWins().some((p) => p.key === payoutKey(state.roundId, uid))
+      : false;
 
   return (
     <div
@@ -400,18 +449,20 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
           <div className="pointer-events-none absolute inset-0 rounded-[34px] bg-[radial-gradient(circle_at_50%_0%,rgba(255,255,255,0.8),transparent_45%),radial-gradient(circle_at_8%_90%,rgba(255,255,255,0.35),transparent_30%),radial-gradient(circle_at_92%_85%,rgba(255,255,255,0.35),transparent_30%)]" />
 
           <div className="relative grid grid-cols-4 gap-x-1 gap-y-3">
-            {(state?.foods ?? []).map((food) => {
+            {(state?.foods ?? []).map((food, idx) => {
               const selected = selectedFood === food.id;
               const mine = state?.myBets.some((b) => b.foodId === food.id) ?? false;
-              const isDrawn = state?.phase !== 'BETTING' && state?.drawnFoodId === food.id;
+              const pendingBet = Boolean(placing[food.id]);
+              const isDrawn = state?.phase === 'RESULT' && state?.drawnFoodId === food.id;
+              const isSpinning = drawing && spinIndex === idx;
               return (
                 <button
                   key={food.id}
                   type="button"
-                  onClick={() => setSelectedFood(food.id)}
-                  disabled={!bettingOpen || mine}
+                  onClick={() => tapFood(food.id)}
+                  disabled={!bettingOpen || mine || pendingBet}
                   className={`group relative flex flex-col items-center transition-transform disabled:opacity-80 ${
-                    bettingOpen && !mine ? 'active:scale-95' : ''
+                    bettingOpen && !mine && !pendingBet ? 'active:scale-95' : ''
                   }`}
                   aria-pressed={selected}
                 >
@@ -422,12 +473,19 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
                     className={`relative grid h-[50px] w-[50px] place-items-center rounded-full border-[3px] bg-white text-[26px] shadow-[0_6px_12px_-6px_rgba(120,80,0,0.55),inset_0_-3px_0_rgba(0,0,0,0.06)] ${
                       isDrawn
                         ? 'border-[#FFB020] ring-4 ring-[#FFD84D]'
-                        : selected
-                          ? 'border-[#38B061] ring-4 ring-[#8FE7A6]/70'
-                          : 'border-white'
+                        : isSpinning
+                          ? 'border-[#38B061] ring-4 ring-[#8FE7A6]'
+                          : selected
+                            ? 'border-[#38B061] ring-4 ring-[#8FE7A6]/70'
+                            : 'border-white'
                     }`}
                   >
                     {food.emoji}
+                    {pendingBet && (
+                      <span className="absolute inset-0 grid place-items-center rounded-full bg-white/70">
+                        <Loader2 className="h-4 w-4 animate-spin text-[#2FA85A]" />
+                      </span>
+                    )}
                     {mine && (
                       <span className="absolute -right-1 -top-1 rounded-full bg-[#2FA85A] px-1 text-[7px] font-black text-white shadow">
                         YOU
@@ -515,16 +573,16 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
           type="button"
           onClick={() => void handleBet()}
           disabled={
-            busy ||
             isOffline ||
             !state ||
             state.phase !== 'BETTING' ||
             !selectedFood ||
+            Boolean(placing[selectedFood]) ||
             state.myBets.some((b) => b.foodId === selectedFood)
           }
           className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-[3px] border-white/70 bg-gradient-to-b from-[#5FD97F] via-[#3FBF6B] to-[#2FA85A] text-sm font-extrabold text-white shadow-[0_14px_28px_-14px_rgba(19,101,53,0.95),inset_0_2px_0_rgba(255,255,255,0.45)] disabled:opacity-45"
         >
-          {busy ? (
+          {selectedFood && placing[selectedFood] ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : selectedFood && state?.myBets.some((b) => b.foodId === selectedFood) ? (
             'Bet placed - pick another food'
@@ -612,6 +670,58 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
               <span className="font-mono text-[9px] font-black text-[#B45309]">
                 {Math.round(state?.jackpotProgress ?? 0)}/{state?.jackpotTarget ?? 1000}
               </span>
+            </div>
+
+            {/* Result breakdown - values come from the server state only */}
+            <div className="mt-3 rounded-xl bg-[#2F7D45]/[0.07] px-2.5 py-2 text-left">
+              <p className="text-[9px] font-black uppercase tracking-wider text-[#2F7D45]">
+                Result breakdown
+              </p>
+              <dl className="mt-1 space-y-0.5 text-[10px] font-semibold text-[#1E6B3C]/85">
+                <div className="flex justify-between gap-2">
+                  <dt>Round</dt>
+                  <dd className="font-mono">{state?.roundId}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt>Winning item</dt>
+                  <dd className="truncate">
+                    {drawnFood.emoji} {drawnFood.label} · ×{drawnFood.multiplier}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt>Odds · draw roll</dt>
+                  <dd className="font-mono">
+                    {drawnFood.weight.toFixed(2)}% ·{' '}
+                    {state?.rollUnit != null ? state.rollUnit.toFixed(4) : '—'}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt>Your bets</dt>
+                  <dd>
+                    {myBets.length} · staked {myStaked.toLocaleString()}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt>Matched</dt>
+                  <dd>
+                    {matchedBets.length} on {drawnFood.label}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt>Payout</dt>
+                  <dd className="font-mono">
+                    +{myPayout.toLocaleString()}
+                    {myPayout > 0
+                      ? pendingCredit
+                        ? ' · pending credit (auto-retry)'
+                        : ' · credited'
+                      : ''}
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-1 text-[8.5px] leading-snug text-[#2F7D45]/50">
+                Drawn server-side from the weighted odds table (roll × total weight).
+              </p>
             </div>
 
             {state?.mySettlements.length ? (
