@@ -19,7 +19,8 @@ import {
   subscribeGfConfig,
   voidGfBet,
 } from '../../services/goldenFlowerService';
-import { gameCoinCredit, gameCoinDebit } from '../../lib/firestoreService';
+import { gfServerNowMs } from '../../services/goldenFlowerService';
+import { gameCoinCredit, gameCoinDebitMany } from '../../lib/firestoreService';
 
 export type { GfRemoteConfig };
 
@@ -92,6 +93,14 @@ interface PendingCredit {
   betId?: string;
 }
 
+interface DebitJob {
+  stake: number;
+  reason: string;
+  key: string;
+  resolve: (debitRef: string) => void;
+  reject: (error: unknown) => void;
+}
+
 const HISTORY_CAP = 200;
 const RESULTS_CAP = 30;
 const SETTLED_TRACK_CAP = 600;
@@ -159,6 +168,11 @@ export class GfBoardEngine {
   private settledBetIds: string[];
   private idempotency = new Map<string, PlaceBetResult>();
   private lastReconcileAt = 0;
+  /** Wallet debits waiting to be written together in one transaction. */
+  private debitQueue: DebitJob[] = [];
+  private debitBusy = false;
+  /** Optimistically-shown slips not yet accepted by the server. */
+  private inflight = new Map<string, GfBet>();
 
   constructor(uid: string, username: string) {
     this.uid = uid;
@@ -211,7 +225,7 @@ export class GfBoardEngine {
     this.betsUnsub = subscribeGfBets(
       roundId,
       (list) => {
-        this.bets = list;
+        this.applyBets(list);
         this.emit();
         void this.settleMyBets();
       },
@@ -220,6 +234,18 @@ export class GfBoardEngine {
         this.emit();
       }
     );
+  }
+
+  // Server rows are authoritative, but a just-placed bet is PENDING in
+  // Supabase (or not written yet). Keep showing the optimistic slip until the
+  // server accepts it instead of letting it vanish for a few seconds.
+  private applyBets(server: GfBet[]) {
+    const shown = server.filter((b) => !(this.inflight.has(b.betId) && b.status === 'PENDING'));
+    const ids = new Set(shown.map((b) => b.betId));
+    const extras = [...this.inflight.values()].filter(
+      (b) => b.roundId === this.betsRoundId && !ids.has(b.betId)
+    );
+    this.bets = [...shown, ...extras];
   }
 
   subscribe(cb: (snap: GfSnapshot) => void): () => void {
@@ -371,6 +397,8 @@ export class GfBoardEngine {
     // writes the credit reference back to the bet slip.
     const mine = this.bets.filter((b) => {
       if (b.roundId !== roundId || b.uid !== this.uid) return false;
+      // In-flight slips are not server-accepted yet - never settle them.
+      if (this.inflight.has(b.betId)) return false;
       if (this.settledBetIds.includes(b.betId)) return false;
       if (b.status === 'ACCEPTED') return true;
       return (b.status === 'WON' || b.status === 'REFUNDED') && !b.creditRef;
@@ -520,6 +548,41 @@ export class GfBoardEngine {
   }
 
   /**
+   * Coalesces wallet debits: every job queued while a write is in flight is
+   * debited together in the next single transaction, so a burst of taps
+   * updates the balance once instead of once per bet.
+   */
+  private enqueueDebit(job: DebitJob) {
+    this.debitQueue.push(job);
+    if (this.debitBusy) return;
+    this.debitBusy = true;
+    void (async () => {
+      try {
+        while (this.debitQueue.length) {
+          // Small coalescing window so near-simultaneous taps share a write.
+          await new Promise((resolve) => window.setTimeout(resolve, 60));
+          const batch = this.debitQueue.splice(0, this.debitQueue.length);
+          try {
+            const refs = await gameCoinDebitMany(
+              this.uid,
+              batch.map((j) => ({ amount: j.stake, reason: j.reason, idempotencyKey: j.key }))
+            );
+            batch.forEach((j) => {
+              const ref = refs.get(j.key);
+              if (ref) j.resolve(ref);
+              else j.reject(new Error('Insufficient Coins.'));
+            });
+          } catch (error) {
+            batch.forEach((j) => j.reject(error));
+          }
+        }
+      } finally {
+        this.debitBusy = false;
+      }
+    })();
+  }
+
+  /**
    * Wins/refunds are credited by the client, so an early exit (app closed,
    * another device, cleared storage) could strand them. On every mount, pull
    * this account's WON/REFUNDED bets with no credit ref and pay them with the
@@ -580,7 +643,7 @@ export class GfBoardEngine {
     const board = this.board;
     if (!board) return fail('Connecting to the shared board — try again in a moment.');
     if (!this.config.enabled) return fail('Golden Flower is paused by the admin right now.');
-    if (board.phase !== 'OPEN' || Date.now() >= board.phaseEndsAt) {
+    if (board.phase !== 'OPEN' || gfServerNowMs() >= board.phaseEndsAt) {
       return fail('Betting is closed for this round.');
     }
     if (!Number.isInteger(seat) || seat < 0 || seat > 2) return fail('Pick seat A, B or C.');
@@ -590,71 +653,107 @@ export class GfBoardEngine {
     if (stake > availableBalance) return fail('Not enough Coins for this chip.');
 
     const betId = randId('GF-B-');
-    let debitRef = '';
-    try {
-      // 1) reserve the slip in Supabase (PENDING, server-authoritative round)
-      const intent = await createGfBetIntent({
-        betId,
-        uid: this.uid,
-        username: this.username,
-        seat,
-        stake,
-        idempotencyKey,
-      });
-      // 2) debit the Firebase wallet with the same idempotency key
-      debitRef = await gameCoinDebit(
-        this.uid,
-        stake,
-        `Golden Flower bet ${intent.roundId} · seat ${'ABC'[seat]}`,
-        idempotencyKey
-      );
-      // 3) promote the slip to ACCEPTED
-      await confirmGfBet(betId, debitRef);
-    } catch (error) {
-      if (debitRef) {
-        // Debit succeeded but confirmation failed — refund the stake.
-        await refundGfBet(betId).catch(() => undefined);
-        this.creditOrQueue(
-          betId,
-          stake,
-          `Golden Flower refund ${board.roundId} (bet failed)`,
-          `gf-r-${betId}`
-        );
-      } else {
-        await voidGfBet(betId).catch(() => undefined);
-      }
-      return fail(error instanceof Error ? error.message : 'Bet failed — try again.');
-    }
-    if (this.destroyed) return { ok: false, reason: 'Game closed.' };
-
-    const roundId = board.roundId;
-
-    const bet: GfBet = {
+    // Optimistic: show the bet instantly - the wallet write and the server
+    // confirmation finish in the background.
+    const optimistic: GfBet = {
       betId,
-      roundId,
+      roundId: board.roundId,
       uid: this.uid,
       username: this.username,
       seat,
       stake,
       status: 'ACCEPTED',
       payout: 0,
-      debitRef,
+      debitRef: '',
       createdAt: Date.now(),
     };
-    const res: PlaceBetResult = { ok: true, bet };
+    const res: PlaceBetResult = { ok: true, bet: optimistic };
     this.idempotency.set(idempotencyKey, res);
-    this.fire({ type: 'betsAccepted', bet });
+    this.bets = [...this.bets.filter((b) => b.betId !== betId), optimistic];
+    this.inflight.set(betId, optimistic);
     this.emit();
+    this.fire({ type: 'betsAccepted', bet: optimistic });
+
+    const abortBet = async (error: unknown, debitRef: string, roundId: string) => {
+      if (debitRef) {
+        // Debit succeeded but confirmation failed. The slip can never
+        // resolve, so void/refund it server-side, then return the stake.
+        await voidGfBet(betId).catch(() => undefined);
+        await refundGfBet(betId).catch(() => undefined);
+        this.creditOrQueue(
+          betId,
+          stake,
+          `Golden Flower refund ${roundId} (bet failed)`,
+          `gf-r-${betId}`
+        );
+      } else {
+        await voidGfBet(betId).catch(() => undefined);
+      }
+      this.idempotency.delete(idempotencyKey);
+      this.inflight.delete(betId);
+      this.bets = this.bets.filter((b) => b.betId !== betId);
+      this.emit();
+      this.fire({
+        type: 'rejected',
+        reason: error instanceof Error ? error.message : 'Bet failed — try again.',
+      });
+    };
+
+    // Reserve the slip immediately (Supabase rows don't contend); only the
+    // wallet commit is coalesced through the serial debit queue.
+    void (async () => {
+      let intentRoundId = board.roundId;
+      try {
+        const intent = await createGfBetIntent({
+          betId,
+          uid: this.uid,
+          username: this.username,
+          seat,
+          stake,
+          idempotencyKey,
+        });
+        intentRoundId = intent.roundId;
+      } catch (error) {
+        await abortBet(error, '', intentRoundId);
+        return;
+      }
+      let debitRef = '';
+      try {
+        // 2) debit the Firebase wallet with the same idempotency key
+        debitRef = await new Promise<string>((resolve, reject) =>
+          this.enqueueDebit({
+            stake,
+            reason: `Golden Flower bet ${intentRoundId} · seat ${'ABC'[seat]}`,
+            key: idempotencyKey,
+            resolve,
+            reject,
+          })
+        );
+        // 3) promote the slip to ACCEPTED
+        await confirmGfBet(betId, debitRef);
+        this.inflight.delete(betId);
+        this.bets = this.bets.map((b) =>
+          b.betId === betId ? { ...b, roundId: intentRoundId, debitRef } : b
+        );
+        this.emit();
+      } catch (error) {
+        await abortBet(error, debitRef, intentRoundId);
+      }
+    })();
     return res;
   }
 
   cancelLastBet(): { ok: boolean; refunded: number; reason?: string } {
     const board = this.board;
-    if (!board || board.phase !== 'OPEN' || Date.now() >= board.phaseEndsAt) {
+    if (!board || board.phase !== 'OPEN' || gfServerNowMs() >= board.phaseEndsAt) {
       return { ok: false, refunded: 0, reason: 'Undo is only allowed while betting is open.' };
     }
     const mine = this.bets.filter(
-      (b) => b.roundId === board.roundId && b.uid === this.uid && b.status === 'ACCEPTED'
+      (b) =>
+        b.roundId === board.roundId &&
+        b.uid === this.uid &&
+        b.status === 'ACCEPTED' &&
+        !this.inflight.has(b.betId)
     );
     if (!mine.length) return { ok: false, refunded: 0, reason: 'No bet to undo.' };
     const bet = mine[mine.length - 1];
