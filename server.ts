@@ -1478,6 +1478,28 @@ async function startServer() {
       res.json({ bets: fmBetsApiCache.set({ roundId, rows: data ?? [] }).rows });
     });
 
+    app.get('/api/fruit-manor/bets/uncredited', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const sb = getDmSupabase();
+      if (!sb) return dmUnavailable(res);
+      // Wins/refunds are credited by the client; this lets any device finish
+      // credits that an earlier session left behind.
+      const { data, error } = await sb
+        .from('fruit_manor_bets')
+        .select(FM_BET_COLUMNS)
+        .eq('uid', uid)
+        .in('status', ['WON', 'REFUNDED'])
+        .is('credit_ref', null)
+        .order('created_at')
+        .limit(50);
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+      res.json({ bets: data ?? [] });
+    });
+
     app.post('/api/fruit-manor/bets/intent', async (req, res) => {
       const uid = await requireDmUid(req, res);
       if (!uid) return;
@@ -1488,13 +1510,26 @@ async function startServer() {
         res.status(403).json({ error: 'Identity mismatch.' });
         return;
       }
+      // Server owns the odds: the fruit's multiplier comes from the server
+      // table, never from the client. The stake is capped so a payout can
+      // never violate the bet row limit and poison round resolution.
+      const fruit = FM_FRUITS.find((f) => f.id === String(body.fruitId ?? ''));
+      if (!fruit) {
+        res.status(400).json({ error: 'Unknown fruit selection.' });
+        return;
+      }
+      const stake = Number(body.stake);
+      if (!Number.isInteger(stake) || stake < 10 || stake * fruit.multiplier > 1_900_000) {
+        res.status(400).json({ error: 'Invalid stake for this fruit.' });
+        return;
+      }
       const { data, error } = await sb.rpc('fm_create_bet_intent', {
         p_bet_id: String(body.betId ?? ''),
         p_uid: uid,
         p_username: String(body.username ?? ''),
-        p_fruit_id: String(body.fruitId ?? ''),
-        p_stake: Number(body.stake),
-        p_multiplier: Number(body.multiplier),
+        p_fruit_id: fruit.id,
+        p_stake: stake,
+        p_multiplier: fruit.multiplier,
         p_idempotency_key: String(body.idempotencyKey ?? ''),
       });
       if (error) {

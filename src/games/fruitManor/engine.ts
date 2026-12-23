@@ -3,6 +3,7 @@ import { classifySyncError } from '../../lib/sync';
 import {
   confirmFruitManorBet,
   createFruitManorBetIntent,
+  getFruitManorUncreditedBets,
   markFruitManorCredit,
   refundFruitManorBet,
   SharedBet,
@@ -249,6 +250,7 @@ export class FruitManorEngine {
 
     this.timer = window.setInterval(() => this.tick(), 400);
     void this.processPending();
+    void this.reconcileUncreditedBets();
   }
 
   private key(name: string): string {
@@ -482,9 +484,9 @@ export class FruitManorEngine {
           continue;
         }
 
-        const shouldWin = bet.status === 'WON' || bet.fruitId === result;
+        const shouldWin = bet.status === 'WON';
         if (shouldWin) {
-          const payout = bet.stake * bet.multiplier;
+          const payout = bet.payout > 0 ? bet.payout : bet.stake * bet.multiplier;
           const key = `fm-w-${bet.betId}`;
           this.creditOrQueue(
             bet.betId,
@@ -590,6 +592,46 @@ export class FruitManorEngine {
       }
     } finally {
       this.pendingBusy = false;
+    }
+  }
+
+  /**
+   * Wins/refunds are credited by the client, so an early exit (app closed,
+   * another device, cleared storage) could strand them. On every mount, pull
+   * this account's WON/REFUNDED bets with no credit ref and pay them with the
+   * same idempotent keys the settle loop uses - never twice, never lost.
+   */
+  private async reconcileUncreditedBets() {
+    try {
+      const list = await getFruitManorUncreditedBets();
+      if (this.destroyed || !list.length) return;
+      for (const b of list) {
+        if (this.settledBetIds.includes(b.betId)) continue;
+        const key = b.status === 'WON' ? `fm-w-${b.betId}` : `fm-r-${b.betId}`;
+        const amount = b.payout > 0 ? b.payout : b.stake;
+        if (amount <= 0) continue;
+        this.creditOrQueue(
+          b.betId,
+          amount,
+          `Fruit Manor ${b.status === 'WON' ? 'win' : 'refund'} ${b.roundId} (reconcile)`,
+          key
+        );
+        this.recordHistory({
+          historyId: randId('FM-H-'),
+          roundId: b.roundId,
+          fruitId: b.fruitId as FruitId,
+          stake: b.stake,
+          multiplier: b.multiplier,
+          outcome: b.status === 'WON' ? 'WIN' : 'REFUND',
+          payout: amount,
+          txRef: key,
+          at: Date.now(),
+        });
+        this.markSettled(b.betId);
+      }
+      this.emit();
+    } catch {
+      // Offline or API down - the next mount retries.
     }
   }
 

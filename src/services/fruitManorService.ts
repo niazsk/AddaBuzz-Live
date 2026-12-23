@@ -217,6 +217,12 @@ export async function getFruitManorBets(roundId: string): Promise<SharedBet[]> {
   return (bets ?? []).map(mapBet);
 }
 
+/** This account's WON/REFUNDED bets that still have no wallet credit ref. */
+export async function getFruitManorUncreditedBets(): Promise<SharedBet[]> {
+  const { bets } = await fmFetch<{ bets: BetRow[] }>('/api/fruit-manor/bets/uncredited');
+  return (bets ?? []).map(mapBet);
+}
+
 export function subscribeFruitManorBoard(
   onBoard: (board: SharedBoard | null) => void,
   onError?: (message: string) => void
