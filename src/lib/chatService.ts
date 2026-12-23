@@ -28,8 +28,10 @@ import {
   UserProfile,
 } from '../types/app';
 
-export const PRESENCE_ONLINE_WINDOW_MS = 2 * 60 * 1000;
-const PRESENCE_HEARTBEAT_MS = 60 * 1000;
+export const PRESENCE_ONLINE_WINDOW_MS = 4 * 60 * 1000;
+// Every heartbeat is fanned out to every connected client, so beats are kept
+// as sparse as the online window allows.
+const PRESENCE_HEARTBEAT_MS = 2 * 60 * 1000;
 const TYPING_FRESH_MS = 6000;
 
 const toMillis = (value: unknown): number => {

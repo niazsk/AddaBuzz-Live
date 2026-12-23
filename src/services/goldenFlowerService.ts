@@ -276,16 +276,29 @@ export function subscribeGfBets(
   onError?: (message: string) => void
 ): () => void {
   const state = getStream();
+  // The server sends only changed rows: keep the newest copy per bet and
+  // always hand the engine the full list.
+  const byId = new Map<string, GfBet>();
+  let closed = false;
+  const publish = () => onBets([...byId.values()]);
   const listener = (event: StreamEvent) => {
     if (event.type === 'bets' && event.roundId === roundId) {
-      onBets((event.rows ?? []).map(mapBet));
+      for (const bet of (event.rows ?? []).map(mapBet)) byId.set(bet.betId, bet);
+      publish();
     }
   };
   state.listeners.add(listener);
-  void getGfBets(roundId).then(onBets).catch((err: unknown) => {
-    onError?.(err instanceof Error ? err.message : String(err));
-  });
+  void getGfBets(roundId)
+    .then((list) => {
+      if (closed) return;
+      for (const bet of list) if (!byId.has(bet.betId)) byId.set(bet.betId, bet);
+      publish();
+    })
+    .catch((err: unknown) => {
+      onError?.(err instanceof Error ? err.message : String(err));
+    });
   return () => {
+    closed = true;
     state.listeners.delete(listener);
     releaseStream(state);
   };

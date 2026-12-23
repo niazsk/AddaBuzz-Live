@@ -1274,7 +1274,7 @@ async function startServer() {
     ];
     const fmStreams = new Set<express.Response>();
     let fmBoardCache = '';
-    let fmBetsCache = new Map<string, string>();
+    let fmBetsRows: { roundId: string; rows: Record<string, unknown>[] } = { roundId: '', rows: [] };
     let fmEnsured = false;
     let fmResolvedRound = '';
 
@@ -1480,6 +1480,7 @@ async function startServer() {
         // Bets only change on user actions: poll them every few seconds or
         // when the round changes, never on every tick.
         if (fmBetsRound !== String(board.round_id) || now - fmBetsPolledAt >= 3_000) {
+          const roundChanged = fmBetsRound !== String(board.round_id);
           fmBetsRound = String(board.round_id);
           fmBetsPolledAt = now;
           const { data: bets } = await sb
@@ -1487,10 +1488,23 @@ async function startServer() {
             .select(FM_BET_COLUMNS)
             .eq('round_id', board.round_id)
             .order('created_at');
-          const betsKey = JSON.stringify(bets ?? []);
-          if (betsKey !== fmBetsCache.get(String(board.round_id))) {
-            fmBetsCache.set(String(board.round_id), betsKey);
-            broadcastFm({ type: 'bets', roundId: board.round_id, rows: bets ?? [] });
+          const rows = (bets ?? []) as Record<string, unknown>[];
+          // Send only the rows that changed: clients merge by bet_id. A new
+          // round sends the full list.
+          if (roundChanged || fmBetsRows.roundId !== String(board.round_id)) {
+            fmBetsRows = { roundId: String(board.round_id), rows };
+            broadcastFm({ type: 'bets', roundId: board.round_id, rows });
+          } else {
+            const prevById = new Map(
+              fmBetsRows.rows.map((r) => [String(r.bet_id), JSON.stringify(r)])
+            );
+            const changed = rows.filter(
+              (r) => prevById.get(String(r.bet_id)) !== JSON.stringify(r)
+            );
+            fmBetsRows = { roundId: String(board.round_id), rows };
+            if (changed.length) {
+              broadcastFm({ type: 'bets', roundId: board.round_id, rows: changed });
+            }
           }
         }
       } catch {
@@ -1737,7 +1751,7 @@ async function startServer() {
     const GF_VOID_MS = 20_000;
     const gfStreams = new Set<express.Response>();
     let gfBoardCache = '';
-    let gfBetsCache = new Map<string, string>();
+    let gfBetsRows: { roundId: string; rows: Record<string, unknown>[] } = { roundId: '', rows: [] };
     let gfConfigCache = '';
     let gfEnsured = false;
     let gfResolvedRound = '';
@@ -1993,6 +2007,7 @@ async function startServer() {
           broadcastGf({ type: 'board', row: board });
         }
         if (gfBetsRound !== String(board.round_id) || now - gfBetsPolledAt >= 3_000) {
+          const roundChanged = gfBetsRound !== String(board.round_id);
           gfBetsRound = String(board.round_id);
           gfBetsPolledAt = now;
           const { data: bets } = await sb
@@ -2000,10 +2015,23 @@ async function startServer() {
             .select(GF_BET_COLUMNS)
             .eq('round_id', board.round_id)
             .order('created_at');
-          const betsKey = JSON.stringify(bets ?? []);
-          if (betsKey !== gfBetsCache.get(String(board.round_id))) {
-            gfBetsCache.set(String(board.round_id), betsKey);
-            broadcastGf({ type: 'bets', roundId: board.round_id, rows: bets ?? [] });
+          const rows = (bets ?? []) as Record<string, unknown>[];
+          // Send only the rows that changed: clients merge by bet_id. A new
+          // round sends the full list.
+          if (roundChanged || gfBetsRows.roundId !== String(board.round_id)) {
+            gfBetsRows = { roundId: String(board.round_id), rows };
+            broadcastGf({ type: 'bets', roundId: board.round_id, rows });
+          } else {
+            const prevById = new Map(
+              gfBetsRows.rows.map((r) => [String(r.bet_id), JSON.stringify(r)])
+            );
+            const changed = rows.filter(
+              (r) => prevById.get(String(r.bet_id)) !== JSON.stringify(r)
+            );
+            gfBetsRows = { roundId: String(board.round_id), rows };
+            if (changed.length) {
+              broadcastGf({ type: 'bets', roundId: board.round_id, rows: changed });
+            }
           }
         }
       } catch {

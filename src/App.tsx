@@ -970,7 +970,7 @@ export default function App() {
     // Beat immediately (entering / returning to the app) instead of waiting
     // up to 30s, so the room never looks stale right after a resume.
     beat();
-    const timer = window.setInterval(beat, 30000);
+    const timer = window.setInterval(beat, 60000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') beat();
     };
