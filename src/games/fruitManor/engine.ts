@@ -220,6 +220,7 @@ export class FruitManorEngine {
   private debitBusy = false;
   /** Optimistically-shown slips not yet accepted by the server. */
   private inflight = new Map<string, SharedBet>();
+  private lastReconcileAt = 0;
 
   constructor(uid: string, username: string) {
     this.uid = uid;
@@ -263,6 +264,7 @@ export class FruitManorEngine {
 
     this.timer = window.setInterval(() => this.tick(), 400);
     void this.processPending();
+    this.lastReconcileAt = Date.now();
     void this.reconcileUncreditedBets();
   }
 
@@ -440,6 +442,12 @@ export class FruitManorEngine {
     if (this.destroyed) return;
     const now = Date.now();
     this.emit();
+    // Wins resolved after the last check are retried while the screen stays
+    // open - no reopen needed.
+    if (now - this.lastReconcileAt > 60_000) {
+      this.lastReconcileAt = now;
+      void this.reconcileUncreditedBets();
+    }
     if (now < this.syncBackoffUntil) return;
 
     if (this.paused) return;
