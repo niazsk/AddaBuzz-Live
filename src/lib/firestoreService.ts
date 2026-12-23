@@ -888,6 +888,35 @@ export async function updateOwnProfile(
         lockMemberType = 'HOST';
       }
 
+      // Residue cleanup: a lock that points elsewhere while this host is
+      // unbound comes from an interrupted release. Release it in its own
+      // transaction first - rules must see a pure delete (a delete+recreate
+      // in one transaction would look like a forbidden update).
+      if (agentUid) {
+        const [preLock, preProfile] = await Promise.all([
+          getDoc(lockRef),
+          getDoc(doc(db, 'users', uid)),
+        ]);
+        const preLockAgency = preLock.exists() ? String(preLock.data().agencyUid ?? '') : '';
+        const preCurrentAgency =
+          String(preProfile.data()?.superAgentUid ?? '') ||
+          String(preProfile.data()?.hostAgencyUid ?? '');
+        if (preLockAgency && preLockAgency !== agentUid && !preCurrentAgency) {
+          const staleMemberRef = doc(db, 'agencyMembers', `${preLockAgency}_${uid}`);
+          await runTransaction(db, async (tx) => {
+            const [lockNow, memberNow] = await Promise.all([
+              tx.get(lockRef),
+              tx.get(staleMemberRef),
+            ]);
+            if (!lockNow.exists() || String(lockNow.data().agencyUid ?? '') !== preLockAgency) {
+              return;
+            }
+            tx.delete(lockRef);
+            if (memberNow.exists()) tx.delete(staleMemberRef);
+          });
+        }
+      }
+
       // The Host <-> agency lock and the agency member record are written in
       // the SAME transaction as the profile, so the rules can verify that a
       // second agency never takes over this host.
@@ -896,28 +925,30 @@ export async function updateOwnProfile(
           tx.get(lockRef),
           tx.get(doc(db, 'users', uid)),
         ]);
+        const profile = profileSnap.data() || {};
+        const currentAgency =
+          String(profile.superAgentUid ?? '') || String(profile.hostAgencyUid ?? '');
+        const lockAgency = lockSnap.exists() ? String(lockSnap.data().agencyUid ?? '') : '';
+
         if (agentUid) {
-          if (lockSnap.exists()) {
-            const lockAgency = String(lockSnap.data().agencyUid ?? '');
-            if (lockAgency && lockAgency !== agentUid) {
-              throw new Error(
-                `এই হোস্ট ইতিমধ্যে অন্য এজেন্সিতে (${lockAgency}) সংযুক্ত। ` +
-                  'বর্তমান SP/Agent আগে সংযোগটি সরালে তবেই নতুন এজেন্সিতে যোগ দেওয়া যাবে।'
-              );
-            }
-          }
-          const profile = profileSnap.data() || {};
-          const currentAgency = String(profile.superAgentUid ?? '') || String(profile.hostAgencyUid ?? '');
           if (currentAgency && currentAgency !== agentUid) {
             throw new Error(
-              `এই হোস্টের ইতিমধ্যে একটি এজেন্সি (${currentAgency}) আছে। ` +
-                'বর্তমান SP/Agent আগে সেটি সরালে তবেই পরিবর্তন করা যাবে।'
+              `You are already bound to another agency (${currentAgency}). ` +
+                'Remove the current binding from My Agency first.'
             );
           }
+          if (lockAgency && lockAgency !== agentUid) {
+            throw new Error(
+              `This host is already assigned to another agency (${lockAgency}). ` +
+                'Remove the current binding from My Agency first.'
+            );
+          }
+
           tx.update(doc(db, 'users', uid), payload);
-          if (lockSnap.exists()) {
-            tx.update(lockRef, { memberType: 'HOST', updatedAt: serverTimestamp() });
-          } else {
+          // Create the lock only when missing. An existing matching lock is
+          // left untouched: its rules allow updates only from the owning
+          // agency, not from the host.
+          if (!lockSnap.exists()) {
             tx.set(lockRef, {
               hostUid: uid,
               agencyUid: agentUid,
@@ -926,31 +957,33 @@ export async function updateOwnProfile(
               updatedAt: serverTimestamp(),
             });
           }
-          // Keep the agency roster in sync so SP/Agent tracking works.
-          tx.set(
-            memberRef,
-            {
-              id: `${agentUid}_${uid}`,
-              superAgentUid: agentUid,
-              memberUid: uid,
-              memberPlatformId: currentUserPlatformId,
-              memberUsername: currentUserUsername,
-              memberDisplayName: currentUserDisplayName,
-              memberType: 'HOST',
-              commissionRate: 0.1,
-              createdAt: serverTimestamp(),
-              createdAtMillis: Date.now(),
-            },
-            { merge: true }
-          );
+          // Keep the agency roster in sync so SP/Agent tracking works. A full
+          // overwrite (not merge) keeps createdAt fresh when a leftover doc
+          // from an interrupted release already exists.
+          tx.set(memberRef, {
+            id: `${agentUid}_${uid}`,
+            superAgentUid: agentUid,
+            memberUid: uid,
+            memberPlatformId: currentUserPlatformId,
+            memberUsername: currentUserUsername,
+            memberDisplayName: currentUserDisplayName,
+            memberType: 'HOST',
+            commissionRate: 0.1,
+            createdAt: serverTimestamp(),
+            createdAtMillis: Date.now(),
+          });
         } else {
-          const profile = profileSnap.data() || {};
-          const previousAgency =
-            String(profile.superAgentUid ?? '') || String(profile.hostAgencyUid ?? '');
+          const memberDeleteRef = currentAgency
+            ? doc(db, 'agencyMembers', `${currentAgency}_${uid}`)
+            : null;
+          // Read before any write: deleting a missing doc is denied by rules.
+          const memberDeleteSnap = memberDeleteRef
+            ? await tx.get(memberDeleteRef)
+            : null;
           tx.update(doc(db, 'users', uid), payload);
           if (lockSnap.exists()) tx.delete(lockRef);
-          if (previousAgency) {
-            tx.delete(doc(db, 'agencyMembers', `${previousAgency}_${uid}`));
+          if (memberDeleteRef && memberDeleteSnap && memberDeleteSnap.exists()) {
+            tx.delete(memberDeleteRef);
           }
         }
       });
@@ -965,7 +998,8 @@ export async function updateOwnProfile(
       (error.message.startsWith('You cannot add yourself') ||
         error.message.startsWith('This user is not') ||
         error.message.startsWith('Only User accounts') ||
-        error.message.startsWith('এই হোস্ট'))
+        error.message.startsWith('You are already bound') ||
+        error.message.startsWith('This host is already assigned'))
     ) {
       throw error;
     }

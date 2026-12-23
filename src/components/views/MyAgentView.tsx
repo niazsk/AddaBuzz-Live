@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { UserProfile } from '../../types/app';
 import {
+  fetchUserProfile,
   updateOwnProfile,
   fetchAgencyBinding,
 } from '../../lib/firestoreService';
@@ -34,6 +35,7 @@ interface MyAgentViewProps {
 
 export const MyAgentView: React.FC<MyAgentViewProps> = ({
   currentUser,
+  users,
   onBack,
   onToast,
 }) => {
@@ -45,11 +47,13 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
   // The agency this user is bound TO (their own superAgentUid/hostAgencyUid),
   // not the users who are bound under them.
   const [boundAgency, setBoundAgency] = useState<UserProfile | null>(null);
+  const [boundAgencyUid, setBoundAgencyUid] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     if (!currentUser) {
       setBoundAgency(null);
+      setBoundAgencyUid('');
       return;
     }
     let alive = true;
@@ -58,13 +62,24 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
         const binding = await fetchAgencyBinding(currentUser.uid);
         const agencyUid = binding.superAgentUid || binding.hostAgencyUid;
         if (!agencyUid) {
-          if (alive) setBoundAgency(null);
+          if (alive) {
+            setBoundAgency(null);
+            setBoundAgencyUid('');
+          }
           return;
         }
-        const profile = await lookupUserByQuery(agencyUid);
-        if (alive) setBoundAgency(profile);
+        // Firestore is the source of truth: boundAgencyUid always resolves,
+        // even when the directory replica lags behind.
+        const profile = await fetchUserProfile(agencyUid).catch(() => null);
+        if (alive) {
+          setBoundAgencyUid(agencyUid);
+          setBoundAgency(profile);
+        }
       } catch {
-        if (alive) setBoundAgency(null);
+        if (alive) {
+          setBoundAgency(null);
+          setBoundAgencyUid('');
+        }
       }
     })();
     return () => {
@@ -74,22 +89,40 @@ export const MyAgentView: React.FC<MyAgentViewProps> = ({
 
   const currentAgent = boundAgency;
 
-  const alreadyBound = boundAgency
-    ? `You are already bound to @${boundAgency.username} (ID: ${boundAgency.platformId}). ` +
-      'Remove the current binding before adding a new one.'
+  const alreadyBound = boundAgencyUid
+    ? boundAgency
+      ? `You are already bound to @${boundAgency.username} (ID: ${boundAgency.platformId}). ` +
+        'Remove the current binding before adding a new one.'
+      : `You are already bound to agency ${boundAgencyUid}. ` +
+        'Remove the current binding before adding a new one.'
     : '';
 
   const resolveAgent = async (idOrUsername: string) => {
-    if (!idOrUsername.trim()) {
+    const q = idOrUsername.trim().replace(/^@+/, '');
+    if (!q) {
       setResolvedAgent(null);
       setError(null);
       return;
     }
     try {
-      // Platform ID / @username lookup from the directory ONLY. The query is
-      // never treated as a Firestore UID: platform IDs are not document ids,
-      // and doing that produced false "Agent not found" results.
-      const profile = await lookupUserByQuery(idOrUsername.trim());
+      // Platform ID / @username lookup from the directory. The query is never
+      // treated as a Firestore UID: platform IDs are not document ids.
+      let profile = await lookupUserByQuery(q);
+      if (profile) {
+        // The replica can lag (freshly promoted SP/Agent): re-check the
+        // Firestore profile, which is the source of truth.
+        const fresh = await fetchUserProfile(profile.uid).catch(() => null);
+        if (fresh) profile = fresh;
+      } else {
+        // Directory miss - fall back to the locally loaded user slice.
+        const ql = q.toLowerCase();
+        const local = users.find(
+          (u) => u.platformId?.toLowerCase() === ql || u.username?.toLowerCase() === ql
+        );
+        if (local) {
+          profile = (await fetchUserProfile(local.uid).catch(() => null)) ?? local;
+        }
+      }
       if (!profile) {
         setResolvedAgent(null);
         setError('Agent not found with this ID or username.');

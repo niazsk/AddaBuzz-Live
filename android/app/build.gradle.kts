@@ -10,8 +10,8 @@ android {
         applicationId = "com.addabuzz.live"
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
-        versionName = "1.2.10"
+        versionCode = 32
+        versionName = "1.2.11"
     }
 
     signingConfigs {
