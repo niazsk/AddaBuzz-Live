@@ -484,7 +484,10 @@ export class FruitManorEngine {
         if (shouldRefund) {
           const key = `fm-r-${bet.betId}`;
           if (bet.status === 'ACCEPTED') {
-            await refundFruitManorBet(bet.betId).catch(() => undefined);
+            // Credit only after the server accepted the refund - otherwise the
+            // bet is still live and would be paid twice (or paid without a win).
+            const refunded = await refundFruitManorBet(bet.betId).catch(() => false);
+            if (!refunded) continue;
           }
           this.creditOrQueue(bet.betId, bet.stake, `Fruit Manor refund ${roundId} (round voided)`, key);
           this.recordHistory({
@@ -628,7 +631,6 @@ export class FruitManorEngine {
       const list = await getFruitManorUncreditedBets();
       if (this.destroyed || !list.length) return;
       for (const b of list) {
-        if (this.settledBetIds.includes(b.betId)) continue;
         const key = b.status === 'WON' ? `fm-w-${b.betId}` : `fm-r-${b.betId}`;
         const amount = b.payout > 0 ? b.payout : b.stake;
         if (amount <= 0) continue;
@@ -744,8 +746,10 @@ export class FruitManorEngine {
         this.emit();
       } catch (error) {
         if (debitRef) {
-          // Debit succeeded but confirmation failed — refund the stake.
-          await refundFruitManorBet(betId).catch(() => undefined);
+          // Debit succeeded but confirmation failed. The slip can never
+          // resolve, so void/refund it server-side, then return the stake.
+          await voidFruitManorBet(betId).catch(() => undefined);
+          await refundFruitManorBet(betId).catch(() => false);
           this.creditOrQueue(
             betId,
             stake,
@@ -776,31 +780,28 @@ export class FruitManorEngine {
     const accepted = this.myAcceptedBets().filter((b) => !this.inflight.has(b.betId));
     if (!accepted.length) return { ok: false, refunded: 0, reason: 'No accepted bets to cancel.' };
     const refunded = accepted.reduce((s, b) => s + b.stake, 0);
-    const at = Date.now();
     accepted.forEach((b) => {
       const key = `fm-r-${b.betId}`;
-      this.pending.push({
-        betId: b.betId,
-        key,
-        amount: b.stake,
-        reason: `Fruit Manor refund ${b.roundId} (cancelled)`,
-      });
-      this.recordHistory({
-        historyId: randId('FM-H-'),
-        roundId: b.roundId,
-        fruitId: b.fruitId,
-        stake: b.stake,
-        multiplier: b.multiplier,
-        outcome: 'REFUND',
-        payout: b.stake,
-        txRef: key,
-        at,
-      });
-      this.markSettled(b.betId);
-      void refundFruitManorBet(b.betId).catch(() => undefined);
+      void (async () => {
+        // Wallet credit only after the server actually refunded the slip;
+        // if it already resolved, normal settlement takes over.
+        const ok = await refundFruitManorBet(b.betId).catch(() => false);
+        if (!ok || this.destroyed) return;
+        this.creditOrQueue(b.betId, b.stake, `Fruit Manor refund ${b.roundId} (cancelled)`, key);
+        this.recordHistory({
+          historyId: randId('FM-H-'),
+          roundId: b.roundId,
+          fruitId: b.fruitId,
+          stake: b.stake,
+          multiplier: b.multiplier,
+          outcome: 'REFUND',
+          payout: b.stake,
+          txRef: key,
+          at: Date.now(),
+        });
+        this.emit();
+      })();
     });
-    this.persistLedger();
-    void this.processPending();
     this.fire({ type: 'betsCancelled', refunded });
     this.emit();
     return { ok: true, refunded };

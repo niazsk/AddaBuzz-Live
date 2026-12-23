@@ -298,11 +298,12 @@ export async function voidFruitManorBet(betId: string): Promise<void> {
   });
 }
 
-export async function refundFruitManorBet(betId: string): Promise<void> {
-  await fmFetch('/api/fruit-manor/bets/refund', {
+export async function refundFruitManorBet(betId: string): Promise<boolean> {
+  const { ok } = await fmFetch<{ ok?: boolean }>('/api/fruit-manor/bets/refund', {
     method: 'POST',
     body: JSON.stringify({ betId }),
   });
+  return ok === true;
 }
 
 export async function markFruitManorCredit(

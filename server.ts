@@ -31,6 +31,7 @@ import {
   mapFirestoreUserToRow,
   rowToPublicProfile,
   suspendFirestoreUser,
+  walletDebitMatches,
   type FirestoreUserDoc,
 } from './src/lib/firestoreUsers';
 import { detectProfanity } from './src/lib/profanity';
@@ -1561,17 +1562,57 @@ async function startServer() {
       const args: Record<string, unknown> = { p_bet_id: betId };
       if (rpc === 'fm_confirm_bet') args.p_debit_ref = String(req.body?.debitRef ?? '');
       if (rpc === 'fm_mark_credit') args.p_credit_ref = String(req.body?.creditRef ?? '');
-      const { error } = await sb.rpc(rpc, args);
+      const { data, error } = await sb.rpc(rpc, args);
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+      res.json({ ok: data === true });
+    };
+
+    app.post('/api/fruit-manor/bets/confirm', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const sb = getDmSupabase();
+      if (!sb) return dmUnavailable(res);
+      const betId = String(req.body?.betId ?? '');
+      const debitRef = String(req.body?.debitRef ?? '');
+      const { data: bet } = await sb
+        .from('fruit_manor_bets')
+        .select('uid, stake, idempotency_key')
+        .eq('bet_id', betId)
+        .maybeSingle();
+      if (!bet || bet.uid !== uid) {
+        res.status(403).json({ error: 'Bet not found for this user.' });
+        return;
+      }
+      // The wallet debit is written by the client, so verify it really
+      // happened with this bet's key before promoting the slip to ACCEPTED.
+      const paid = await walletDebitMatches(
+        uid,
+        debitRef,
+        Number(bet.stake),
+        String(bet.idempotency_key)
+      );
+      if (!paid) {
+        if (isUserDirectoryConfigured()) {
+          res.status(403).json({ error: 'Wallet debit not verified for this bet.' });
+          return;
+        }
+        console.warn(
+          '[fruit-manor] FIREBASE_SERVICE_ACCOUNT_KEY missing - confirm allowed without debit verification.'
+        );
+      }
+      const { error } = await sb.rpc('fm_confirm_bet', {
+        p_bet_id: betId,
+        p_debit_ref: debitRef,
+      });
       if (error) {
         res.status(500).json({ error: error.message });
         return;
       }
       res.json({ ok: true });
-    };
-
-    app.post('/api/fruit-manor/bets/confirm', (req, res) =>
-      fmOwnedBetAction(req, res, 'fm_confirm_bet')
-    );
+    });
     app.post('/api/fruit-manor/bets/void', (req, res) =>
       fmOwnedBetAction(req, res, 'fm_void_bet')
     );

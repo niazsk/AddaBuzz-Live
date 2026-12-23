@@ -305,6 +305,29 @@ export async function getFirestoreUserPrivateEmail(uid: string): Promise<string 
   return doc ? asNullableString(doc.data.email) : null;
 }
 
+/**
+ * True when `wallets/{uid}/transactions/{txId}` exists as a DEBIT of exactly
+ * `amount` made with `idempotencyKey` - i.e. the wallet really paid for this
+ * bet. The debit is written by the client, so game routes use this to verify
+ * it before promoting a bet slip.
+ */
+export async function walletDebitMatches(
+  uid: string,
+  txId: string,
+  amount: number,
+  idempotencyKey: string
+): Promise<boolean> {
+  if (!uid || !txId || !idempotencyKey) return false;
+  const doc = await getDocByPath(`wallets/${uid}/transactions/${txId}`);
+  if (!doc) return false;
+  return (
+    String(doc.data.uid ?? '') === uid &&
+    String(doc.data.direction ?? '') === 'DEBIT' &&
+    String(doc.data.idempotencyKey ?? '') === idempotencyKey &&
+    Number(doc.data.amount ?? 0) === amount
+  );
+}
+
 async function runUserQuery(fieldPath: string, value: string): Promise<FirestoreUserDoc | null> {
   const store = getStore();
   if (!store) return null;
