@@ -209,6 +209,8 @@ export class FruitManorEngine {
   private idempotency = new Map<string, PlaceBetsResult>();
   /** Serial queue for wallet commits - parallel debits on one wallet abort. */
   private commitChain: Promise<void> = Promise.resolve();
+  /** Optimistically-shown slips not yet accepted by the server. */
+  private inflight = new Map<string, SharedBet>();
 
   constructor(uid: string, username: string) {
     this.uid = uid;
@@ -268,7 +270,7 @@ export class FruitManorEngine {
     this.betsUnsub = subscribeFruitManorBets(
       roundId,
       (list) => {
-        this.bets = list;
+        this.applyBets(list);
         this.emit();
         void this.settleMyBets();
       },
@@ -277,6 +279,18 @@ export class FruitManorEngine {
         this.emit();
       }
     );
+  }
+
+  // Server rows are authoritative, but a just-placed bet is PENDING in
+  // Supabase (or not written yet). Keep showing the optimistic slip until the
+  // server accepts it instead of letting it vanish for a few seconds.
+  private applyBets(server: SharedBet[]) {
+    const shown = server.filter((b) => !(this.inflight.has(b.betId) && b.status === 'PENDING'));
+    const ids = new Set(shown.map((b) => b.betId));
+    const extras = [...this.inflight.values()].filter(
+      (b) => b.roundId === this.betsRoundId && !ids.has(b.betId)
+    );
+    this.bets = [...shown, ...extras];
   }
 
   private myAcceptedBets(): FmBet[] {
@@ -447,6 +461,8 @@ export class FruitManorEngine {
     // own wins/refunds on the Firebase wallet with an idempotency key, then
     // writes the credit reference back to the bet slip.
     const mine = this.watchBetsFor(roundId).filter((b) => {
+      // In-flight slips are not server-accepted yet - never settle them.
+      if (this.inflight.has(b.betId)) return false;
       if (this.settledBetIds.includes(b.betId)) return false;
       if (b.status === 'ACCEPTED') return true;
       return (b.status === 'WON' || b.status === 'REFUNDED') && !b.creditRef;
@@ -690,7 +706,9 @@ export class FruitManorEngine {
     };
     const res: PlaceBetsResult = { ok: true, bet };
     this.idempotency.set(idempotencyKey, res);
-    this.bets = [...this.bets.filter((b) => b.betId !== betId), { ...bet, createdAt: bet.acceptedAt } as SharedBet];
+    const optimisticRow = { ...bet, createdAt: bet.acceptedAt } as SharedBet;
+    this.bets = [...this.bets.filter((b) => b.betId !== betId), optimisticRow];
+    this.inflight.set(betId, optimisticRow);
     this.emit();
     this.fire({ type: 'betsAccepted', bets: [bet], total: stake });
 
@@ -717,6 +735,7 @@ export class FruitManorEngine {
         );
         // 3) promote the slip to ACCEPTED
         await confirmFruitManorBet(betId, debitRef);
+        this.inflight.delete(betId);
         this.bets = this.bets.map((b) =>
           b.betId === betId
             ? ({ ...b, roundId: intent.roundId, debitRef } as SharedBet)
@@ -737,6 +756,7 @@ export class FruitManorEngine {
           await voidFruitManorBet(betId).catch(() => undefined);
         }
         this.idempotency.delete(idempotencyKey);
+        this.inflight.delete(betId);
         this.bets = this.bets.filter((b) => b.betId !== betId);
         this.emit();
         this.fire({
@@ -753,7 +773,7 @@ export class FruitManorEngine {
     if (!board || board.phase !== 'OPEN') {
       return { ok: false, refunded: 0, reason: 'Cancellation is only allowed while betting is open.' };
     }
-    const accepted = this.myAcceptedBets();
+    const accepted = this.myAcceptedBets().filter((b) => !this.inflight.has(b.betId));
     if (!accepted.length) return { ok: false, refunded: 0, reason: 'No accepted bets to cancel.' };
     const refunded = accepted.reduce((s, b) => s + b.stake, 0);
     const at = Date.now();
