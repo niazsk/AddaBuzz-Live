@@ -24,10 +24,6 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
-import androidx.core.graphics.Insets;
-import androidx.core.view.OnApplyWindowInsetsListener;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
 import androidx.webkit.WebViewAssetLoader;
 
 import java.io.File;
@@ -99,17 +95,17 @@ public class MainActivity extends android.app.Activity {
         // system bars + display cutout so no page header can ever overlap the
         // status bar, on every device. Older versions already fit the window.
         if (Build.VERSION.SDK_INT >= 35) {
-            ViewCompat.setOnApplyWindowInsetsListener(web, new OnApplyWindowInsetsListener() {
+            web.setOnApplyWindowInsetsListener(new android.view.View.OnApplyWindowInsetsListener() {
                 @Override
-                public WindowInsetsCompat onApplyWindowInsets(android.view.View view, WindowInsetsCompat insets) {
-                    Insets bars = insets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                                    | WindowInsetsCompat.Type.displayCutout());
+                public android.view.WindowInsets onApplyWindowInsets(android.view.View view, android.view.WindowInsets insets) {
+                    android.graphics.Insets bars = insets.getInsets(
+                            android.view.WindowInsets.Type.systemBars()
+                                    | android.view.WindowInsets.Type.displayCutout());
                     view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                     return insets;
                 }
             });
-            ViewCompat.requestApplyInsets(web);
+            web.requestApplyInsets();
         }
 
         // 3. Force a fresh page every cold start: drop WebView + service-worker
