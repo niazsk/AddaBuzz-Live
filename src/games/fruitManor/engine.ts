@@ -715,10 +715,38 @@ export class FruitManorEngine {
     this.fire({ type: 'betsAccepted', bets: [bet], total: stake });
 
     if (this.destroyed) return res;
-    this.queueCommit(async () => {
-      let debitRef = '';
+
+    const abortBet = async (error: unknown, debitRef: string, roundId: string) => {
+      if (debitRef) {
+        // Debit succeeded but confirmation failed. The slip can never
+        // resolve, so void/refund it server-side, then return the stake.
+        await voidFruitManorBet(betId).catch(() => undefined);
+        await refundFruitManorBet(betId).catch(() => false);
+        this.creditOrQueue(
+          betId,
+          stake,
+          `Fruit Manor refund ${roundId} (bet failed)`,
+          `fm-r-${betId}`
+        );
+      } else {
+        await voidFruitManorBet(betId).catch(() => undefined);
+      }
+      this.idempotency.delete(idempotencyKey);
+      this.inflight.delete(betId);
+      this.bets = this.bets.filter((b) => b.betId !== betId);
+      this.emit();
+      this.fire({
+        type: 'rejected',
+        reason: error instanceof Error ? error.message : 'Bet failed — try again.',
+      });
+    };
+
+    // Reserve the slip immediately (Supabase rows don't contend), then run
+    // only the wallet commit through the serial queue: parallel debits on one
+    // wallet are what abort, not the intents.
+    void (async () => {
+      let intentRoundId = board.roundId;
       try {
-        // 1) reserve the slip in Supabase (PENDING, server-authoritative round)
         const intent = await createFruitManorBetIntent({
           betId,
           uid: this.uid,
@@ -728,47 +756,35 @@ export class FruitManorEngine {
           multiplier: fruit.multiplier,
           idempotencyKey,
         });
-        // 2) debit the Firebase wallet with the same idempotency key
-        debitRef = await gameCoinDebit(
-          this.uid,
-          stake,
-          `Fruit Manor bet ${intent.roundId} — ${fruit.label}`,
-          idempotencyKey
-        );
-        // 3) promote the slip to ACCEPTED
-        await confirmFruitManorBet(betId, debitRef);
-        this.inflight.delete(betId);
-        this.bets = this.bets.map((b) =>
-          b.betId === betId
-            ? ({ ...b, roundId: intent.roundId, debitRef } as SharedBet)
-            : b
-        );
-        this.emit();
+        intentRoundId = intent.roundId;
       } catch (error) {
-        if (debitRef) {
-          // Debit succeeded but confirmation failed. The slip can never
-          // resolve, so void/refund it server-side, then return the stake.
-          await voidFruitManorBet(betId).catch(() => undefined);
-          await refundFruitManorBet(betId).catch(() => false);
-          this.creditOrQueue(
-            betId,
-            stake,
-            `Fruit Manor refund ${board.roundId} (bet failed)`,
-            `fm-r-${betId}`
-          );
-        } else {
-          await voidFruitManorBet(betId).catch(() => undefined);
-        }
-        this.idempotency.delete(idempotencyKey);
-        this.inflight.delete(betId);
-        this.bets = this.bets.filter((b) => b.betId !== betId);
-        this.emit();
-        this.fire({
-          type: 'rejected',
-          reason: error instanceof Error ? error.message : 'Bet failed — try again.',
-        });
+        await abortBet(error, '', intentRoundId);
+        return;
       }
-    });
+      this.queueCommit(async () => {
+        let debitRef = '';
+        try {
+          // 2) debit the Firebase wallet with the same idempotency key
+          debitRef = await gameCoinDebit(
+            this.uid,
+            stake,
+            `Fruit Manor bet ${intentRoundId} — ${fruit.label}`,
+            idempotencyKey
+          );
+          // 3) promote the slip to ACCEPTED
+          await confirmFruitManorBet(betId, debitRef);
+          this.inflight.delete(betId);
+          this.bets = this.bets.map((b) =>
+            b.betId === betId
+              ? ({ ...b, roundId: intentRoundId, debitRef } as SharedBet)
+              : b
+          );
+          this.emit();
+        } catch (error) {
+          await abortBet(error, debitRef, intentRoundId);
+        }
+      });
+    })();
     return res;
   }
 
