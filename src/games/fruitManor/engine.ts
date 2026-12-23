@@ -13,7 +13,7 @@ import {
   subscribeFruitManorBoard,
   voidFruitManorBet,
 } from '../../services/fruitManorService';
-import { gameCoinCredit, gameCoinDebit } from '../../lib/firestoreService';
+import { gameCoinCredit, gameCoinDebitMany } from '../../lib/firestoreService';
 
 export type RoundPhase = SharedBoardPhase;
 
@@ -107,6 +107,14 @@ interface PendingCredit {
   amount: number;
   reason: string;
   betId?: string;
+}
+
+interface DebitJob {
+  stake: number;
+  reason: string;
+  key: string;
+  resolve: (debitRef: string) => void;
+  reject: (error: unknown) => void;
 }
 
 const CFG = FRUIT_MANOR_CONFIG;
@@ -207,8 +215,9 @@ export class FruitManorEngine {
   private pending: PendingCredit[];
   private settledBetIds: string[];
   private idempotency = new Map<string, PlaceBetsResult>();
-  /** Serial queue for wallet commits - parallel debits on one wallet abort. */
-  private commitChain: Promise<void> = Promise.resolve();
+  /** Wallet debits waiting to be written together in one transaction. */
+  private debitQueue: DebitJob[] = [];
+  private debitBusy = false;
   /** Optimistically-shown slips not yet accepted by the server. */
   private inflight = new Map<string, SharedBet>();
 
@@ -567,8 +576,39 @@ export class FruitManorEngine {
     }
   }
 
-  private queueCommit(task: () => Promise<void>) {
-    this.commitChain = this.commitChain.then(task, task).catch(() => undefined);
+  /**
+   * Coalesces wallet debits: every job queued while a write is in flight is
+   * debited together in the next single transaction, so a burst of taps
+   * updates the balance once instead of once per bet.
+   */
+  private enqueueDebit(job: DebitJob) {
+    this.debitQueue.push(job);
+    if (this.debitBusy) return;
+    this.debitBusy = true;
+    void (async () => {
+      try {
+        while (this.debitQueue.length) {
+          // Small coalescing window so near-simultaneous taps share a write.
+          await new Promise((resolve) => window.setTimeout(resolve, 60));
+          const batch = this.debitQueue.splice(0, this.debitQueue.length);
+          try {
+            const refs = await gameCoinDebitMany(
+              this.uid,
+              batch.map((j) => ({ amount: j.stake, reason: j.reason, idempotencyKey: j.key }))
+            );
+            batch.forEach((j) => {
+              const ref = refs.get(j.key);
+              if (ref) j.resolve(ref);
+              else j.reject(new Error('Insufficient Coins.'));
+            });
+          } catch (error) {
+            batch.forEach((j) => j.reject(error));
+          }
+        }
+      } finally {
+        this.debitBusy = false;
+      }
+    })();
   }
 
   private recordHistory(entry: FmHistoryEntry) {
@@ -761,29 +801,30 @@ export class FruitManorEngine {
         await abortBet(error, '', intentRoundId);
         return;
       }
-      this.queueCommit(async () => {
-        let debitRef = '';
-        try {
-          // 2) debit the Firebase wallet with the same idempotency key
-          debitRef = await gameCoinDebit(
-            this.uid,
+      let debitRef = '';
+      try {
+        // 2) debit the Firebase wallet (coalesced with other taps)
+        debitRef = await new Promise<string>((resolve, reject) =>
+          this.enqueueDebit({
             stake,
-            `Fruit Manor bet ${intentRoundId} — ${fruit.label}`,
-            idempotencyKey
-          );
-          // 3) promote the slip to ACCEPTED
-          await confirmFruitManorBet(betId, debitRef);
-          this.inflight.delete(betId);
-          this.bets = this.bets.map((b) =>
-            b.betId === betId
-              ? ({ ...b, roundId: intentRoundId, debitRef } as SharedBet)
-              : b
-          );
-          this.emit();
-        } catch (error) {
-          await abortBet(error, debitRef, intentRoundId);
-        }
-      });
+            reason: `Fruit Manor bet ${intentRoundId} — ${fruit.label}`,
+            key: idempotencyKey,
+            resolve,
+            reject,
+          })
+        );
+        // 3) promote the slip to ACCEPTED
+        await confirmFruitManorBet(betId, debitRef);
+        this.inflight.delete(betId);
+        this.bets = this.bets.map((b) =>
+          b.betId === betId
+            ? ({ ...b, roundId: intentRoundId, debitRef } as SharedBet)
+            : b
+        );
+        this.emit();
+      } catch (error) {
+        await abortBet(error, debitRef, intentRoundId);
+      }
     })();
     return res;
   }

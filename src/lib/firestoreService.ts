@@ -2666,6 +2666,79 @@ export async function gameCoinDebit(
   handleFirestoreError(lastError, OperationType.WRITE, `wallets/${uid}`);
 }
 
+/**
+ * Debits many stakes in ONE wallet transaction: a burst of taps updates the
+ * balance once instead of fighting over the same wallet document N times.
+ * Returns the ledger id per idempotency key; keys that do not fit the
+ * balance are omitted (the caller treats them as insufficient funds).
+ */
+export async function gameCoinDebitMany(
+  uid: string,
+  items: { amount: number; reason: string; idempotencyKey: string }[]
+): Promise<Map<string, string>> {
+  if (!items.length) return new Map();
+  const walletRef = doc(db, 'wallets', uid);
+  const entries = items.map((item) => {
+    const txId = gameTxDocId(item.idempotencyKey);
+    return { item, txId, ref: doc(db, 'wallets', uid, 'transactions', txId) };
+  });
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= GAME_TX_MAX_ATTEMPTS; attempt += 1) {
+    const committed = new Map<string, string>();
+    let freshCount = 0;
+    try {
+      await runTransaction(db, async (tx) => {
+        committed.clear();
+        freshCount = 0;
+        const [walletSnap, existing] = await Promise.all([
+          tx.get(walletRef),
+          Promise.all(entries.map((e) => tx.get(e.ref))),
+        ]);
+        if (!walletSnap.exists()) throw new Error('Wallet not initialized.');
+        const coins = Number(walletSnap.data().coinBalance ?? 0);
+        let remaining = coins;
+        const fresh: { txId: string; ref: ReturnType<typeof doc>; item: (typeof entries)[number]['item'] }[] = [];
+        entries.forEach((e, idx) => {
+          if (existing[idx].exists()) {
+            committed.set(e.item.idempotencyKey, e.txId); // already booked
+          } else if (e.item.amount <= remaining) {
+            remaining -= e.item.amount;
+            fresh.push({ txId: e.txId, ref: e.ref, item: e.item });
+            committed.set(e.item.idempotencyKey, e.txId);
+          }
+        });
+        const total = coins - remaining;
+        if (total > 0) {
+          tx.update(walletRef, { coinBalance: coins - total, updatedAt: serverTimestamp() });
+        }
+        for (const f of fresh) {
+          tx.set(f.ref, {
+            transactionId: f.txId,
+            uid,
+            currency: 'COIN',
+            direction: 'DEBIT',
+            amount: f.item.amount,
+            reason: clampStr(f.item.reason, 160),
+            idempotencyKey: f.item.idempotencyKey,
+            createdAt: serverTimestamp(),
+          });
+        }
+        freshCount = fresh.length;
+      });
+      if (freshCount > 0) void bumpRewardProgress(uid, 'gamesPlayed', freshCount);
+      return committed;
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('Wallet not')) throw error;
+      lastError = error;
+      if (!isOptimisticWriteError(error)) {
+        handleFirestoreError(error, OperationType.WRITE, `wallets/${uid}`);
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, GAME_TX_RETRY_DELAY_MS * attempt));
+  }
+  handleFirestoreError(lastError, OperationType.WRITE, `wallets/${uid}`);
+}
+
 export async function gameCoinCredit(
   uid: string,
   amount: number,
