@@ -207,6 +207,8 @@ export class FruitManorEngine {
   private pending: PendingCredit[];
   private settledBetIds: string[];
   private idempotency = new Map<string, PlaceBetsResult>();
+  /** Serial queue for wallet commits - parallel debits on one wallet abort. */
+  private commitChain: Promise<void> = Promise.resolve();
 
   constructor(uid: string, username: string) {
     this.uid = uid;
@@ -546,6 +548,10 @@ export class FruitManorEngine {
     }
   }
 
+  private queueCommit(task: () => Promise<void>) {
+    this.commitChain = this.commitChain.then(task, task).catch(() => undefined);
+  }
+
   private recordHistory(entry: FmHistoryEntry) {
     if (this.history.some((h) => h.txRef === entry.txRef && h.roundId === entry.roundId)) return;
     this.history = [entry, ...this.history].slice(0, HISTORY_CAP);
@@ -689,7 +695,7 @@ export class FruitManorEngine {
     this.fire({ type: 'betsAccepted', bets: [bet], total: stake });
 
     if (this.destroyed) return res;
-    void (async () => {
+    this.queueCommit(async () => {
       let debitRef = '';
       try {
         // 1) reserve the slip in Supabase (PENDING, server-authoritative round)
@@ -738,7 +744,7 @@ export class FruitManorEngine {
           reason: error instanceof Error ? error.message : 'Bet failed — try again.',
         });
       }
-    })();
+    });
     return res;
   }
 

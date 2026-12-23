@@ -2610,11 +2610,11 @@ const GAME_TX_MAX_ATTEMPTS = 6;
 const GAME_TX_RETRY_DELAY_MS = 300;
 
 function isOptimisticWriteError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    /does not match the required base version|Please try again|concurrent|stale version/i.test(
-      error.message
-    )
+  if (!(error instanceof Error)) return false;
+  const code = (error as { code?: unknown }).code;
+  if (code === 'aborted' || code === 'failed-precondition') return true;
+  return /does not match the required base version|Please try again|concurrent|contention|conflict|stale version|transaction was aborted|aborted/i.test(
+    error.message
   );
 }
 
