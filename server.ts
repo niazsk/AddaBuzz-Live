@@ -1297,6 +1297,7 @@ async function startServer() {
     let fmBusy = false;
     let fmBetsPolledAt = 0;
     let fmBetsRound = '';
+    let fmLastSweepAt = 0;
 
     const fmTick = async () => {
       const sb = getDmSupabase();
@@ -1383,17 +1384,92 @@ async function startServer() {
           }
         }
 
-        if (
-          board.phase === 'DRAWN' &&
-          board.result_fruit_id &&
-          fmResolvedRound !== board.round_id
-        ) {
-          fmResolvedRound = String(board.round_id);
-          await sb.rpc('fm_resolve_bets', {
+        if (board.result_fruit_id && fmResolvedRound !== String(board.round_id)) {
+          // Resolve in any phase, not only DRAWN: a restart between phases
+          // must not strand the round's bets. Retry until the RPC succeeds.
+          const { error: resolveErr } = await sb.rpc('fm_resolve_bets', {
             p_round_id: board.round_id,
             p_result_fruit_id: board.result_fruit_id,
             p_voided: false,
           });
+          if (!resolveErr) fmResolvedRound = String(board.round_id);
+        }
+
+        // Reconciliation sweep: resolve ACCEPTED leftovers of finished rounds
+        // against the recorded results, refund old orphans, and tidy PENDING
+        // rows (refund only when the wallet debit really happened).
+        if (now - fmLastSweepAt > 5_000) {
+          fmLastSweepAt = now;
+          const finished: { roundId: string; fruitId: string }[] = (
+            Array.isArray(board.recent_results) ? board.recent_results : []
+          )
+            .map((r: { roundId?: unknown; fruitId?: unknown }) => ({
+              roundId: String(r.roundId ?? ''),
+              fruitId: String(r.fruitId ?? ''),
+            }))
+            .filter((r) => r.roundId && r.fruitId);
+          const finishedIds = new Set(finished.map((r) => r.roundId));
+          if (finished.length) {
+            const { data: leftovers } = await sb
+              .from('fruit_manor_bets')
+              .select('bet_id, round_id, fruit_id, stake, multiplier')
+              .in('round_id', finished.map((r) => r.roundId))
+              .eq('status', 'ACCEPTED')
+              .limit(50);
+            for (const b of leftovers ?? []) {
+              const result = finished.find((r) => r.roundId === b.round_id)?.fruitId;
+              if (!result) continue;
+              const won = b.fruit_id === result;
+              await sb
+                .from('fruit_manor_bets')
+                .update({
+                  status: won ? 'WON' : 'LOST',
+                  payout: won ? Number(b.stake) * Number(b.multiplier) : 0,
+                  settled_at: new Date().toISOString(),
+                })
+                .eq('bet_id', b.bet_id)
+                .eq('status', 'ACCEPTED');
+            }
+          }
+          const cutoff = new Date(now - 15 * 60_000).toISOString();
+          const { data: orphans } = await sb
+            .from('fruit_manor_bets')
+            .select('bet_id, round_id, stake')
+            .eq('status', 'ACCEPTED')
+            .lt('created_at', cutoff)
+            .limit(50);
+          for (const b of orphans ?? []) {
+            if (finishedIds.has(String(b.round_id)) || String(b.round_id) === String(board.round_id)) {
+              continue;
+            }
+            // Result no longer recorded - refund the stake (client credits it).
+            await sb
+              .from('fruit_manor_bets')
+              .update({ status: 'REFUNDED', payout: Number(b.stake), settled_at: new Date().toISOString() })
+              .eq('bet_id', b.bet_id)
+              .eq('status', 'ACCEPTED');
+          }
+          if (isUserDirectoryConfigured()) {
+            const { data: stalePending } = await sb
+              .from('fruit_manor_bets')
+              .select('bet_id, uid, stake, idempotency_key')
+              .eq('status', 'PENDING')
+              .lt('created_at', cutoff)
+              .limit(20);
+            for (const b of stalePending ?? []) {
+              const txId = String(b.idempotency_key).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120);
+              const paid = await walletDebitMatches(b.uid, txId, Number(b.stake), String(b.idempotency_key));
+              await sb
+                .from('fruit_manor_bets')
+                .update(
+                  paid
+                    ? { status: 'REFUNDED', payout: Number(b.stake), settled_at: new Date().toISOString() }
+                    : { status: 'VOIDED', settled_at: new Date().toISOString() }
+                )
+                .eq('bet_id', b.bet_id)
+                .eq('status', 'PENDING');
+            }
+          }
         }
 
         const boardKey = JSON.stringify(board);
