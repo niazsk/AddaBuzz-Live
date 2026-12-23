@@ -64,6 +64,45 @@ const PHASE_LABEL: Record<FoodFeastPublicState['phase'], string> = {
   RESULT: 'RESULT',
 };
 
+// Won payouts are queued here before the wallet write, so a closed app or a
+// failed credit can never lose a win: the idempotent key makes retries safe.
+interface FoodFeastPendingWin {
+  key: string;
+  uid: string;
+  amount: number;
+  reason: string;
+}
+const FF_PENDING_KEY = 'ff_pending_wins';
+
+function readPendingWins(): FoodFeastPendingWin[] {
+  try {
+    const raw = localStorage.getItem(FF_PENDING_KEY);
+    const list = raw ? (JSON.parse(raw) as FoodFeastPendingWin[]) : [];
+    return Array.isArray(list)
+      ? list.filter((p) => p && typeof p.key === 'string' && typeof p.uid === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePendingWins(list: FoodFeastPendingWin[]) {
+  try {
+    localStorage.setItem(FF_PENDING_KEY, JSON.stringify(list));
+  } catch {
+    /* storage full/blocked - the direct credit still runs */
+  }
+}
+
+function addPendingWin(item: FoodFeastPendingWin) {
+  const list = readPendingWins();
+  if (!list.some((p) => p.key === item.key)) writePendingWins([...list, item]);
+}
+
+function removePendingWin(key: string) {
+  writePendingWins(readPendingWins().filter((p) => p.key !== key));
+}
+
 export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
   currentUser,
   coinBalance,
@@ -136,7 +175,9 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
     [audioOn]
   );
 
-  // Settle my win exactly once per round (idempotent wallet key).
+  // Settle my win exactly once per round (idempotent wallet key). The credit
+  // is queued in localStorage first, so a closed app or a failed write can
+  // never lose it - the retry effect below finishes it later.
   useEffect(() => {
     if (!uid || !state?.mySettlement) return;
     const key = payoutKey(state.roundId, uid);
@@ -147,14 +188,44 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
     profitRef.current += total;
     setProfit(profitRef.current);
     playBeep(900);
-    void gameCoinCredit(uid, total, `Food Feast win (${state.mySettlement.foodId})`, key).catch(
-      () => {
-        settledRef.current.delete(key);
-        profitRef.current -= total;
-        setProfit(profitRef.current);
-      }
-    );
+    const reason = `Food Feast win (${state.mySettlement.foodId})`;
+    addPendingWin({ key, uid, amount: total, reason });
+    void gameCoinCredit(uid, total, reason, key)
+      .then(() => removePendingWin(key))
+      .catch(() => undefined);
   }, [uid, state?.roundId, state?.mySettlement, playBeep]);
+
+  // Reconciliation: retry queued wins on mount, on reconnect and every 15s.
+  useEffect(() => {
+    if (!uid) return;
+    let busy = false;
+    const flush = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        for (const item of readPendingWins()) {
+          if (item.uid !== uid) continue;
+          try {
+            await gameCoinCredit(uid, item.amount, item.reason, item.key);
+          } catch {
+            break;
+          }
+          removePendingWin(item.key);
+        }
+      } finally {
+        busy = false;
+      }
+    };
+    void flush();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void flush();
+    }, 15000);
+    window.addEventListener('online', flush);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', flush);
+    };
+  }, [uid]);
 
   const secondsLeft = state ? Math.max(0, Math.ceil((state.endsAt - now) / 1000)) : 0;
 

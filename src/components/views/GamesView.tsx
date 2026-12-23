@@ -54,13 +54,6 @@ export const GamesView: React.FC<GamesViewProps> = ({
 
   const instantGames: ArcadeGame[] = [
     {
-      name: 'Food Feast Arena',
-      stat: 'Shared live board · up to ×45',
-      art: <UtensilsCrossed className="relative h-5 w-5 text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />,
-      chip: 'from-rose-300 via-red-500 to-orange-600',
-      onOpen: onOpenFoodFeast,
-    },
-    {
       name: 'Coin Flip Arena',
       stat: '×1.96 payout',
       art: <Crown className="relative h-5 w-5 text-amber-950/90 drop-shadow" />,
@@ -201,6 +194,38 @@ export const GamesView: React.FC<GamesViewProps> = ({
               <ArrowRight className="h-4 w-4" />
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={onOpenFoodFeast}
+            className="group flex items-center gap-3 overflow-hidden rounded-[22px] border border-lime-300/20 bg-[linear-gradient(150deg,rgba(88,140,40,0.45),rgba(14,20,10,0.92))] p-3.5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-lime-300/45 hover:shadow-[0_22px_50px_-26px_rgba(163,230,53,0.55)] active:scale-[0.99]"
+          >
+            <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-gradient-to-br from-lime-300 via-emerald-500 to-teal-600 ring-1 ring-white/25 shadow-lg">
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 rounded-[14px] bg-gradient-to-b from-white/30 to-transparent"
+              />
+              <UtensilsCrossed className="relative h-5 w-5 text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5">
+                <span className="truncate font-display text-[14px] font-extrabold text-white">
+                  Food Feast Arena
+                </span>
+                <span className="flex shrink-0 items-center gap-1 rounded-full border border-lime-300/40 bg-lime-400/15 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-lime-200">
+                  <span className="live-dot h-1 w-1 rounded-full bg-lime-300" /> Live
+                </span>
+              </span>
+              <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-medium text-lime-100/70">
+                <span>Shared board</span>
+                <span aria-hidden="true" className="text-lime-100/40">·</span>
+                <span>Win up to ×45</span>
+              </span>
+            </span>
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-lime-300 to-emerald-500 text-emerald-950 shadow-[0_10px_22px_-10px_rgba(163,230,53,0.9)] transition-transform duration-200 group-hover:translate-x-0.5">
+              <ArrowRight className="h-4 w-4" />
+            </span>
+          </button>
         </div>
       </section>
 
@@ -212,7 +237,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
             Instant arcade
           </h2>
           <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 text-[8.5px] font-semibold uppercase tracking-wide text-slate-400">
-            7 solo rounds
+            {instantGames.length} solo rounds
           </span>
           <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-white/[0.08] to-transparent" />
         </div>
