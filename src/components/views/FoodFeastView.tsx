@@ -236,14 +236,20 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-[linear-gradient(180deg,#F2FBEC_0%,#E7F6DF_42%,#FFF7E6_100%)] text-[#123524]"
+      className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#DDF59B] text-[#1E5B33]"
       style={{ height: '100dvh' }}
     >
-      {/* Soft pastel glow */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-24 left-1/2 h-64 w-[420px] -translate-x-1/2 rounded-full bg-emerald-300/35 blur-3xl" />
-        <div className="absolute -right-20 top-40 h-56 w-56 rounded-full bg-lime-200/45 blur-3xl" />
-        <div className="absolute -left-20 top-64 h-56 w-56 rounded-full bg-amber-100/60 blur-3xl" />
+      {/* Candy orchard backdrop: bokeh dots + mint band behind the board */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_8%,#F4FFC4_0%,transparent_42%),radial-gradient(circle_at_85%_12%,#F7FFD8_0%,transparent_38%),radial-gradient(circle_at_50%_100%,#CFF7E8_0%,transparent_55%),linear-gradient(180deg,#E9FFB9_0%,#D9F7A0_38%,#C9F3DD_62%,#DBF8EF_100%)]" />
+        <div className="absolute left-[6%] top-[4%] h-5 w-5 rounded-full bg-white/60 blur-[2px]" />
+        <div className="absolute left-[24%] top-[10%] h-8 w-8 rounded-full bg-white/50 blur-[3px]" />
+        <div className="absolute right-[12%] top-[6%] h-6 w-6 rounded-full bg-white/60 blur-[2px]" />
+        <div className="absolute right-[30%] top-[16%] h-4 w-4 rounded-full bg-white/55 blur-[2px]" />
+        <div className="absolute left-[10%] top-[28%] h-7 w-7 rounded-full bg-white/45 blur-[3px]" />
+        <div className="absolute right-[8%] top-[34%] h-9 w-9 rounded-full bg-white/40 blur-[4px]" />
+        <div className="absolute bottom-[8%] left-[16%] h-6 w-6 rounded-full bg-white/50 blur-[3px]" />
+        <div className="absolute bottom-[4%] right-[20%] h-5 w-5 rounded-full bg-white/55 blur-[2px]" />
       </div>
 
       {/* Top bar */}
@@ -252,18 +258,18 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Back to games"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-emerald-900/10 bg-white/70 text-emerald-900 shadow-[0_6px_16px_-10px_rgba(16,98,60,0.5)] backdrop-blur"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-white/80 bg-gradient-to-b from-[#5FD97F] to-[#2FA85A] text-white shadow-[0_6px_14px_-6px_rgba(19,101,53,0.9)] active:scale-95"
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <span className="shrink-0 rounded-full border border-emerald-900/10 bg-white/70 px-2.5 py-1 font-mono text-[10px] font-black text-emerald-900 backdrop-blur">
-          {state?.roundId ?? 'FF-…'}
+        <span className="min-w-0 shrink truncate rounded-full border-2 border-white/70 bg-gradient-to-b from-[#F6FFD9]/90 to-[#DBF3B4]/90 px-2.5 py-1 font-mono text-[10px] font-black tracking-wide text-[#2F7D45] shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
+          Round {state?.roundId ?? '…'}
         </span>
         <span
-          className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-black tracking-wide ${
+          className={`shrink-0 rounded-full border-2 border-white/70 px-2 py-1 text-[9px] font-black tracking-wide ${
             state?.phase === 'BETTING'
-              ? 'bg-emerald-500/15 text-emerald-800 ring-1 ring-emerald-600/25'
-              : 'bg-amber-400/25 text-amber-900 ring-1 ring-amber-500/30'
+              ? 'bg-gradient-to-b from-[#E7FFD2] to-[#CFF3B0] text-[#2F7D45]'
+              : 'bg-gradient-to-b from-[#FFF0B8] to-[#FFD84D] text-[#8A5A00]'
           }`}
         >
           {state ? PHASE_LABEL[state.phase] : '…'} {state ? `${secondsLeft}s` : ''}
@@ -273,7 +279,7 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
             type="button"
             onClick={() => setShowRank(true)}
             aria-label="History and ranking"
-            className="grid h-9 w-9 place-items-center rounded-xl border border-emerald-900/10 bg-white/70 text-emerald-900 backdrop-blur"
+            className="grid h-9 w-9 place-items-center rounded-full border-2 border-white/80 bg-gradient-to-b from-[#5FD97F] to-[#2FA85A] text-white shadow-[0_6px_14px_-6px_rgba(19,101,53,0.9)] active:scale-95"
           >
             <History className="h-4 w-4" />
           </button>
@@ -282,7 +288,7 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
             onClick={() => setAudioOn((v) => !v)}
             aria-label={audioOn ? 'Mute sound' : 'Unmute sound'}
             aria-pressed={audioOn}
-            className="grid h-9 w-9 place-items-center rounded-xl border border-emerald-900/10 bg-white/70 text-emerald-900 backdrop-blur"
+            className="grid h-9 w-9 place-items-center rounded-full border-2 border-white/80 bg-gradient-to-b from-[#5FD97F] to-[#2FA85A] text-white shadow-[0_6px_14px_-6px_rgba(19,101,53,0.9)] active:scale-95"
           >
             {audioOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           </button>
@@ -290,165 +296,149 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
             type="button"
             onClick={() => setShowRules(true)}
             aria-label="Game rules"
-            className="grid h-9 w-9 place-items-center rounded-xl border border-emerald-900/10 bg-white/70 text-emerald-900 backdrop-blur"
+            className="grid h-9 w-9 place-items-center rounded-full border-2 border-white/80 bg-gradient-to-b from-[#5FD97F] to-[#2FA85A] text-white shadow-[0_6px_14px_-6px_rgba(19,101,53,0.9)] active:scale-95"
           >
             <Info className="h-4 w-4" />
           </button>
         </div>
       </div>
 
-      {/* Jackpot jar + today's profit */}
-      <div className="relative z-10 flex shrink-0 items-center gap-2 px-3 py-1">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-emerald-900/10 bg-white/70 px-2.5 py-1 backdrop-blur">
-          <span className="text-xs">🏺</span>
-          <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-emerald-900/10">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-500 transition-all"
-              style={{
-                width: `${Math.min(100, ((state?.jackpotProgress ?? 0) / (state?.jackpotTarget ?? 1000)) * 100)}%`,
-              }}
-            />
+      {/* Stage: side bubbles + dome counter + today's profit */}
+      <div className="relative z-10 flex shrink-0 items-start justify-center gap-2 px-3 pt-0.5">
+        <div className="mt-7 flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-[3px] border-white/80 bg-gradient-to-b from-[#A8EFC0] to-[#3FBF6B] text-2xl shadow-[0_8px_18px_-8px_rgba(19,101,53,0.9),inset_0_2px_0_rgba(255,255,255,0.6)]">
+          🥗
+        </div>
+        <div className="flex min-w-0 flex-col items-center">
+          <div className="h-7 w-20 rounded-t-full border-[3px] border-b-0 border-white/70 bg-gradient-to-b from-[#8FE7A6] to-[#38B061] shadow-[inset_0_2px_0_rgba(255,255,255,0.5)]" />
+          <div className="-mt-1 flex h-12 w-32 items-center justify-center rounded-2xl border-[3px] border-[#F7DD84] bg-gradient-to-b from-[#FFE98F] to-[#FFC94A] shadow-[0_10px_20px_-10px_rgba(180,120,10,0.85),inset_0_2px_0_rgba(255,255,255,0.85)]">
+            <span className="font-display text-2xl font-black text-[#7A4A0A]">{secondsLeft}</span>
           </div>
-          <span className="shrink-0 font-mono text-[9px] font-black tabular-nums text-amber-700">
-            {Math.round(state?.jackpotProgress ?? 0)}/{state?.jackpotTarget ?? 1000}
+          <span className="mt-1 rounded-full bg-white/60 px-2.5 py-0.5 text-[10px] font-black text-[#2F7D45]">
+            Today's profits {profit.toLocaleString()}
           </span>
         </div>
-        <span
-          className={`shrink-0 rounded-full px-2.5 py-1 font-mono text-[10px] font-black tabular-nums ring-1 backdrop-blur ${
-            profit >= 0
-              ? 'bg-emerald-500/15 text-emerald-800 ring-emerald-600/25'
-              : 'bg-rose-500/10 text-rose-700 ring-rose-500/25'
-          }`}
-        >
-          {profit >= 0 ? '+' : ''}
-          {profit.toLocaleString()} today
-        </span>
+        <div className="mt-7 flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-[3px] border-white/80 bg-gradient-to-b from-[#A8EFC0] to-[#3FBF6B] text-2xl shadow-[0_8px_18px_-8px_rgba(19,101,53,0.9),inset_0_2px_0_rgba(255,255,255,0.6)]">
+          🍕
+        </div>
       </div>
 
-      {/* Balance / recharge */}
-      <div className="relative z-10 flex shrink-0 items-center gap-2 px-3 py-1">
-        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-900/10 bg-white/70 px-2.5 py-1 text-[11px] font-bold text-amber-700 backdrop-blur">
-          <Coins className="h-3 w-3" />
-          <span className="font-mono tabular-nums">{coinBalance.toLocaleString()}</span>
-        </span>
-        <button
-          type="button"
-          onClick={onRecharge}
-          className="rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 px-3 py-1 text-[10px] font-extrabold text-white shadow-[0_8px_20px_-12px_rgba(16,185,129,0.9)]"
-        >
-          Recharge
-        </button>
-        <span className="ml-auto rounded-full bg-white/60 px-2.5 py-1 text-[10px] font-semibold text-emerald-900/70 backdrop-blur">
-          Pool {state ? state.poolCoins.toLocaleString() : 0}
-        </span>
+      {/* Main yellow board */}
+      <div className="relative z-10 min-h-0 flex-1 overflow-y-auto px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="relative overflow-hidden rounded-[34px] border-[3px] border-[#F7DD84] bg-gradient-to-b from-[#FFF6B8] via-[#FFED82] to-[#FFDD55] px-2.5 pb-3 pt-2.5 shadow-[0_20px_40px_-24px_rgba(160,110,10,0.9),inset_0_2px_0_rgba(255,255,255,0.9)]">
+          <div className="pointer-events-none absolute inset-0 rounded-[34px] bg-[radial-gradient(circle_at_50%_0%,rgba(255,255,255,0.8),transparent_45%),radial-gradient(circle_at_8%_90%,rgba(255,255,255,0.35),transparent_30%),radial-gradient(circle_at_92%_85%,rgba(255,255,255,0.35),transparent_30%)]" />
+
+          <div className="relative grid grid-cols-4 gap-x-1 gap-y-3">
+            {(state?.foods ?? []).map((food) => {
+              const selected = selectedFood === food.id;
+              const mine = state?.myBet?.foodId === food.id;
+              const isDrawn = state?.phase !== 'BETTING' && state?.drawnFoodId === food.id;
+              return (
+                <button
+                  key={food.id}
+                  type="button"
+                  onClick={() => setSelectedFood(food.id)}
+                  disabled={!bettingOpen || Boolean(state?.myBet)}
+                  className={`group relative flex flex-col items-center transition-transform disabled:opacity-80 ${
+                    bettingOpen && !state?.myBet ? 'active:scale-95' : ''
+                  }`}
+                  aria-pressed={selected}
+                >
+                  <span className="mb-0.5 max-w-full truncate text-[9px] font-black tracking-wide text-[#2F7D45]">
+                    {food.label}
+                  </span>
+                  <span
+                    className={`relative grid h-[50px] w-[50px] place-items-center rounded-full border-[3px] bg-white text-[26px] shadow-[0_6px_12px_-6px_rgba(120,80,0,0.55),inset_0_-3px_0_rgba(0,0,0,0.06)] ${
+                      isDrawn
+                        ? 'border-[#FFB020] ring-4 ring-[#FFD84D]'
+                        : selected
+                          ? 'border-[#38B061] ring-4 ring-[#8FE7A6]/70'
+                          : 'border-white'
+                    }`}
+                  >
+                    {food.emoji}
+                    {mine && (
+                      <span className="absolute -right-1 -top-1 rounded-full bg-[#2FA85A] px-1 text-[7px] font-black text-white shadow">
+                        YOU
+                      </span>
+                    )}
+                  </span>
+                  <span className="mt-0.5 text-[8.5px] font-black text-[#F97316]">
+                    win {food.multiplier}X
+                  </span>
+                </button>
+              );
+            })}
+            {!state && (
+              <div className="col-span-4 flex items-center justify-center py-10 text-[#2F7D45]/50">
+                <Loader2 className="h-5 w-5 animate-spin" />
+              </div>
+            )}
+          </div>
+
+          {state?.myBet && (
+            <p className="relative mt-2 rounded-xl border border-[#38B061]/40 bg-white/70 px-2.5 py-1.5 text-[10.5px] font-semibold text-[#1E6B3C]">
+              Your bet: {state.myBet.stake.toLocaleString()} Coins on {state.myBet.foodId} this round.
+            </p>
+          )}
+          {error && (
+            <p className="relative mt-2 rounded-xl border border-rose-400/40 bg-white/80 px-2.5 py-1.5 text-[10.5px] font-semibold text-rose-600">
+              {error}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* History strip */}
-      <div className="relative z-10 flex shrink-0 items-center gap-1 overflow-x-auto px-3 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {state?.history.length ? (
-          state.history.map((h) => {
-            const food = state.foods.find((f) => f.id === h.foodId);
-            return (
-              <span
-                key={h.roundId + h.at}
-                className="shrink-0 rounded-full border border-emerald-900/10 bg-white/70 px-1.5 py-0.5 text-[10px] font-bold text-emerald-900 backdrop-blur"
-                title={`${h.roundId}: ${food?.label ?? h.foodId}`}
-              >
-                {food?.emoji ?? '🍽'} ×{food?.multiplier ?? ''}
-              </span>
-            );
-          })
-        ) : (
-          <span className="text-[10px] text-emerald-900/50">No rounds yet</span>
-        )}
-      </div>
-
-      {/* Board */}
-      <div className="relative z-10 min-h-0 flex-1 overflow-y-auto px-3 py-2">
-        {/* Salad / Pizza side badges */}
-        <div className="pointer-events-none absolute right-2 top-1 flex flex-col gap-1.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full border border-emerald-900/10 bg-white/70 text-base shadow-sm backdrop-blur">
-            🥗
+      <div className="relative z-10 flex shrink-0 items-center gap-1 px-3 pb-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-full border-2 border-white/80 bg-gradient-to-b from-white/95 to-[#F3FBE4] px-2 py-1 shadow-[0_6px_14px_-10px_rgba(19,101,53,0.7)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <span className="shrink-0 rounded-full bg-[#FFB020] px-1.5 py-0.5 text-[7px] font-black text-white">
+            NEW
           </span>
-          <span className="flex h-9 w-9 items-center justify-center rounded-full border border-emerald-900/10 bg-white/70 text-base shadow-sm backdrop-blur">
-            🍕
-          </span>
-        </div>
-
-        <div className="grid grid-cols-4 gap-1.5">
-          {(state?.foods ?? []).map((food) => {
-            const selected = selectedFood === food.id;
-            const mine = state?.myBet?.foodId === food.id;
-            const isDrawn = state?.phase !== 'BETTING' && state?.drawnFoodId === food.id;
-            return (
-              <button
-                key={food.id}
-                type="button"
-                onClick={() => setSelectedFood(food.id)}
-                disabled={!bettingOpen || Boolean(state?.myBet)}
-                className={`relative flex flex-col items-center rounded-2xl border px-1 py-2.5 transition-all disabled:opacity-80 ${
-                  isDrawn
-                    ? 'border-amber-400 bg-amber-100 shadow-[0_10px_26px_-12px_rgba(245,158,11,0.8)]'
-                    : selected
-                      ? 'border-emerald-500 bg-white shadow-[0_10px_26px_-14px_rgba(16,185,129,0.8)]'
-                      : 'border-emerald-900/10 bg-white/60 backdrop-blur'
-                }`}
-                aria-pressed={selected}
-              >
-                <span className="text-2xl leading-none drop-shadow-sm">{food.emoji}</span>
-                <span className="mt-1 text-[9px] font-bold text-emerald-900/80">{food.label}</span>
+          {state?.history.length ? (
+            state.history.map((h) => {
+              const food = state.foods.find((f) => f.id === h.foodId);
+              return (
                 <span
-                  className="text-[9px] font-black tabular-nums"
-                  style={{ color: food.accentHex }}
+                  key={h.roundId + h.at}
+                  className="shrink-0 text-[13px] leading-none"
+                  title={`${h.roundId}: ${food?.label ?? h.foodId}`}
                 >
-                  ×{food.multiplier}
+                  {food?.emoji ?? '🍽'}
                 </span>
-                {mine && (
-                  <span className="absolute -top-1 right-1 rounded-full bg-emerald-500 px-1 text-[7px] font-black text-white">
-                    YOU
-                  </span>
-                )}
-              </button>
-            );
-          })}
-          {!state && (
-            <div className="col-span-4 flex items-center justify-center py-10 text-emerald-900/40">
-              <Loader2 className="h-5 w-5 animate-spin" />
-            </div>
+              );
+            })
+          ) : (
+            <span className="text-[10px] font-semibold text-[#2F7D45]/60">No rounds yet</span>
           )}
         </div>
-
-        {state?.myBet && (
-          <p className="mt-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-[10.5px] font-semibold text-emerald-800">
-            Your bet: {state.myBet.stake.toLocaleString()} Coins on {state.myBet.foodId} this round.
-          </p>
-        )}
-        {error && (
-          <p className="mt-2 rounded-xl border border-rose-400/30 bg-rose-500/10 px-2.5 py-1.5 text-[10.5px] text-rose-700">
-            {error}
-          </p>
-        )}
+        <span className="grid h-7 w-9 shrink-0 place-items-center rounded-full border-2 border-white/80 bg-gradient-to-b from-[#FFE98F] to-[#FFC94A] text-[12px] text-[#8A5A00] shadow-[0_6px_14px_-10px_rgba(180,120,10,0.9)]">
+          ⇄
+        </span>
       </div>
 
       {/* Pinned bet controls */}
-      <div className="relative z-10 shrink-0 border-t border-emerald-900/10 bg-white/75 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl">
-        <div className="flex items-center justify-between gap-1.5">
+      <div className="relative z-10 shrink-0 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-0.5">
+        {/* Chips */}
+        <div className="flex items-center justify-between gap-2">
           {FOOD_FEAST_CHIPS.map((c) => (
             <button
               key={c}
               type="button"
               onClick={() => setChip(c)}
               aria-pressed={chip === c}
-              className={`flex-1 rounded-full px-1 py-1.5 font-mono text-[10px] font-black tabular-nums transition-all ${
+              className={`relative flex-1 rounded-2xl border-[3px] px-1 py-2 font-mono text-[13px] font-black tabular-nums transition-all active:scale-95 ${
                 chip === c
-                  ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white ring-2 ring-emerald-300/60'
-                  : 'border border-emerald-900/10 bg-white text-emerald-900/70'
+                  ? 'border-[#FFE98F] bg-gradient-to-b from-[#FFD84D] to-[#FFB020] text-white shadow-[0_8px_16px_-8px_rgba(180,120,10,0.9),inset_0_2px_0_rgba(255,255,255,0.7)]'
+                  : 'border-white/70 bg-gradient-to-b from-[#5FD97F] to-[#2FA85A] text-white shadow-[0_6px_14px_-8px_rgba(19,101,53,0.9),inset_0_2px_0_rgba(255,255,255,0.45)]'
               }`}
             >
-              {c >= 1000 ? `${c / 1000}K` : c}
+              {c >= 1000 ? `${c / 1000}` : c}
+              {c >= 1000 ? 'K' : ''}
             </button>
           ))}
         </div>
+
+        {/* BET */}
         <button
           type="button"
           onClick={() => void handleBet()}
@@ -459,7 +449,7 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
             state.phase !== 'BETTING' ||
             Boolean(state?.myBet)
           }
-          className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 text-sm font-extrabold text-white shadow-[0_12px_28px_-14px_rgba(16,185,129,0.9)] disabled:opacity-45"
+          className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-[3px] border-white/70 bg-gradient-to-b from-[#5FD97F] via-[#3FBF6B] to-[#2FA85A] text-sm font-extrabold text-white shadow-[0_14px_28px_-14px_rgba(19,101,53,0.95),inset_0_2px_0_rgba(255,255,255,0.45)] disabled:opacity-45"
         >
           {busy ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -469,70 +459,118 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
             `BET ${chip.toLocaleString()}${selectedFood ? ` on ${selectedFood}` : ''}`
           )}
         </button>
+
+        {/* Balance bar */}
+        <div className="mt-2 flex items-center gap-2 rounded-full border-2 border-white/70 bg-gradient-to-b from-[#4CCB74] to-[#239B4F] py-1 pl-1.5 pr-1 shadow-[inset_0_2px_0_rgba(255,255,255,0.35)]">
+          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/25 text-amber-200">
+            <Coins className="h-3.5 w-3.5" />
+          </span>
+          <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-black tabular-nums text-white">
+            {coinBalance.toLocaleString()}
+          </span>
+          <button
+            type="button"
+            onClick={onRecharge}
+            className="shrink-0 rounded-full border-2 border-[#FFE98F] bg-gradient-to-b from-[#FFD84D] to-[#FFB020] px-3 py-1 text-[10px] font-extrabold text-[#7A4A0A] shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] active:scale-95"
+          >
+            Recharge
+          </button>
+        </div>
+
+        {/* Jackpot jar + pool */}
+        <div className="mt-1.5 flex items-center gap-2 px-1">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-white/80 bg-gradient-to-b from-[#FFE98F] to-[#FFC94A] text-[13px] shadow-[0_4px_10px_-6px_rgba(180,120,10,0.9)]">
+            🏺
+          </span>
+          <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-white/60">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#FFB020] to-[#FFD84D] transition-all"
+              style={{
+                width: `${Math.min(100, ((state?.jackpotProgress ?? 0) / (state?.jackpotTarget ?? 1000)) * 100)}%`,
+              }}
+            />
+          </div>
+          <span className="shrink-0 font-mono text-[9px] font-black tabular-nums text-[#2F7D45]">
+            {Math.round(state?.jackpotProgress ?? 0)}/{state?.jackpotTarget ?? 1000}
+          </span>
+          <span className="shrink-0 rounded-full bg-white/60 px-2 py-0.5 text-[9px] font-bold text-[#2F7D45]">
+            Pool {state ? state.poolCoins.toLocaleString() : 0}
+          </span>
+        </div>
+
+        {/* Winner ticker */}
+        <div className="mt-1.5 flex items-center gap-1.5 rounded-full border-2 border-white/80 bg-gradient-to-b from-[#FFE98F] to-[#FFC94A] px-2.5 py-1 text-[10px] font-bold text-[#7A4A0A] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
+          <span className="shrink-0">📢</span>
+          <span className="min-w-0 truncate">
+            {topThree[0]
+              ? `@${topThree[0].uid.slice(0, 6)}… won ${topThree[0].payout.toLocaleString()} Coins`
+              : 'Feeling lucky? Pick a food and press BET'}
+          </span>
+        </div>
       </div>
 
       {/* DRAWING / RESULT overlay */}
       {overlayOpen && drawnFood && (
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-[#0B2A1B]/55 p-6 backdrop-blur-sm">
-          <div className="w-full max-w-[320px] rounded-3xl border border-white/50 bg-white/90 p-5 text-center shadow-[0_30px_70px_-30px_rgba(6,78,59,0.7)] backdrop-blur-xl">
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-700">
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-[#0B2A1B]/45 p-6 backdrop-blur-sm">
+          <div className="w-full max-w-[320px] rounded-[30px] border-[3px] border-[#F7DD84] bg-gradient-to-b from-[#FFFDF2] to-[#FFF3C9] p-5 text-center shadow-[0_30px_70px_-30px_rgba(6,78,59,0.7)]">
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#2F7D45]">
               {state?.phase === 'DRAWING' ? 'Drawing winner' : `Round ${state?.roundId}`}
             </p>
-            <div className="mt-3 text-6xl leading-none">{drawnFood.emoji}</div>
-            <p className="mt-2 text-sm font-extrabold text-emerald-950">{drawnFood.label}</p>
-            <p className="text-[11px] font-black" style={{ color: drawnFood.accentHex }}>
-              ×{drawnFood.multiplier}
-            </p>
-            <p className="mt-1 font-mono text-[10px] text-emerald-900/60">
+            <div className="mx-auto mt-3 grid h-20 w-20 place-items-center rounded-full border-[3px] border-white bg-white text-5xl leading-none shadow-[0_10px_22px_-12px_rgba(120,80,0,0.6)]">
+              {drawnFood.emoji}
+            </div>
+            <p className="mt-2 text-sm font-extrabold text-[#1E6B3C]">{drawnFood.label}</p>
+            <p className="text-[11px] font-black text-[#F97316]">×{drawnFood.multiplier}</p>
+            <p className="mt-1 font-mono text-[10px] text-[#2F7D45]/60">
               {state?.phase === 'DRAWING' ? `Next round in ${secondsLeft}s` : 'Settling…'}
             </p>
 
             {/* Jackpot jar */}
-            <div className="mt-3 flex items-center gap-1.5 rounded-full bg-emerald-950/[0.06] px-2.5 py-1">
+            <div className="mt-3 flex items-center gap-1.5 rounded-full bg-[#2F7D45]/[0.08] px-2.5 py-1">
               <span className="text-xs">🏺</span>
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-emerald-950/10">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#2F7D45]/15">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-500"
+                  className="h-full rounded-full bg-gradient-to-r from-[#FFB020] to-[#FFD84D]"
                   style={{
                     width: `${Math.min(100, ((state?.jackpotProgress ?? 0) / (state?.jackpotTarget ?? 1000)) * 100)}%`,
                   }}
                 />
               </div>
-              <span className="font-mono text-[9px] font-black text-amber-700">
+              <span className="font-mono text-[9px] font-black text-[#B45309]">
                 {Math.round(state?.jackpotProgress ?? 0)}/{state?.jackpotTarget ?? 1000}
               </span>
             </div>
 
             {state?.mySettlement ? (
-              <p className="mt-3 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-xs font-bold text-emerald-800">
+              <p className="mt-3 rounded-xl border border-[#38B061]/40 bg-[#38B061]/10 px-3 py-2 text-xs font-bold text-[#1E6B3C]">
                 <Trophy className="mr-1 inline h-3.5 w-3.5" />
                 You won {(state.mySettlement.payout + state.mySettlement.jackpot).toLocaleString()} Coins
                 {state.mySettlement.jackpot > 0 ? ' (JACKPOT!)' : ''}
               </p>
             ) : (
-              <p className="mt-3 text-[11px] text-emerald-900/60">
+              <p className="mt-3 text-[11px] text-[#2F7D45]/60">
                 {state?.myBet ? 'Better luck next round!' : 'Next round starts shortly.'}
               </p>
             )}
 
             {/* Winner ticker + top 3 */}
-            <div className="mt-3 overflow-hidden rounded-xl bg-emerald-950/[0.05] px-2 py-1.5">
-              <p className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-emerald-800">
-                <Crown className="h-3 w-3 text-amber-500" /> Top winners
+            <div className="mt-3 overflow-hidden rounded-xl bg-[#2F7D45]/[0.07] px-2 py-1.5 text-left">
+              <p className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-[#2F7D45]">
+                <Crown className="h-3 w-3 text-[#FFB020]" /> Top winners
               </p>
               {topThree.length === 0 ? (
-                <p className="mt-0.5 text-[10px] text-emerald-900/50">No winners yet this round.</p>
+                <p className="mt-0.5 text-[10px] text-[#2F7D45]/50">No winners yet this round.</p>
               ) : (
                 <ol className="mt-0.5 space-y-0.5">
                   {topThree.map((w, i) => (
                     <li
                       key={`${w.uid}-${w.roundId}-${i}`}
-                      className="flex items-center justify-between gap-2 text-[10px] font-semibold text-emerald-900/80"
+                      className="flex items-center justify-between gap-2 text-[10px] font-semibold text-[#1E6B3C]/80"
                     >
                       <span className="truncate">
                         #{i + 1} @{w.uid.slice(0, 6)}…
                       </span>
-                      <span className="shrink-0 font-mono font-black text-amber-700">
+                      <span className="shrink-0 font-mono font-black text-[#B45309]">
                         +{w.payout.toLocaleString()}
                       </span>
                     </li>
@@ -548,7 +586,7 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
       {showRules && (
         <div className="absolute inset-0 z-[60] flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm" onClick={() => setShowRules(false)}>
           <div
-            className="w-full max-w-md rounded-t-3xl bg-[#FBFEF8] p-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] text-emerald-950 shadow-2xl"
+            className="w-full max-w-md rounded-t-[30px] border-t-[3px] border-[#F7DD84] bg-[#FFFBE8] p-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] text-[#1E6B3C] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -557,12 +595,12 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
                 type="button"
                 onClick={() => setShowRules(false)}
                 aria-label="Close rules"
-                className="grid h-8 w-8 place-items-center rounded-lg text-emerald-900/60 hover:bg-emerald-900/5"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[#2F7D45]/60 hover:bg-[#2F7D45]/5"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <ul className="mt-3 space-y-1.5 text-[12px] leading-relaxed text-emerald-900/80">
+            <ul className="mt-3 space-y-1.5 text-[12px] leading-relaxed text-[#1E6B3C]/80">
               <li>• Pick a food and a chip (1K / 5K / 10K / 50K), then press BET.</li>
               <li>• If your food is drawn you win stake × multiplier (×4.5 to ×45).</li>
               <li>• One bet per player per round; each food returns ~89.5% over time.</li>
@@ -577,7 +615,7 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
       {showRank && (
         <div className="absolute inset-0 z-[60] flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm" onClick={() => setShowRank(false)}>
           <div
-            className="w-full max-w-md rounded-t-3xl bg-[#FBFEF8] p-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] text-emerald-950 shadow-2xl"
+            className="w-full max-w-md rounded-t-[30px] border-t-[3px] border-[#F7DD84] bg-[#FFFBE8] p-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] text-[#1E6B3C] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -586,13 +624,13 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
                 type="button"
                 onClick={() => setShowRank(false)}
                 aria-label="Close ranking"
-                className="grid h-8 w-8 place-items-center rounded-lg text-emerald-900/60 hover:bg-emerald-900/5"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[#2F7D45]/60 hover:bg-[#2F7D45]/5"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <p className="mt-3 text-[10px] font-black uppercase tracking-wider text-emerald-800">
+            <p className="mt-3 text-[10px] font-black uppercase tracking-wider text-[#2F7D45]">
               Recent draws
             </p>
             <div className="mt-1 flex flex-wrap gap-1">
@@ -602,33 +640,33 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
                   return (
                     <span
                       key={h.roundId + h.at}
-                      className="rounded-full bg-emerald-950/[0.06] px-2 py-0.5 text-[10px] font-bold"
+                      className="rounded-full bg-[#2F7D45]/[0.08] px-2 py-0.5 text-[10px] font-bold"
                     >
                       {food?.emoji ?? '🍽'} {h.roundId}
                     </span>
                   );
                 })
               ) : (
-                <span className="text-[11px] text-emerald-900/50">No draws yet.</span>
+                <span className="text-[11px] text-[#2F7D45]/50">No draws yet.</span>
               )}
             </div>
 
-            <p className="mt-4 text-[10px] font-black uppercase tracking-wider text-emerald-800">
+            <p className="mt-4 text-[10px] font-black uppercase tracking-wider text-[#2F7D45]">
               Top winners
             </p>
             <ol className="mt-1 space-y-1">
               {topThree.length === 0 ? (
-                <li className="text-[11px] text-emerald-900/50">No winners yet.</li>
+                <li className="text-[11px] text-[#2F7D45]/50">No winners yet.</li>
               ) : (
                 topThree.map((w, i) => (
                   <li
                     key={`${w.uid}-${w.roundId}-${i}`}
-                    className="flex items-center justify-between gap-2 rounded-lg bg-emerald-950/[0.04] px-2 py-1 text-[11px] font-semibold"
+                    className="flex items-center justify-between gap-2 rounded-lg bg-[#2F7D45]/[0.06] px-2 py-1 text-[11px] font-semibold"
                   >
                     <span className="truncate">
                       #{i + 1} @{w.uid.slice(0, 8)}… · {w.roundId}
                     </span>
-                    <span className="shrink-0 font-mono font-black text-amber-700">
+                    <span className="shrink-0 font-mono font-black text-[#B45309]">
                       +{w.payout.toLocaleString()}
                     </span>
                   </li>
