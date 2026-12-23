@@ -128,9 +128,9 @@ export function qualifiesForJackpot(
   return betFoodId === drawnFoodId && betFoodId === 'meat' && stake >= JACKPOT_MIN_BET;
 }
 
-/** Wallet idempotency keys (debited once, paid at most once per round). */
-export function betLockKey(roundId: string, uid: string): string {
-  return `gameRound_${roundId}_${uid}`;
+/** Wallet idempotency keys (debited once per item, paid once per round). */
+export function betLockKey(roundId: string, uid: string, foodId: string): string {
+  return `gameRound_${roundId}_${uid}_${foodId}`;
 }
 export function payoutKey(roundId: string, uid: string): string {
   return `gameRound_${roundId}_${uid}_win`;

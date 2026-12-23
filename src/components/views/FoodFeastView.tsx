@@ -53,8 +53,8 @@ interface FoodFeastPublicState {
   history: Array<{ roundId: string; foodId: string; at: number }>;
   topWinners: Array<{ uid: string; payout: number; roundId: string }>;
   players: number;
-  myBet: { foodId: string; stake: number } | null;
-  mySettlement: FoodFeastSettlementView | null;
+  myBets: { foodId: string; stake: number }[];
+  mySettlements: FoodFeastSettlementView[];
   foods: FoodFeastFoodView[];
 }
 
@@ -175,25 +175,26 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
     [audioOn]
   );
 
-  // Settle my win exactly once per round (idempotent wallet key). The credit
-  // is queued in localStorage first, so a closed app or a failed write can
-  // never lose it - the retry effect below finishes it later.
+  // Settle my wins exactly once per round (idempotent wallet key). All item
+  // settlements of the round are paid in one aggregate credit. The credit is
+  // queued in localStorage first, so a closed app or a failed write can never
+  // lose it - the retry effect below finishes it later.
   useEffect(() => {
-    if (!uid || !state?.mySettlement) return;
+    if (!uid || !state?.mySettlements.length) return;
     const key = payoutKey(state.roundId, uid);
     if (settledRef.current.has(key)) return;
-    const total = state.mySettlement.payout + state.mySettlement.jackpot;
+    const total = state.mySettlements.reduce((sum, s) => sum + s.payout + s.jackpot, 0);
     if (total <= 0) return;
     settledRef.current.add(key);
     profitRef.current += total;
     setProfit(profitRef.current);
     playBeep(900);
-    const reason = `Food Feast win (${state.mySettlement.foodId})`;
+    const reason = `Food Feast win (${state.mySettlements.map((s) => s.foodId).join(', ')})`;
     addPendingWin({ key, uid, amount: total, reason });
     void gameCoinCredit(uid, total, reason, key)
       .then(() => removePendingWin(key))
       .catch(() => undefined);
-  }, [uid, state?.roundId, state?.mySettlement, playBeep]);
+  }, [uid, state?.roundId, state?.mySettlements, playBeep]);
 
   // Reconciliation: retry queued wins on mount, on reconnect and every 15s.
   useEffect(() => {
@@ -242,8 +243,8 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
       return;
     }
     if (isOffline || busy || !state || state.phase !== 'BETTING' || !selectedFood) return;
-    if (state.myBet) {
-      setError('You already bet in this round.');
+    if (state.myBets.some((b) => b.foodId === selectedFood)) {
+      setError('You already bet on this food - pick another.');
       return;
     }
     if (coinBalance < chip) {
@@ -251,7 +252,7 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
       return;
     }
     const roundId = state.roundId;
-    const betKey = betLockKey(roundId, currentUser.uid);
+    const betKey = betLockKey(roundId, currentUser.uid, selectedFood);
     setBusy(true);
     setError(null);
     try {
@@ -401,16 +402,16 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
           <div className="relative grid grid-cols-4 gap-x-1 gap-y-3">
             {(state?.foods ?? []).map((food) => {
               const selected = selectedFood === food.id;
-              const mine = state?.myBet?.foodId === food.id;
+              const mine = state?.myBets.some((b) => b.foodId === food.id) ?? false;
               const isDrawn = state?.phase !== 'BETTING' && state?.drawnFoodId === food.id;
               return (
                 <button
                   key={food.id}
                   type="button"
                   onClick={() => setSelectedFood(food.id)}
-                  disabled={!bettingOpen || Boolean(state?.myBet)}
+                  disabled={!bettingOpen || mine}
                   className={`group relative flex flex-col items-center transition-transform disabled:opacity-80 ${
-                    bettingOpen && !state?.myBet ? 'active:scale-95' : ''
+                    bettingOpen && !mine ? 'active:scale-95' : ''
                   }`}
                   aria-pressed={selected}
                 >
@@ -446,11 +447,11 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
             )}
           </div>
 
-          {state?.myBet && (
+          {state?.myBets.length ? (
             <p className="relative mt-2 rounded-xl border border-[#38B061]/40 bg-white/70 px-2.5 py-1.5 text-[10.5px] font-semibold text-[#1E6B3C]">
-              Your bet: {state.myBet.stake.toLocaleString()} Coins on {state.myBet.foodId} this round.
+              Your bets: {state.myBets.map((b) => `${b.stake.toLocaleString()} on ${b.foodId}`).join(' · ')}
             </p>
-          )}
+          ) : null}
           {error && (
             <p className="relative mt-2 rounded-xl border border-rose-400/40 bg-white/80 px-2.5 py-1.5 text-[10.5px] font-semibold text-rose-600">
               {error}
@@ -518,14 +519,15 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
             isOffline ||
             !state ||
             state.phase !== 'BETTING' ||
-            Boolean(state?.myBet)
+            !selectedFood ||
+            state.myBets.some((b) => b.foodId === selectedFood)
           }
           className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-[3px] border-white/70 bg-gradient-to-b from-[#5FD97F] via-[#3FBF6B] to-[#2FA85A] text-sm font-extrabold text-white shadow-[0_14px_28px_-14px_rgba(19,101,53,0.95),inset_0_2px_0_rgba(255,255,255,0.45)] disabled:opacity-45"
         >
           {busy ? (
             <Loader2 className="h-4 w-4 animate-spin" />
-          ) : state?.myBet ? (
-            'Bet placed - next round in a moment'
+          ) : selectedFood && state?.myBets.some((b) => b.foodId === selectedFood) ? (
+            'Bet placed - pick another food'
           ) : (
             `BET ${chip.toLocaleString()}${selectedFood ? ` on ${selectedFood}` : ''}`
           )}
@@ -612,15 +614,19 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
               </span>
             </div>
 
-            {state?.mySettlement ? (
+            {state?.mySettlements.length ? (
               <p className="mt-3 rounded-xl border border-[#38B061]/40 bg-[#38B061]/10 px-3 py-2 text-xs font-bold text-[#1E6B3C]">
                 <Trophy className="mr-1 inline h-3.5 w-3.5" />
-                You won {(state.mySettlement.payout + state.mySettlement.jackpot).toLocaleString()} Coins
-                {state.mySettlement.jackpot > 0 ? ' (JACKPOT!)' : ''}
+                You won{' '}
+                {state.mySettlements
+                  .reduce((sum, s) => sum + s.payout + s.jackpot, 0)
+                  .toLocaleString()}{' '}
+                Coins
+                {state.mySettlements.some((s) => s.jackpot > 0) ? ' (JACKPOT!)' : ''}
               </p>
             ) : (
               <p className="mt-3 text-[11px] text-[#2F7D45]/60">
-                {state?.myBet ? 'Better luck next round!' : 'Next round starts shortly.'}
+                {state?.myBets.length ? 'Better luck next round!' : 'Next round starts shortly.'}
               </p>
             )}
 

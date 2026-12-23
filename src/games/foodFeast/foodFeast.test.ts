@@ -58,7 +58,7 @@ test('round engine: phases advance and settlements are computed once', () => {
   let state = createInitialState(t0);
   assert.equal(state.phase, 'BETTING');
 
-  const bet = { uid: 'u1', foodId: 'tomato', stake: 1000, betKey: betLockKey(state.roundId, 'u1') };
+  const bet = { uid: 'u1', foodId: 'tomato', stake: 1000, betKey: betLockKey(state.roundId, 'u1', 'tomato') };
   const placed = placeBet(state, bet);
   assert.ok(placed.ok);
   state = placed.state;
@@ -68,12 +68,27 @@ test('round engine: phases advance and settlements are computed once', () => {
   assert.ok(again.ok);
   assert.equal(again.state.bets.length, 1);
 
-  // One bet per user per round.
-  const second = placeBet(state, { ...bet, betKey: betLockKey(state.roundId, 'u2'), uid: 'u2' });
+  // Multi-item: the same user may bet every other food too.
+  const second = placeBet(state, {
+    ...bet,
+    foodId: 'meat',
+    betKey: betLockKey(state.roundId, 'u1', 'meat'),
+  });
   assert.ok(second.ok);
   state = second.state;
-  const dup = placeBet(state, { ...bet, betKey: 'other', foodId: 'meat' });
+
+  // One bet per food per user.
+  const dup = placeBet(state, { ...bet, betKey: 'other', foodId: 'tomato' });
   assert.equal(dup.ok, false);
+
+  // Another user joins the tomato side.
+  const u2 = placeBet(state, {
+    ...bet,
+    uid: 'u2',
+    betKey: betLockKey(state.roundId, 'u2', 'tomato'),
+  });
+  assert.ok(u2.ok);
+  state = u2.state;
 
   // BETTING -> DRAWING (roll 0 draws the first food).
   state = tickRound(state, t0 + PHASE_MS.BETTING + 1, 0);
@@ -85,8 +100,8 @@ test('round engine: phases advance and settlements are computed once', () => {
   assert.equal(state.phase, 'RESULT');
   assert.equal(state.settlements.length, 2);
   const mine = state.settlements.find((s) => s.uid === 'u1')!;
-  // The round cap is 60% of the pool (two 1,000 stakes = 2,000 -> 1,200).
-  assert.equal(mine.payout, Math.min(1000 * FOOD_BY_ID.get('tomato')!.multiplier, roundPayoutCap(2000)));
+  // The round cap is 60% of the pool (three 1,000 stakes = 3,000 -> 1,800).
+  assert.equal(mine.payout, Math.min(1000 * FOOD_BY_ID.get('tomato')!.multiplier, roundPayoutCap(3000)));
   assert.ok(state.jackpotProgress >= 0);
 
   // RESULT -> next round keeps history and clears bets.
@@ -105,8 +120,10 @@ test('public state hides other players and exposes my settlement', () => {
   state = tickRound(state, state.endsAt + 1);
   const view = publicState(state, 'u1');
   assert.equal(view.players, 0);
-  assert.equal(view.myBet, null);
+  assert.deepEqual(view.myBets, []);
+  assert.deepEqual(view.mySettlements, []);
   assert.equal(view.drawnFoodId, state.drawnFoodId);
   assert.equal(typeof payoutKey('FF-1', 'u1'), 'string');
   assert.match(payoutKey('FF-1', 'u1'), /^gameRound_FF-1_u1_win$/);
+  assert.equal(betLockKey('FF-1', 'u1', 'tomato'), 'gameRound_FF-1_u1_tomato');
 });

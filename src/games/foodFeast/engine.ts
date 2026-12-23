@@ -102,8 +102,8 @@ export function placeBet(state: FoodFeastState, bet: FoodFeastBet): PlaceBetResu
     // Idempotent: the wallet was already debited for this key.
     return { ok: true, state, reason: '' };
   }
-  if (state.bets.some((b) => b.uid === bet.uid)) {
-    return { ok: false, state, reason: 'One bet per round - wait for the next round.' };
+  if (state.bets.some((b) => b.uid === bet.uid && b.foodId === bet.foodId)) {
+    return { ok: false, state, reason: 'You already bet on this food - pick another.' };
   }
   const next: FoodFeastState = {
     ...state,
@@ -190,7 +190,8 @@ export function tickRound(state: FoodFeastState, nowMs: number, rollUnit?: numbe
 
 /** Public snapshot (bets of other users are never exposed). */
 export function publicState(state: FoodFeastState, uid?: string) {
-  const mine = uid ? state.bets.find((b) => b.uid === uid) : undefined;
+  const mine = uid ? state.bets.filter((b) => b.uid === uid) : [];
+  const mySettlements = uid ? state.settlements.filter((s) => s.uid === uid) : [];
   return {
     roundId: state.roundId,
     phase: state.phase,
@@ -202,11 +203,8 @@ export function publicState(state: FoodFeastState, uid?: string) {
     history: state.history,
     topWinners: state.topWinners,
     players: state.bets.length,
-    myBet: mine ? { foodId: mine.foodId, stake: mine.stake } : null,
-    mySettlement:
-      state.phase === 'RESULT'
-        ? state.settlements.find((s) => s.uid === uid) ?? null
-        : null,
+    myBets: mine.map((b) => ({ foodId: b.foodId, stake: b.stake })),
+    mySettlements: state.phase === 'RESULT' ? mySettlements : [],
     foods: FOOD_FEAST_FOODS.map((f) => ({
       id: f.id,
       label: f.label,
