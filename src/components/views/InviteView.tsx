@@ -12,8 +12,11 @@ export const InviteView: React.FC<InviteViewProps> = ({ currentUser, onBack }) =
   const [copied, setCopied] = useState(false);
   const inviteCode = currentUser?.platformId ?? '';
   // Always share the public web URL: inside the Android app window.location
-  // is the local appassets origin, which nobody else can open.
-  const inviteUrl = `${PUBLIC_WEB_URL}/?ref=${inviteCode}&download=apk`;
+  // is the local appassets origin, which nobody else can open. Without a
+  // referral code the canonical URL alone is the fallback (it opens the app).
+  const inviteUrl = inviteCode
+    ? `${PUBLIC_WEB_URL}/?ref=${inviteCode}&download=apk`
+    : PUBLIC_WEB_URL;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(inviteUrl);
