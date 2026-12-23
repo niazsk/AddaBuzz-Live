@@ -1380,6 +1380,33 @@ export function subscribeRoomDetails(
   };
 }
 
+/** The caller's own LIVE room (public or private), if any - one per host. */
+export async function findMyLiveRoomDoc(uid: string): Promise<string | null> {
+  if (!uid) return null;
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, 'liveRooms'),
+        where('hostUid', '==', uid),
+        where('status', '==', 'LIVE'),
+        limit(10)
+      )
+    );
+    // Same liveness rule as Home: a stale room without a recent heartbeat
+    // must not block the host forever.
+    const HEARTBEAT_WINDOW_MS = 5 * 60 * 1000;
+    const now = Date.now();
+    const fresh = snap.docs.find((d) => {
+      const ms = d.data().updatedAt?.toMillis?.();
+      return typeof ms === 'number' && now - ms < HEARTBEAT_WINDOW_MS;
+    });
+    return fresh ? fresh.id : null;
+  } catch {
+    // Index/offline failure: the guard simply does not apply this time.
+    return null;
+  }
+}
+
 export async function createLiveRoomDoc(
   host: UserProfile,
   payload: CreateLiveRoomPayload

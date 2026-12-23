@@ -48,6 +48,7 @@ import {
   deleteRoomMessageDoc,
   endLiveRoomDoc,
   fetchUserProfile,
+  findMyLiveRoomDoc,
   isAdminBootstrapEmail,
   leaveRoomSeatDoc,
   isBdAgentProfile,
@@ -1131,12 +1132,15 @@ export default function App() {
       activeRoomDoc.status === 'LIVE'
         ? activeRoomDoc
         : undefined);
-    if (existing) {
+    // The listed rooms miss private or heartbeat-stale rooms: query the
+    // caller's own LIVE room so Go Live never creates a second one.
+    const existingId = existing?.roomId ?? (await findMyLiveRoomDoc(me.uid));
+    if (existingId) {
       setGoLiveOpen(false);
-      setActiveRoomId(existing.roomId);
+      await openRoom(existingId);
       pushToast(
         'You are already live',
-        `Reopening "${existing.title}" instead of creating a second room.`,
+        'Reopening your live room instead of creating a second one.',
         'warning'
       );
       return true;
@@ -1144,7 +1148,7 @@ export default function App() {
     try {
       const roomId = await createLiveRoomDoc(me, payload);
       setGoLiveOpen(false);
-      setActiveRoomId(roomId);
+      await openRoom(roomId);
       pushToast('Live room created', payload.title, 'success');
       return true;
     } catch (err) {
@@ -1186,6 +1190,35 @@ export default function App() {
       }
     }
     setActiveRoomId(null);
+  };
+
+  /**
+   * Open a live room as the single active room. A user is never in two rooms
+   * at once: switching releases the stage seat held in the previous room, and
+   * the host of a live room must end it before joining another one.
+   */
+  const openRoom = async (roomId: string) => {
+    const target = roomId.trim();
+    if (!target || target === activeRoomId) return;
+    const me = currentUser;
+    if (me && activeRoom) {
+      if (activeRoom.hostUid === me.uid && activeRoom.status === 'LIVE') {
+        pushToast(
+          'You are still live',
+          'End your live room before joining another one.',
+          'warning'
+        );
+        return;
+      }
+      const seatPool = activeSeats.length > 0 ? activeSeats : activeRoom.seats;
+      const mySeat = seatPool.find(
+        (s) => s.status === 'OCCUPIED' && s.occupantUid === me.uid
+      );
+      if (mySeat) {
+        await leaveRoomSeatDoc(activeRoom.roomId, mySeat.seatNumber).catch(() => undefined);
+      }
+    }
+    setActiveRoomId(target);
   };
 
   /** Guest changes seats: release the old seat, then take the chosen one. */
@@ -1429,6 +1462,17 @@ export default function App() {
   const handleRequestSeat = async (roomId: string, seatNumber: number) => {
     const me = requireSignedIn();
     if (!me) return;
+    // One stage at a time: a member who hosts a LIVE room elsewhere cannot
+    // take a guest seat in another room (they must end their own first).
+    const hostedRoomId = await findMyLiveRoomDoc(me.uid);
+    if (hostedRoomId && hostedRoomId !== roomId) {
+      pushToast(
+        'You are live in another room',
+        'End your live room before taking a seat here.',
+        'warning'
+      );
+      return;
+    }
     try {
       const result = await requestRoomSeatDoc(roomId, me, seatNumber, {
         isAdmin: isAdminUser,
@@ -2354,7 +2398,7 @@ export default function App() {
           reports={reports}
           promotions={promotions}
           onOpenUserProfile={(u) => setInspectedUser(u)}
-          onWatchRoom={(roomId) => setActiveRoomId(roomId)}
+          onWatchRoom={(roomId) => void openRoom(roomId)}
           onResolveReport={async (reportId) => {
             await resolveReportDoc(reportId);
           }}
@@ -2414,7 +2458,7 @@ export default function App() {
               selectedMode={selectedMode}
               onSelectMode={setSelectedMode}
               blockedUids={blockedUids}
-              onJoinRoom={(r) => setActiveRoomId(r.roomId)}
+              onJoinRoom={(r) => void openRoom(r.roomId)}
               onOpenUserProfile={(u) => setInspectedUser(u)}
               onOpenNotifications={() => setNotificationsOpen(true)}
               onOpenGoLive={() => {
@@ -2451,7 +2495,7 @@ export default function App() {
               onInviteToLive={handleInviteToLive}
               onStartDirectMessage={handleStartDirectMessage}
               onOpenUserProfile={(u) => setInspectedUser(u)}
-              onJoinRoom={(r) => setActiveRoomId(r.roomId)}
+              onJoinRoom={(r) => void openRoom(r.roomId)}
             />
           )}
 
@@ -2864,7 +2908,7 @@ export default function App() {
               reports={reports}
               promotions={promotions}
               onOpenUserProfile={(u) => setInspectedUser(u)}
-              onWatchRoom={(roomId) => setActiveRoomId(roomId)}
+              onWatchRoom={(roomId) => void openRoom(roomId)}
               onResolveReport={async (reportId) => {
                 await resolveReportDoc(reportId);
               }}
