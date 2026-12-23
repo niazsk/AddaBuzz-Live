@@ -7,6 +7,7 @@ import { classifySyncError } from '../../lib/sync';
 import {
   confirmGfBet,
   createGfBetIntent,
+  getGfUncreditedBets,
   markGfCredit,
   refundGfBet,
   GfBet,
@@ -192,6 +193,7 @@ export class GfBoardEngine {
 
     this.timer = window.setInterval(() => this.tick(), 400);
     void this.processPending();
+    void this.reconcileUncreditedBets();
   }
 
   private key(name: string): string {
@@ -403,9 +405,9 @@ export class GfBoardEngine {
           continue;
         }
 
-        const shouldWin = bet.status === 'WON' || bet.seat === winner;
+        const shouldWin = bet.status === 'WON';
         if (shouldWin) {
-          const payout = bet.status === 'WON' ? bet.payout : Math.floor((bet.stake * 298) / 100);
+          const payout = bet.payout > 0 ? bet.payout : Math.floor((bet.stake * 298) / 100);
           const key = `gf-w-${bet.betId}`;
           this.creditOrQueue(
             bet.betId,
@@ -506,6 +508,49 @@ export class GfBoardEngine {
       }
     } finally {
       this.pendingBusy = false;
+    }
+  }
+
+  /**
+   * Wins/refunds are credited by the client, so an early exit (app closed,
+   * another device, cleared storage) could strand them. On every mount, pull
+   * this account's WON/REFUNDED bets with no credit ref and pay them with the
+   * same idempotent keys the settle loop uses - never twice, never lost.
+   */
+  private async reconcileUncreditedBets() {
+    try {
+      const list = await getGfUncreditedBets();
+      if (this.destroyed || !list.length) return;
+      for (const b of list) {
+        const key = b.status === 'WON' ? `gf-w-${b.betId}` : `gf-r-${b.betId}`;
+        const amount =
+          b.status === 'WON'
+            ? b.payout > 0
+              ? b.payout
+              : Math.floor((b.stake * 298) / 100)
+            : b.stake;
+        if (amount <= 0) continue;
+        this.creditOrQueue(
+          b.betId,
+          amount,
+          `Golden Flower ${b.status === 'WON' ? 'win' : 'refund'} ${b.roundId} (reconcile)`,
+          key
+        );
+        this.recordHistory({
+          historyId: randId('GF-H-'),
+          roundId: b.roundId,
+          seat: b.seat,
+          stake: b.stake,
+          outcome: b.status === 'WON' ? 'WIN' : 'REFUND',
+          payout: amount,
+          txRef: key,
+          at: Date.now(),
+        });
+        this.markSettled(b.betId);
+      }
+      this.emit();
+    } catch {
+      // Offline or API down - the next mount retries.
     }
   }
 

@@ -234,6 +234,12 @@ export async function getGfBets(roundId: string): Promise<GfBet[]> {
   return (bets ?? []).map(mapBet);
 }
 
+/** This account's WON/REFUNDED bets that still have no wallet credit ref. */
+export async function getGfUncreditedBets(): Promise<GfBet[]> {
+  const { bets } = await gfFetch<{ bets: BetRow[] }>('/api/golden-flower/bets/uncredited');
+  return (bets ?? []).map(mapBet);
+}
+
 export async function getGfConfig(): Promise<GfRemoteConfig> {
   const { config } = await gfFetch<{ config: GfRemoteConfig }>('/api/golden-flower/config');
   return config ?? { enabled: true, openMs: 20000 };

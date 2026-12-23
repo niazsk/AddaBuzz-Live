@@ -1775,6 +1775,7 @@ async function startServer() {
     let gfConfigPolledAt = 0;
     let gfBetsPolledAt = 0;
     let gfBetsRound = '';
+    let gfLastSweepAt = 0;
 
     const gfTick = async () => {
       const sb = getDmSupabase();
@@ -1898,17 +1899,92 @@ async function startServer() {
           }
         }
 
-        if (
-          board.phase === 'DRAWN' &&
-          board.winner_seat !== null &&
-          gfResolvedRound !== board.round_id
-        ) {
-          gfResolvedRound = String(board.round_id);
-          await sb.rpc('gf_resolve_bets', {
+        if (board.winner_seat !== null && gfResolvedRound !== String(board.round_id)) {
+          // Resolve in any phase and retry until it succeeds: a restart
+          // between DRAWN and resolve must not strand the round's bets.
+          const { error: resolveErr } = await sb.rpc('gf_resolve_bets', {
             p_round_id: board.round_id,
             p_winner_seat: board.winner_seat,
             p_voided: false,
           });
+          if (!resolveErr) gfResolvedRound = String(board.round_id);
+        }
+
+        // Reconciliation sweep: resolve ACCEPTED leftovers of finished rounds
+        // against the recorded winners, refund old orphans, and tidy PENDING
+        // rows (refund only when the wallet debit really happened).
+        if (now - gfLastSweepAt > 5_000) {
+          gfLastSweepAt = now;
+          const finished: { roundId: string; seat: number }[] = (
+            Array.isArray(board.recent_results) ? board.recent_results : []
+          )
+            .map((r: { roundId?: unknown; seat?: unknown }) => ({
+              roundId: String(r.roundId ?? ''),
+              seat: Number(r.seat ?? -1),
+            }))
+            .filter((r) => r.roundId && r.seat >= 0);
+          const finishedIds = new Set(finished.map((r) => r.roundId));
+          if (finished.length) {
+            const { data: leftovers } = await sb
+              .from('golden_flower_bets')
+              .select('bet_id, round_id, seat, stake')
+              .in('round_id', finished.map((r) => r.roundId))
+              .eq('status', 'ACCEPTED')
+              .limit(50);
+            for (const b of leftovers ?? []) {
+              const winnerSeat = finished.find((r) => r.roundId === b.round_id)?.seat;
+              if (winnerSeat === undefined) continue;
+              const won = Number(b.seat) === winnerSeat;
+              await sb
+                .from('golden_flower_bets')
+                .update({
+                  status: won ? 'WON' : 'LOST',
+                  payout: won ? Math.floor((Number(b.stake) * 298) / 100) : 0,
+                  settled_at: new Date().toISOString(),
+                })
+                .eq('bet_id', b.bet_id)
+                .eq('status', 'ACCEPTED');
+            }
+          }
+          const cutoff = new Date(now - 15 * 60_000).toISOString();
+          const { data: orphans } = await sb
+            .from('golden_flower_bets')
+            .select('bet_id, round_id, stake')
+            .eq('status', 'ACCEPTED')
+            .lt('created_at', cutoff)
+            .limit(50);
+          for (const b of orphans ?? []) {
+            if (finishedIds.has(String(b.round_id)) || String(b.round_id) === String(board.round_id)) {
+              continue;
+            }
+            // Result no longer recorded - refund the stake (client credits it).
+            await sb
+              .from('golden_flower_bets')
+              .update({ status: 'REFUNDED', payout: Number(b.stake), settled_at: new Date().toISOString() })
+              .eq('bet_id', b.bet_id)
+              .eq('status', 'ACCEPTED');
+          }
+          if (isUserDirectoryConfigured()) {
+            const { data: stalePending } = await sb
+              .from('golden_flower_bets')
+              .select('bet_id, uid, stake, idempotency_key')
+              .eq('status', 'PENDING')
+              .lt('created_at', cutoff)
+              .limit(20);
+            for (const b of stalePending ?? []) {
+              const txId = String(b.idempotency_key).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120);
+              const paid = await walletDebitMatches(b.uid, txId, Number(b.stake), String(b.idempotency_key));
+              await sb
+                .from('golden_flower_bets')
+                .update(
+                  paid
+                    ? { status: 'REFUNDED', payout: Number(b.stake), settled_at: new Date().toISOString() }
+                    : { status: 'VOIDED', settled_at: new Date().toISOString() }
+                )
+                .eq('bet_id', b.bet_id)
+                .eq('status', 'PENDING');
+            }
+          }
         }
 
         const boardKey = JSON.stringify(board);
@@ -1990,6 +2066,28 @@ async function startServer() {
         return;
       }
       res.json({ bets: gfBetsApiCache.set({ roundId, rows: data ?? [] }).rows });
+    });
+
+    app.get('/api/golden-flower/bets/uncredited', async (req, res) => {
+      const uid = await requireDmUid(req, res);
+      if (!uid) return;
+      const sb = getDmSupabase();
+      if (!sb) return dmUnavailable(res);
+      // Wins/refunds are credited by the client; this lets any device finish
+      // credits that an earlier session left behind.
+      const { data, error } = await sb
+        .from('golden_flower_bets')
+        .select(GF_BET_COLUMNS)
+        .eq('uid', uid)
+        .in('status', ['WON', 'REFUNDED'])
+        .is('credit_ref', null)
+        .order('created_at')
+        .limit(50);
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+      res.json({ bets: data ?? [] });
     });
 
     app.get('/api/golden-flower/config', async (req, res) => {
