@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -100,23 +101,23 @@ public class MainActivity extends android.app.Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
 
-        // Android 15+ draws every app edge-to-edge (targetSdk 35), so the
-        // window now covers the status bar, navigation bar and display cutout.
         // Inset a FrameLayout AROUND the WebView - never the WebView itself:
-        // WebView padding shifts Chromium's painting but not its layout or
-        // touch hit-testing, and recent WebView builds ignore it for painting
-        // altogether (header under the status bar, bottom nav under the
-        // system bar). Older Android versions already fit the window between
-        // the bars, so they are left untouched to avoid double padding.
+        // WebView padding shifts Chromium's paint but not its layout or touch
+        // hit-testing, and recent WebView builds ignore it for painting.
+        // The listener receives only the insets left AFTER the decor view has
+        // applied its own fitsSystemWindows padding: on a normal window those
+        // are zero (adds nothing, no double padding), while on Android 15+
+        // edge-to-edge OR OEM translucent/overlapping status bars (MIUI etc.)
+        // they are the real bar insets and the container clears them.
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
+                applyEdgeInsets(view, insets);
+                return insets;
+            }
+        });
+        root.requestApplyInsets();
         if (Build.VERSION.SDK_INT >= 35) {
-            root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
-                @Override
-                public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
-                    applyEdgeInsets(view, insets);
-                    return WindowInsets.CONSUMED;
-                }
-            });
-            root.requestApplyInsets();
             // Device fallback: a few OEM builds skip the first dispatch on
             // attach, so re-read the root insets once it is attached/laid out.
             root.post(new Runnable() {
@@ -129,6 +130,20 @@ public class MainActivity extends android.app.Activity {
                 }
             });
         }
+        // Geometry-based fallback for OEM builds (e.g. MIUI translucent status
+        // bars on Android 10-14) that paint the system bars over the window
+        // without delivering usable insets to the view listener. Runs once
+        // after first layout; on normal windows the root already sits between
+        // the bars, so it adds nothing.
+        root.getViewTreeObserver().addOnGlobalLayoutListener(
+                new ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override
+                    public void onGlobalLayout() {
+                        if (root.getWidth() == 0 || root.getHeight() == 0) return;
+                        root.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                        ensureRootClearOfSystemBars(root);
+                    }
+                });
 
         // 3. Force a fresh page every cold start: drop WebView + service-worker
         // caches so an updated bundled build is not shadowed by an old cached copy.
@@ -143,33 +158,101 @@ public class MainActivity extends android.app.Activity {
     }
 
     /**
-     * Pad the container (not the WebView) by the system bars, display cutout
-     * and IME so page headers clear the status bar and fixed bottom bars clear
-     * the navigation / gesture area on edge-to-edge devices.
+     * Pad the container (not the WebView) by the insets actually delivered to
+     * it, so page headers clear the status bar and fixed bottom bars clear the
+     * navigation / gesture area on every device - Android 15+ edge-to-edge and
+     * OEM translucent status bars alike.
      */
     private static void applyEdgeInsets(View view, WindowInsets insets) {
-        if (Build.VERSION.SDK_INT < 35 || insets == null) {
+        if (insets == null) {
             return;
         }
-        Insets safe = insets.getInsets(
-                WindowInsets.Type.systemBars()
-                        | WindowInsets.Type.displayCutout()
-                        | WindowInsets.Type.ime());
-        int left = safe.left;
-        int top = safe.top;
-        int right = safe.right;
-        int bottom = safe.bottom;
-        // Device-specific fallback: an all-zero inset set on an edge-to-edge
-        // window means the OEM never dispatched real insets. This activity is
-        // portrait-only and never enters immersive mode, so the framework bar
-        // dimensions are a safe minimum clearance.
-        if (left == 0 && top == 0 && right == 0 && bottom == 0) {
+        int left;
+        int top;
+        int right;
+        int bottom;
+        if (Build.VERSION.SDK_INT >= 30) {
+            Insets safe = insets.getInsets(
+                    WindowInsets.Type.systemBars()
+                            | WindowInsets.Type.displayCutout()
+                            | WindowInsets.Type.ime());
+            left = safe.left;
+            top = safe.top;
+            right = safe.right;
+            bottom = safe.bottom;
+        } else {
+            // API 26-29: legacy system window insets (status bar, nav bar,
+            // and any OEM translucent/overlay status bar).
+            left = insets.getSystemWindowInsetLeft();
+            top = insets.getSystemWindowInsetTop();
+            right = insets.getSystemWindowInsetRight();
+            bottom = insets.getSystemWindowInsetBottom();
+        }
+        // Device-specific fallback only for guaranteed edge-to-edge windows
+        // (API 35+): an all-zero inset set means the OEM never dispatched real
+        // insets. This activity is portrait-only and never enters immersive
+        // mode, so the framework bar dimensions are safe minimum clearance.
+        if (Build.VERSION.SDK_INT >= 35
+                && left == 0 && top == 0 && right == 0 && bottom == 0) {
             top = frameworkDimen(view, "status_bar_height");
             bottom = frameworkDimen(view, "navigation_bar_height");
         }
         if (view.getPaddingLeft() != left || view.getPaddingTop() != top
                 || view.getPaddingRight() != right || view.getPaddingBottom() != bottom) {
             view.setPadding(left, top, right, bottom);
+        }
+    }
+
+    /**
+     * Last-resort device fallback: compare the root's actual on-screen bounds
+     * with the window's system-bar insets. If an OEM overlays the status bar /
+     * navigation bar without dispatching insets to the listener, pad the
+     * container by the shortfall. On normal windows the root already clears
+     * the bars, so no padding is added (never double-pads).
+     */
+    private static void ensureRootClearOfSystemBars(View root) {
+        WindowInsets insets = root.getRootWindowInsets();
+        if (insets == null) {
+            return;
+        }
+        int left;
+        int top;
+        int right;
+        int bottom;
+        if (Build.VERSION.SDK_INT >= 30) {
+            Insets bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            left = bars.left;
+            top = bars.top;
+            right = bars.right;
+            bottom = bars.bottom;
+        } else {
+            left = insets.getSystemWindowInsetLeft();
+            top = insets.getSystemWindowInsetTop();
+            right = insets.getSystemWindowInsetRight();
+            bottom = insets.getSystemWindowInsetBottom();
+        }
+        if (left == 0 && top == 0 && right == 0 && bottom == 0) {
+            if (Build.VERSION.SDK_INT < 35) {
+                return;
+            }
+            top = frameworkDimen(root, "status_bar_height");
+            bottom = frameworkDimen(root, "navigation_bar_height");
+        }
+        int[] pos = new int[2];
+        root.getLocationOnScreen(pos);
+        android.util.DisplayMetrics dm = root.getResources().getDisplayMetrics();
+        int needLeft = Math.max(0, left - pos[0]);
+        int needTop = Math.max(0, top - pos[1]);
+        int needBottom = Math.max(0, bottom - (dm.heightPixels - (pos[1] + root.getHeight())));
+        int needRight = Math.max(0, right - (dm.widthPixels - (pos[0] + root.getWidth())));
+        int padLeft = Math.max(root.getPaddingLeft(), needLeft);
+        int padTop = Math.max(root.getPaddingTop(), needTop);
+        int padBottom = Math.max(root.getPaddingBottom(), needBottom);
+        int padRight = Math.max(root.getPaddingRight(), needRight);
+        if (padLeft != root.getPaddingLeft() || padTop != root.getPaddingTop()
+                || padBottom != root.getPaddingBottom() || padRight != root.getPaddingRight()) {
+            root.setPadding(padLeft, padTop, padRight, padBottom);
         }
     }
 
