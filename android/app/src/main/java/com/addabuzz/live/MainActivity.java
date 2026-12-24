@@ -44,6 +44,10 @@ public class MainActivity extends android.app.Activity {
     private static final String THEME_BG = "#08090E";
     private static final String APK_UPDATE_URL =
             "https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk";
+    // Secondary host: github.com/.../raw redirects to the same file. Used when
+    // raw.githubusercontent.com is unreachable on the device network.
+    private static final String APK_UPDATE_URL_FALLBACK =
+            "https://github.com/niazsk/AddaBuzz-Live/raw/refs/heads/main/public/addabuzz-live.apk";
     private static final int REQUEST_FILE_CHOOSER = 43;
 
     private WebView web;
@@ -229,6 +233,24 @@ public class MainActivity extends android.app.Activity {
             }
 
             @Override
+            public boolean onJsAlert(WebView view, String url, final String message,
+                                     final android.webkit.JsResult result) {
+                // WebView silently drops alert() by default; show it so the
+                // in-app Update instructions are actually visible (MIUI etc.).
+                new android.app.AlertDialog.Builder(MainActivity.this)
+                        .setMessage(message)
+                        .setPositiveButton("OK", new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                result.confirm();
+                            }
+                        })
+                        .setCancelable(true)
+                        .show();
+                return true;
+            }
+
+            @Override
             public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback,
                                              FileChooserParams fileChooserParams) {
                 if (pendingFileChooser != null) {
@@ -288,61 +310,158 @@ public class MainActivity extends android.app.Activity {
 
     private void startApkUpdate() {
         if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-            Toast.makeText(this, "Allow installs from AddaBuzz, then tap Update again", Toast.LENGTH_LONG).show();
-            try {
-                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + getPackageName())));
-            } catch (Exception ignored) {
-            }
+            Toast.makeText(this,
+                    "Allow \"Install unknown apps\" for AddaBuzz, then tap Update again",
+                    Toast.LENGTH_LONG).show();
+            openUnknownSourcesSettings();
             return;
         }
         Toast.makeText(this, "Downloading update from GitHub...", Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() {
             @Override
             public void run() {
-                try {
-                    File dir = new File(getCacheDir(), "apk");
-                    if (!dir.exists() && !dir.mkdirs()) {
-                        throw new java.io.IOException("Cannot create cache dir");
+                File out = new File(new File(getCacheDir(), "apk"), "addabuzz-live.apk");
+                Exception lastError = null;
+                // Try the raw CDN first, then the github.com redirect host.
+                for (String base : new String[]{APK_UPDATE_URL, APK_UPDATE_URL_FALLBACK}) {
+                    try {
+                        downloadApk(base, out);
+                        final File downloaded = out;
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (isDowngradeOrSameVersion(downloaded)) {
+                                    Toast.makeText(MainActivity.this,
+                                            "You are already on the latest version",
+                                            Toast.LENGTH_LONG).show();
+                                    return;
+                                }
+                                launchInstaller(downloaded);
+                            }
+                        });
+                        return;
+                    } catch (Exception e) {
+                        lastError = e;
                     }
-                    File out = new File(dir, "addabuzz-live.apk");
-                    HttpURLConnection conn = (HttpURLConnection) new URL(
-                            APK_UPDATE_URL + "?t=" + System.currentTimeMillis()).openConnection();
-                    conn.setConnectTimeout(20000);
-                    conn.setReadTimeout(120000);
-                    conn.setInstanceFollowRedirects(true);
-                    conn.connect();
-                    int code = conn.getResponseCode();
-                    if (code != HttpURLConnection.HTTP_OK) {
-                        throw new java.io.IOException("HTTP " + code);
-                    }
-                    try (InputStream in = conn.getInputStream();
-                         FileOutputStream fos = new FileOutputStream(out)) {
-                        byte[] buf = new byte[64 * 1024];
-                        int n;
-                        while ((n = in.read(buf)) > 0) {
-                            fos.write(buf, 0, n);
-                        }
-                    } finally {
-                        conn.disconnect();
-                    }
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            launchInstaller(new File(new File(getCacheDir(), "apk"), "addabuzz-live.apk"));
-                        }
-                    });
-                } catch (final Exception e) {
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            Toast.makeText(MainActivity.this,
-                                    "Update download failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                        }
-                    });
                 }
+                final Exception error = lastError;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        Toast.makeText(MainActivity.this,
+                                "Download failed (" + error.getMessage() + "). Opening download page...",
+                                Toast.LENGTH_LONG).show();
+                        // Last resort: let the system browser download the APK
+                        // so MIUI's own download/install flow takes over.
+                        openDownloadInBrowser();
+                    }
+                });
             }
         }).start();
+    }
+
+    /**
+     * Download to a temp file and rename only on success, so a failed or
+     * truncated download is never mistaken for a complete APK.
+     */
+    private void downloadApk(String baseUrl, File out) throws Exception {
+        File dir = out.getParentFile();
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw new java.io.IOException("Cannot create cache dir");
+        }
+        File tmp = new File(dir, "addabuzz-live.apk.tmp");
+        HttpURLConnection conn = (HttpURLConnection) new URL(
+                baseUrl + (baseUrl.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis())
+                .openConnection();
+        conn.setConnectTimeout(20000);
+        conn.setReadTimeout(120000);
+        conn.setInstanceFollowRedirects(true);
+        conn.connect();
+        int code = conn.getResponseCode();
+        if (code != HttpURLConnection.HTTP_OK) {
+            conn.disconnect();
+            throw new java.io.IOException("HTTP " + code);
+        }
+        try (InputStream in = conn.getInputStream();
+             FileOutputStream fos = new FileOutputStream(tmp)) {
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                fos.write(buf, 0, n);
+            }
+        } finally {
+            conn.disconnect();
+        }
+        if (tmp.length() < 1024 * 1024) { // a real APK is ~20 MB
+            tmp.delete();
+            throw new java.io.IOException("Truncated download");
+        }
+        if (out.exists() && !out.delete()) {
+            throw new java.io.IOException("Cannot replace old APK");
+        }
+        if (!tmp.renameTo(out)) {
+            tmp.delete();
+            throw new java.io.IOException("Cannot save APK");
+        }
+    }
+
+    /**
+     * Validate the downloaded file and detect "already latest" so the installer
+     * is not opened pointlessly (MIUI silently refuses same-version installs).
+     */
+    private boolean isDowngradeOrSameVersion(File apk) {
+        try {
+            android.content.pm.PackageInfo info =
+                    getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+            if (info == null || !getPackageName().equals(info.packageName)) {
+                Toast.makeText(this, "Downloaded file is not a valid AddaBuzz APK",
+                        Toast.LENGTH_LONG).show();
+                return true;
+            }
+            android.content.pm.PackageInfo installed =
+                    getPackageManager().getPackageInfo(getPackageName(), 0);
+            return info.versionCode <= installed.versionCode;
+        } catch (Exception e) {
+            return false; // let the installer try anyway
+        }
+    }
+
+    /**
+     * Open the "install unknown apps" settings screen. MIUI and some other OEM
+     * builds do not resolve the package-specific URI, so fall back to the
+     * generic screen and finally to the main Security settings.
+     */
+    private void openUnknownSourcesSettings() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName())));
+                return;
+            } catch (Exception ignored) {
+            }
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES));
+                return;
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
+        } catch (Exception ignored) {
+            Toast.makeText(this,
+                    "Open Settings > App settings > Install unknown apps > AddaBuzz",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openDownloadInBrowser() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(APK_UPDATE_URL))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception ignored) {
+            Toast.makeText(this, "Open this link in a browser to download: " + APK_UPDATE_URL,
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private void launchInstaller(File apk) {
@@ -353,7 +472,9 @@ public class MainActivity extends android.app.Activity {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(this, "Could not open installer: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Could not open installer, opening download page...",
+                    Toast.LENGTH_LONG).show();
+            openDownloadInBrowser();
         }
     }
 

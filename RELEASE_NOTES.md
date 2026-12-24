@@ -1,13 +1,30 @@
 # AddaBuzz Live — Release Notes
 
-## v1.2.18 · versionCode 39 (current baseline)
+## v1.2.19 · versionCode 40 (current baseline)
 
 **Artifacts**
-- APK: `public/addabuzz-live.apk` · versionName `1.2.18` · versionCode `39`
-- APK SHA256: `E55A86D7F58C869E548D6207317ABC848D7C2D7E67EE9C3337CD68DE373B99E0` (21,691,341 B)
+- APK: `public/addabuzz-live.apk` · versionName `1.2.19` · versionCode `40`
+- APK SHA256: `4195CC1CA4DA92D77560DFEDF5C385F0E9BFD58FF4005678125FD410C994ECCD` (21,692,402 B)
 - Hosting: https://addabuzz-live-usa.web.app
-- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.18-main`
-- Version bumps (37 → 38 → 39) are required so MIUI's installer treats each in-app `Update` download as a real upgrade.
+- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.19-main`
+- Manual browser install: `https://github.com/niazsk/AddaBuzz-Live/raw/main/public/addabuzz-live.apk`
+- Version bumps (37 → 38 → 39 → 40) are required so MIUI's installer treats each in-app `Update` download as a real upgrade.
+
+**In-app Update hardening (MIUI)**
+- `onJsAlert` now shows a real dialog: WebView silently dropped `window.alert()`,
+  so the Update instructions were never visible on MIUI.
+- "Install unknown apps" settings now uses a fallback chain (package URI →
+  generic screen → Security settings → text hint); MIUI does not resolve the
+  `package:` URI and the old code swallowed the exception, so tapping Update
+  appeared to do nothing.
+- Download tries raw.githubusercontent.com first, then the github.com/raw
+  redirect host; writes to a temp file and renames only on success; rejects
+  truncated downloads (< 1 MB).
+- Downloaded APK is validated with `getPackageArchiveInfo` (must be
+  `com.addabuzz.live`) and same/downgrade versionCodes are reported as
+  "already latest" instead of opening a failing installer.
+- Installer or download failure now falls back to opening the download page
+  in the system browser.
 
 **Edge-to-edge shell / header & bottom-nav fix**
 - Native: the Android 15+ (`targetSdk 35`) inset padding moved off the WebView
