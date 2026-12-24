@@ -1,17 +1,17 @@
 # AddaBuzz Live — Release Notes
 
-## v1.2.16 · versionCode 37 (current baseline)
+## v1.2.17 · versionCode 38 (current baseline)
 
 **Artifacts**
-- APK: `public/addabuzz-live.apk` · versionName `1.2.16` · versionCode `37`
-- APK SHA256: `8ECA826A55E073B22D248BF033602CE0C0437646B9A467CBD5DDE8E7BAC293CE` (21,691,315 B)
+- APK: `public/addabuzz-live.apk` · versionName `1.2.17` · versionCode `38`
+- APK SHA256: `C7E95C8667B9F5AB38DE26E50142C6E0E9E337B59A6B0FDF8067AE9AE1280B8D` (21,691,323 B)
 - Hosting: https://addabuzz-live-usa.web.app
-- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.16-main-3`
-- Baseline commits: `6e2ae41` (feature), `1dcf4ed` (APK refresh), `b64a1e3` (release notes)
+- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.17-main`
+- Version bump required so MIUI's installer treats the in-app `Update` download as an upgrade (same versionCode 37 was refused).
 
 **Edge-to-edge shell / header & bottom-nav fix**
 - Native: the Android 15+ (`targetSdk 35`) inset padding moved off the WebView
-  and onto a `FrameLayout` container around it (`MainActivity.applyEdgeInsets`).
+  and onto a `FrameLayout` container around it (`MainActivity.applySafePadding`).
   WebView padding shifted Chromium paint but not layout/hit-testing and could
   be ignored for painting, leaving the header under the status bar and the
   bottom nav under the system bar.
