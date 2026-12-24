@@ -4,9 +4,9 @@
 
 **Artifacts**
 - APK: `public/addabuzz-live.apk` · versionName `1.2.16` · versionCode `37`
-- APK SHA256: `A012675651D201A27E7C900105C1B424F84C0ED5FFE3BF7927404441753A392F` (21,691,556 B)
+- APK SHA256: `AEF9F15D7BDE34EF5B4C0E856E9776476626E43664677BE63860A3ADAC608D2A` (21,691,560 B)
 - Hosting: https://addabuzz-live-usa.web.app
-- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.16-main`
+- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.16-main-2`
 - Baseline commits: `6e2ae41` (feature), `1dcf4ed` (APK refresh), `b64a1e3` (release notes)
 
 **Edge-to-edge shell / header & bottom-nav fix**

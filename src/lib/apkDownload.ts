@@ -8,7 +8,7 @@
 export const APK_VERSION = '1.2.16';
 export const APK_SIZE_LABEL = '20.68 MB';
 export const APK_DOWNLOAD_URL =
-  `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=${APK_VERSION}-main`;
+  `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=${APK_VERSION}-main-2`;
 
 /**
  * Public web origin used in share/invite links. Inside the Android WebView the
