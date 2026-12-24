@@ -152,36 +152,18 @@ public class MainActivity extends android.app.Activity {
     }
 
     /**
-     * Pad the container (not the WebView) by the SHORTFALL between the window's
-     * system-bar insets and the root's actual on-screen bounds.
+     * Pad the container (not the WebView) by the SHORTFALL between the real
+     * system-bar heights and the root's actual on-screen bounds.
      *
-     * On a normal window the DecorView already positions the root between the
-     * status and navigation bars, so the shortfall is 0 and nothing is added.
-     * On Android 15+ edge-to-edge, or OEM builds that draw translucent bars
-     * over the window, the shortfall is exactly the bar height: one owner,
-     * never double padding.
+     * Dispatched WindowInsets are unreliable on some MIUI builds (they inflate
+     * the bottom inset well beyond the physical 3-button bar, causing a large
+     * dark gap above the nav bar). The framework bar dimensions are what the
+     * system actually draws, so use those (+ display cutout) and subtract any
+     * clearance the DecorView already gave us: one owner, never double padding.
      */
     private static void applySafePadding(View root, WindowInsets insets) {
         if (insets == null || root.getWidth() == 0 || root.getHeight() == 0) {
             return; // Defer until first layout gives real bounds.
-        }
-        int left;
-        int top;
-        int right;
-        int bottom;
-        if (Build.VERSION.SDK_INT >= 30) {
-            Insets bars = insets.getInsets(
-                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            Insets ime = insets.getInsets(WindowInsets.Type.ime());
-            left = bars.left;
-            top = bars.top;
-            right = bars.right;
-            bottom = Math.max(bars.bottom, ime.bottom);
-        } else {
-            left = insets.getSystemWindowInsetLeft();
-            top = insets.getSystemWindowInsetTop();
-            right = insets.getSystemWindowInsetRight();
-            bottom = insets.getSystemWindowInsetBottom();
         }
         int[] pos = new int[2];
         root.getLocationOnScreen(pos);
@@ -189,22 +171,20 @@ public class MainActivity extends android.app.Activity {
         int screenBottomGap = dm.heightPixels - (pos[1] + root.getHeight());
         int screenRightGap = dm.widthPixels - (pos[0] + root.getWidth());
 
-        // Device fallback for OEMs (e.g. MIUI) that paint the bars over the
-        // window while reporting zero insets. This activity is portrait-only
-        // and never immersive, so a root at y=0 or touching the physical
-        // bottom proves it is under the bars.
-        if (top == 0 && pos[1] == 0) {
-            top = frameworkDimen(root, "status_bar_height");
-        }
-        if (bottom == 0 && screenBottomGap <= 0) {
-            bottom = frameworkDimen(root, "navigation_bar_height");
-        }
-        // On guaranteed edge-to-edge windows (API 35+), an all-zero inset set
-        // means the OEM never dispatched real insets.
-        if (Build.VERSION.SDK_INT >= 35
-                && left == 0 && top == 0 && right == 0 && bottom == 0) {
-            top = frameworkDimen(root, "status_bar_height");
-            bottom = frameworkDimen(root, "navigation_bar_height");
+        int left = 0;
+        int top = frameworkDimen(root, "status_bar_height");
+        int right = 0;
+        int bottom = frameworkDimen(root, "navigation_bar_height");
+        if (Build.VERSION.SDK_INT >= 30) {
+            Insets cutout = insets.getInsets(WindowInsets.Type.displayCutout());
+            top = Math.max(top, cutout.top);
+            left = Math.max(left, cutout.left);
+            right = Math.max(right, cutout.right);
+            // Gesture-only devices have navigation_bar_height == 0; leave the
+            // small gesture area clear, capped so OEM inflation is ignored.
+            if (bottom == 0) {
+                bottom = Math.min(insets.getInsets(WindowInsets.Type.systemBars()).bottom, 24);
+            }
         }
 
         int padLeft = Math.max(0, left - pos[0]);

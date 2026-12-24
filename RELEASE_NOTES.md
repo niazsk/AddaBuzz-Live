@@ -1,13 +1,13 @@
 # AddaBuzz Live — Release Notes
 
-## v1.2.17 · versionCode 38 (current baseline)
+## v1.2.18 · versionCode 39 (current baseline)
 
 **Artifacts**
-- APK: `public/addabuzz-live.apk` · versionName `1.2.17` · versionCode `38`
-- APK SHA256: `C7E95C8667B9F5AB38DE26E50142C6E0E9E337B59A6B0FDF8067AE9AE1280B8D` (21,691,323 B)
+- APK: `public/addabuzz-live.apk` · versionName `1.2.18` · versionCode `39`
+- APK SHA256: `E55A86D7F58C869E548D6207317ABC848D7C2D7E67EE9C3337CD68DE373B99E0` (21,691,341 B)
 - Hosting: https://addabuzz-live-usa.web.app
-- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.17-main`
-- Version bump required so MIUI's installer treats the in-app `Update` download as an upgrade (same versionCode 37 was refused).
+- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.18-main`
+- Version bumps (37 → 38 → 39) are required so MIUI's installer treats each in-app `Update` download as a real upgrade.
 
 **Edge-to-edge shell / header & bottom-nav fix**
 - Native: the Android 15+ (`targetSdk 35`) inset padding moved off the WebView
@@ -15,16 +15,13 @@
   WebView padding shifted Chromium paint but not layout/hit-testing and could
   be ignored for painting, leaving the header under the status bar and the
   bottom nav under the system bar.
-- Adaptive on **all** APIs (26+): the container's `OnApplyWindowInsetsListener`
-  pads by the SHORTFALL between the window's bar insets and the root's actual
-  on-screen bounds (`applySafePadding`), so a DecorView-inset window adds 0
-  (fixes the ~94dp double bottom padding seen on MIUI) while Android 15+
-  edge-to-edge and OEM translucent status bars get exactly one bar's clearance.
-- Device fallbacks: if an OEM reports zero insets while the root sits at
-  `y=0` / touching the physical bottom, `status_bar_height` +
-  `navigation_bar_height` are used as a last resort; on API 35+ an all-zero
-  inset set uses the same framework dims; `OnGlobalLayout` + `root.post` cover
-  OEMs that skip the first dispatch on attach.
+- Geometric shortfall padding on **all** APIs (26+): the target clearance uses
+  the framework's physical `status_bar_height` / `navigation_bar_height`
+  resources (+ display cutout; 24dp cap for gesture-only devices) minus any
+  clearance the DecorView already gave the root. This ignores MIUI's inflated
+  dispatched `WindowInsets` (which caused a ~78dp dark gap above the 3-button
+  nav bar) while still clearing Android 15+ edge-to-edge and translucent bars
+  exactly once — never double padding.
 - CSS: `html.in-webview` (`--safe-* = 0px`) is now the single owner contract;
   all `env(safe-area-inset-bottom)` usages moved to `var(--safe-bottom)`
   (MobileNav, main, LiveRoom, Friends, Messages, GoLive, FoodFeast, PWA sheet).
