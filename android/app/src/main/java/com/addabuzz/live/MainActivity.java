@@ -193,15 +193,20 @@ public class MainActivity extends android.app.Activity {
             }
         }
 
-        // MIUI fallback: when the system bar is visible but insets are zero,
-        // use the framework-dimensions for the expected clearance.
+        // MIUI fallback & clamp: when the system bar is visible but insets are zero,
+        // use the framework-dimensions for the expected clearance; when MIUI inflates
+        // bottom inset beyond navigation_bar_height, clamp it to prevent a tall black band.
+        int navDimen = frameworkDimen(root, "navigation_bar_height");
         if (Build.VERSION.SDK_INT >= 30 && insets != null) {
             if (top == 0 && pos[1] == 0) {
                 top = frameworkDimen(root, "status_bar_height");
             }
             if (bottom == 0 && screenBottomGap <= 0) {
-                bottom = frameworkDimen(root, "navigation_bar_height");
+                bottom = navDimen;
             }
+        }
+        if (navDimen > 0 && bottom > navDimen) {
+            bottom = navDimen;
         }
 
         // Shortfall calculation: padding = insets - clearance already given
