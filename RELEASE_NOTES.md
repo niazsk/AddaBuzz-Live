@@ -4,7 +4,7 @@
 
 **Artifacts**
 - APK: `public/addabuzz-live.apk` · versionName `1.2.16` · versionCode `37`
-- APK SHA256: `AEF9F15D7BDE34EF5B4C0E856E9776476626E43664677BE63860A3ADAC608D2A` (21,691,560 B)
+- APK SHA256: `A3BB9982CF3ABE0525A43459ED8C96C1C44D380C3A5D79AB7B8888A9B7AA2927` (21,691,549 B)
 - Hosting: https://addabuzz-live-usa.web.app
 - APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.16-main-2`
 - Baseline commits: `6e2ae41` (feature), `1dcf4ed` (APK refresh), `b64a1e3` (release notes)
@@ -25,8 +25,10 @@
   `root.getLocationOnScreen()` with `getRootWindowInsets()` and pads any
   shortfall when an OEM paints bars over the window without dispatching insets
   (adds nothing on normal windows); (2) on API 35+ an all-zero inset set falls
-  back to `android:dimen/status_bar_height` + `navigation_bar_height`; (3) a
-  `root.post` re-read covers OEMs that skip the first dispatch on attach.
+  back to `android:dimen/status_bar_height` + `navigation_bar_height`; (3) if
+  an OEM reports zero insets while the root sits at `y=0` / touches the
+  physical bottom, the same framework bar dims are applied as a last resort;
+  (4) a `root.post` re-read covers OEMs that skip the first dispatch on attach.
 - CSS: `html.in-webview` (`--safe-* = 0px`) is now the single owner contract;
   all `env(safe-area-inset-bottom)` usages moved to `var(--safe-bottom)`
   (MobileNav, main, LiveRoom, Friends, Messages, GoLive, FoodFeast, PWA sheet).

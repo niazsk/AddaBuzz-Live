@@ -232,16 +232,19 @@ public class MainActivity extends android.app.Activity {
             right = insets.getSystemWindowInsetRight();
             bottom = insets.getSystemWindowInsetBottom();
         }
-        if (left == 0 && top == 0 && right == 0 && bottom == 0) {
-            if (Build.VERSION.SDK_INT < 35) {
-                return;
-            }
-            top = frameworkDimen(root, "status_bar_height");
-            bottom = frameworkDimen(root, "navigation_bar_height");
-        }
         int[] pos = new int[2];
         root.getLocationOnScreen(pos);
         android.util.DisplayMetrics dm = root.getResources().getDisplayMetrics();
+        // Last-resort OEM case: the status/navigation bars are painted over
+        // the window but the platform reports zero insets. This activity is
+        // portrait-only and never fullscreen/immersive, so a root sitting at
+        // y=0 or reaching the physical bottom proves it is under the bars.
+        if (top == 0 && pos[1] == 0) {
+            top = frameworkDimen(root, "status_bar_height");
+        }
+        if (bottom == 0 && pos[1] + root.getHeight() >= dm.heightPixels) {
+            bottom = frameworkDimen(root, "navigation_bar_height");
+        }
         int needLeft = Math.max(0, left - pos[0]);
         int needTop = Math.max(0, top - pos[1]);
         int needBottom = Math.max(0, bottom - (dm.heightPixels - (pos[1] + root.getHeight())));
