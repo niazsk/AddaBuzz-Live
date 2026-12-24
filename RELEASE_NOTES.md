@@ -1,30 +1,33 @@
 # AddaBuzz Live — Release Notes
 
-## v1.2.19 · versionCode 40 (current baseline)
+## v1.2.20 · versionCode 41 (current baseline)
 
 **Artifacts**
-- APK: `public/addabuzz-live.apk` · versionName `1.2.19` · versionCode `40`
-- APK SHA256: `4195CC1CA4DA92D77560DFEDF5C385F0E9BFD58FF4005678125FD410C994ECCD` (21,692,402 B)
+- APK: `public/addabuzz-live.apk` · versionName `1.2.20` · versionCode `41`
+- APK SHA256: `300F6D0197F037BD740A747C183822BA136F1B7154A77222B184531BF6164434` (21,692,495 B)
 - Hosting: https://addabuzz-live-usa.web.app
-- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.19-main`
+- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.20-main`
 - Manual browser install: `https://github.com/niazsk/AddaBuzz-Live/raw/main/public/addabuzz-live.apk`
-- Version bumps (37 → 38 → 39 → 40) are required so MIUI's installer treats each in-app `Update` download as a real upgrade.
 
-**In-app Update hardening (MIUI)**
-- `onJsAlert` now shows a real dialog: WebView silently dropped `window.alert()`,
-  so the Update instructions were never visible on MIUI.
-- "Install unknown apps" settings now uses a fallback chain (package URI →
-  generic screen → Security settings → text hint); MIUI does not resolve the
-  `package:` URI and the old code swallowed the exception, so tapping Update
-  appeared to do nothing.
-- Download tries raw.githubusercontent.com first, then the github.com/raw
-  redirect host; writes to a temp file and renames only on success; rejects
-  truncated downloads (< 1 MB).
-- Downloaded APK is validated with `getPackageArchiveInfo` (must be
-  `com.addabuzz.live`) and same/downgrade versionCodes are reported as
-  "already latest" instead of opening a failing installer.
-- Installer or download failure now falls back to opening the download page
-  in the system browser.
+**MIUI bottom-bar gap fix v2**
+- Native padding now uses actual **inset values from WindowInsets**, not framework dimensions,
+  because MIUI inflates `insets.getInsets().bottom` beyond the physical 3-button nav height.
+- MIUI fallback: when the system bar is visible but insets are zero, fall back to
+  `android:dimen/navigation_bar_height` + `status_bar_height`.
+- `applySafePadding()` now uses `Insets.of(0,0,0,0)` as the zero sentinel to avoid
+  NullPointerException on older Android.
+
+**In-app Update hardening (all MIUI)**
+- `onJsAlert` shows a real dialog (WebView silently dropped `window.alert`)
+- Settings fallback chain: package URI → generic screen → Security settings → text hint
+- Dual-host download (raw.githubusercontent → github.com/raw)
+- Downloaded APK validation via `getPackageArchiveInfo` + version check
+- Installer failure opens browser as last resort
+
+**Edge-to-edge shell / header fix**
+- WebView wrapped in FrameLayout padded by system-bar insets (applySafePadding)
+- Physical bar dimensions used when Insets are zero
+- Shortfall calculation: `pad = max(0, inset - screen-clearance)`
 
 **Edge-to-edge shell / header & bottom-nav fix**
 - Native: the Android 15+ (`targetSdk 35`) inset padding moved off the WebView

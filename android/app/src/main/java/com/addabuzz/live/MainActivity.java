@@ -156,17 +156,16 @@ public class MainActivity extends android.app.Activity {
     }
 
     /**
-     * Pad the container (not the WebView) by the SHORTFALL between the real
-     * system-bar heights and the root's actual on-screen bounds.
+     * Pad the container by the actual system bar clearance needed.
      *
-     * Dispatched WindowInsets are unreliable on some MIUI builds (they inflate
-     * the bottom inset well beyond the physical 3-button bar, causing a large
-     * dark gap above the nav bar). The framework bar dimensions are what the
-     * system actually draws, so use those (+ display cutout) and subtract any
-     * clearance the DecorView already gave us: one owner, never double padding.
+     * MIUI and some other OEMs inflate WindowInsets beyond the physical
+     * bar height (e.g., reporting 78dp for a 48dp nav bar). We use the
+     * insets directly when they are non-zero (they match reality on most
+     * devices), and only use framework dimensions when MIUI skips
+     * dispatch entirely (reports zero for a visible bar).
      */
     private static void applySafePadding(View root, WindowInsets insets) {
-        if (insets == null || root.getWidth() == 0 || root.getHeight() == 0) {
+        if (root.getWidth() == 0 || root.getHeight() == 0) {
             return; // Defer until first layout gives real bounds.
         }
         int[] pos = new int[2];
@@ -175,26 +174,42 @@ public class MainActivity extends android.app.Activity {
         int screenBottomGap = dm.heightPixels - (pos[1] + root.getHeight());
         int screenRightGap = dm.widthPixels - (pos[0] + root.getWidth());
 
-        int left = 0;
-        int top = frameworkDimen(root, "status_bar_height");
-        int right = 0;
-        int bottom = frameworkDimen(root, "navigation_bar_height");
+        insets = insets != null ? insets : root.getRootWindowInsets();
+        int left = 0, top = 0, right = 0, bottom = 0;
+
         if (Build.VERSION.SDK_INT >= 30) {
-            Insets cutout = insets.getInsets(WindowInsets.Type.displayCutout());
-            top = Math.max(top, cutout.top);
-            left = Math.max(left, cutout.left);
-            right = Math.max(right, cutout.right);
-            // Gesture-only devices have navigation_bar_height == 0; leave the
-            // small gesture area clear, capped so OEM inflation is ignored.
-            if (bottom == 0) {
-                bottom = Math.min(insets.getInsets(WindowInsets.Type.systemBars()).bottom, 24);
+            Insets saf = insets != null ? insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()) : Insets.of(0, 0, 0, 0);
+            left = saf.left;
+            top = saf.top;
+            right = saf.right;
+            bottom = saf.bottom;
+        } else {
+            if (insets != null) {
+                left = insets.getSystemWindowInsetLeft();
+                top = insets.getSystemWindowInsetTop();
+                right = insets.getSystemWindowInsetRight();
+                bottom = insets.getSystemWindowInsetBottom();
             }
         }
 
+        // MIUI fallback: when the system bar is visible but insets are zero,
+        // use the framework-dimensions for the expected clearance.
+        if (Build.VERSION.SDK_INT >= 30 && insets != null) {
+            if (top == 0 && pos[1] == 0) {
+                top = frameworkDimen(root, "status_bar_height");
+            }
+            if (bottom == 0 && screenBottomGap <= 0) {
+                bottom = frameworkDimen(root, "navigation_bar_height");
+            }
+        }
+
+        // Shortfall calculation: padding = insets - clearance already given
         int padLeft = Math.max(0, left - pos[0]);
         int padTop = Math.max(0, top - pos[1]);
         int padBottom = Math.max(0, bottom - screenBottomGap);
         int padRight = Math.max(0, right - screenRightGap);
+
         if (root.getPaddingLeft() != padLeft || root.getPaddingTop() != padTop
                 || root.getPaddingBottom() != padBottom || root.getPaddingRight() != padRight) {
             root.setPadding(padLeft, padTop, padRight, padBottom);
