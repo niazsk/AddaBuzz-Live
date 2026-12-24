@@ -5722,7 +5722,6 @@ export async function takeMultiGuestReward(
     throw new Error('Multi-Guest Broad Reward is only for User / Host accounts.');
   }
   if (record.principalWithdrawn) throw new Error('This deposit is closed.');
-  if (Date.now() < record.maturesAt) throw new Error('The 15-day deposit has not matured yet.');
 
   // Tier comes from the ACCUMULATED active deposits (2L / 5L / 10L), not from
   // a single record's claim amount - the pack and the deposit tier reward are
@@ -5898,11 +5897,12 @@ export async function claimMultiGuestDailyReward(
     }
 
     const rp = rpSnap.exists() ? rpSnap.data() : {};
-    const boardSeconds = Number(rp.boardSeconds ?? 0);
+    const boardSeconds = Math.floor(Number(rp.boardSeconds ?? 0));
+    const flooredGiftDiamonds = Math.floor(giftDiamondsReceived);
     const result = multiGuestDailyEligibility({
       accumulatedDeposit,
       boardMinutes: Math.floor(boardSeconds / 60),
-      giftDiamondsReceived,
+      giftDiamondsReceived: flooredGiftDiamonds,
       // A 5-minute minimum session is proxied by at least 5 minutes on board.
       qualifiedSessions: boardSeconds >= MULTI_GUEST_MIN_SESSION_MINUTES * 60 ? 1 : 0,
     });
@@ -5924,7 +5924,7 @@ export async function claimMultiGuestDailyReward(
       tierAmount: result.tier.deposit,
       claimDiamonds,
       boardSeconds,
-      giftDiamonds: giftDiamondsReceived,
+      giftDiamonds: flooredGiftDiamonds,
       depositRecordId: record.recordId,
       createdAt: serverTimestamp(),
     });

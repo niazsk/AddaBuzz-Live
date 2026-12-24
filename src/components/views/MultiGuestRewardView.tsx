@@ -269,14 +269,10 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
           <button
             type="button"
             onClick={() => void handleTakePack(active[0])}
-            disabled={busy || now < active[0].maturesAt}
+            disabled={busy}
             className="w-full h-11 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-sm font-bold text-[#04120D] disabled:opacity-50"
           >
-            {busy
-              ? '…'
-              : now < active[0].maturesAt
-                ? `Start the pack after maturity (${Math.ceil((active[0].maturesAt - now) / 86400000)} day(s))`
-                : `Start Broad Reward pack (${MULTI_GUEST_TERM_DAYS} days)`}
+            {busy ? '…' : `Start Broad Reward pack (${MULTI_GUEST_TERM_DAYS} days)`}
           </button>
         )}
         {!locked && active.length === 0 && (
@@ -328,6 +324,11 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
               ? `Claim today (+${eligibility.claimDiamonds.toLocaleString()} 💎)`
               : 'Claim unlocks when conditions are met'}
         </button>
+        {!claimedToday && !locked && eligibility.eligible && (
+          <p className="text-[10.5px] text-amber-300/90">
+            Start a 15-day Broad Reward pack above to unlock daily claims.
+          </p>
+        )}
         {!claimedToday && eligibility.missing.length > 0 && (
           <p className="text-[10.5px] text-slate-500">Missing: {eligibility.missing.join(' · ')}</p>
         )}

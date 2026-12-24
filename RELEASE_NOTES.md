@@ -9,6 +9,10 @@
 - APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.20-main`
 - Manual browser install: `https://github.com/niazsk/AddaBuzz-Live/raw/main/public/addabuzz-live.apk`
 
+**Multi-Guest Broad Reward**
+- `takeMultiGuestReward` and `MultiGuestRewardView` now allow starting the 15-day Broad Reward pack immediately after depositing (removed the 15-day deposit maturity wait).
+- `claimMultiGuestDailyReward` floors `boardSeconds` and `giftDiamonds` to integers so Firestore rules (`is int`) validate cleanly.
+
 **MIUI bottom-bar gap fix v2**
 - Native padding now uses actual **inset values from WindowInsets**, not framework dimensions,
   because MIUI inflates `insets.getInsets().bottom` beyond the physical 3-button nav height.
