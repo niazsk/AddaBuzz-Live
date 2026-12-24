@@ -170,9 +170,15 @@ public class MainActivity extends android.app.Activity {
         }
         int[] pos = new int[2];
         root.getLocationOnScreen(pos);
-        android.util.DisplayMetrics dm = root.getResources().getDisplayMetrics();
-        int screenBottomGap = dm.heightPixels - (pos[1] + root.getHeight());
-        int screenRightGap = dm.widthPixels - (pos[0] + root.getWidth());
+        android.util.DisplayMetrics realDm = new android.util.DisplayMetrics();
+        android.view.WindowManager wm = (android.view.WindowManager) root.getContext().getSystemService(android.content.Context.WINDOW_SERVICE);
+        if (wm != null && wm.getDefaultDisplay() != null) {
+            wm.getDefaultDisplay().getRealMetrics(realDm);
+        } else {
+            realDm = root.getResources().getDisplayMetrics();
+        }
+        int screenBottomGap = realDm.heightPixels - (pos[1] + root.getHeight());
+        int screenRightGap = realDm.widthPixels - (pos[0] + root.getWidth());
 
         insets = insets != null ? insets : root.getRootWindowInsets();
         int left = 0, top = 0, right = 0, bottom = 0;
