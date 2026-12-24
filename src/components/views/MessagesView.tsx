@@ -1252,7 +1252,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
                   <form
                     onSubmit={handleSubmit}
-                    className="flex shrink-0 items-center gap-1.5 border-t border-[var(--ds-border)] bg-[var(--ds-surface-2)]/70 p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+                    className="flex shrink-0 items-center gap-1.5 border-t border-[var(--ds-border)] bg-[var(--ds-surface-2)]/70 p-2.5 pb-[max(0.625rem,var(--safe-bottom))]"
                   >
                     <input
                       ref={imageInputRef}

@@ -755,7 +755,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
             )}
           </div>
 
-          <div className="shrink-0 border-t border-white/[0.08] px-4 pb-[calc(env(safe-area-inset-bottom)+0.9rem)] pt-3 sm:px-5 sm:pb-5">
+          <div className="shrink-0 border-t border-white/[0.08] px-4 pb-[calc(var(--safe-bottom)+0.9rem)] pt-3 sm:px-5 sm:pb-5">
             {formError && (
               <p
                 role="alert"

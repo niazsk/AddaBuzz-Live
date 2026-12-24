@@ -4,10 +4,30 @@
 
 **Artifacts**
 - APK: `public/addabuzz-live.apk` · versionName `1.2.16` · versionCode `37`
-- APK SHA256: `ECE99086431ACC8DBEE409C89EF4AF64A95766D404B83818344A7D8A9CC1A4E3` (21,690,250 B)
+- APK SHA256: `64E4686B1AB484405FA420A59DEA19324A957E842921718F8E857663C0FE2144` (21,690,795 B)
 - Hosting: https://addabuzz-live-usa.web.app
 - APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.16-main`
-- Baseline commits: `6e2ae41` (feature), `1dcf4ed` (APK refresh)
+- Baseline commits: `6e2ae41` (feature), `1dcf4ed` (APK refresh), `b64a1e3` (release notes)
+
+**Edge-to-edge shell / header & bottom-nav fix**
+- Native: the Android 15+ (`targetSdk 35`) inset padding moved off the WebView
+  and onto a `FrameLayout` container around it (`MainActivity.applyEdgeInsets`
+  pads by `systemBars | displayCutout | ime`, consumes the insets, and returns
+  `WindowInsets.CONSUMED`). WebView padding shifted Chromium paint but not
+  layout/hit-testing and could be ignored for painting, leaving the header
+  under the status bar and the bottom nav under the system bar.
+- Device fallback: if an OEM build dispatches an all-zero inset set, the
+  container falls back to `android:dimen/status_bar_height` +
+  `android:dimen/navigation_bar_height`; a `root.post` re-read covers OEMs that
+  skip the first dispatch on attach. Android 14 and older keep the legacy
+  non-edge-to-edge window (no double padding).
+- CSS: `html.in-webview` (`--safe-* = 0px`) is now the single owner contract;
+  all `env(safe-area-inset-bottom)` usages moved to `var(--safe-bottom)`
+  (MobileNav, main, LiveRoom, Friends, Messages, GoLive, FoodFeast, PWA sheet).
+- Header: `MobileTopBar` clamped to `52px + --safe-top` (`flex-nowrap`,
+  `min-w-0` + truncation, compact 32px actions, `Update` label hidden below
+  380px, icon-only keeps `aria-label`); `DiscoverView` header uses the same
+  `flex-nowrap` / `min-w-0` / truncate rules.
 
 **Food Feast Arena**
 - Multi-item betting: up to all 8 items per round; per-item idempotent wallet key

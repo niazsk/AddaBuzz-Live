@@ -3075,7 +3075,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
       {/* Bottom stack: chat, controls, input — content anchors to the bottom so
           controls never drift down when the chat input opens (it overlays). */}
-      <div className={`${isSolo ? 'absolute inset-x-0 bottom-0' : `relative order-3 ${keyboardOpen ? 'h-auto' : 'h-[220px]'} min-h-0 shrink`} z-0 flex min-h-0 flex-col justify-end gap-2 bg-[linear-gradient(180deg,rgba(36,13,68,0.10)_0%,rgba(20,8,43,0.35)_45%,rgba(9,5,20,0.60)_100%)] px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur-md [mask-image:linear-gradient(to_bottom,transparent,black_22%)] sm:px-4`}>
+      <div className={`${isSolo ? 'absolute inset-x-0 bottom-0' : `relative order-3 ${keyboardOpen ? 'h-auto' : 'h-[220px]'} min-h-0 shrink`} z-0 flex min-h-0 flex-col justify-end gap-2 bg-[linear-gradient(180deg,rgba(36,13,68,0.10)_0%,rgba(20,8,43,0.35)_45%,rgba(9,5,20,0.60)_100%)] px-3 pb-[calc(var(--safe-bottom)+0.75rem)] backdrop-blur-md [mask-image:linear-gradient(to_bottom,transparent,black_22%)] sm:px-4`}>
         {/* Live game board header (solo rooms; multi-guest shows the seat strip instead) */}
         {boardTab !== 'chat' && isSolo && (
           <div className="mx-auto flex w-full max-w-md items-center justify-between pb-1">
@@ -3516,7 +3516,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       {/* Games board is its OWN layer: above the seat layer (z-10) and chat
           (z-20), with internal scrolling and a fixed share of the viewport. */}
       {boardTab !== 'chat' && !showGiftTray && (
-        <div className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-2xl px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+        <div className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-2xl px-3 pb-[calc(var(--safe-bottom)+0.75rem)]">
           <div className="gfx-sheet flex max-h-[min(480px,calc(100dvh-var(--safe-top)-1rem))] min-h-0 flex-col overflow-hidden rounded-2xl border border-violet-400/25 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
             {/* The boards were designed for a 200px dock: zoom scales the whole
                 board (wheel, text, buttons) up without overflowing the width. */}
@@ -3529,7 +3529,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
       {/* Gift / Lucky tray is its own layer, separate from the seat/chat page */}
       {!isSolo && showGiftTray && (
-        <div className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-md px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+        <div className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-md px-3 pb-[calc(var(--safe-bottom)+0.75rem)]">
           <div className="gfx-sheet flex max-h-[300px] min-h-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0D16]/95 shadow-2xl backdrop-blur-2xl">
             {giftTrayContent}
           </div>
@@ -3537,7 +3537,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       )}
 
       {viewersOpen && (
-        <div className="gfx-sheet absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-[#0F111D]/95 backdrop-blur-2xl border-t border-white/15 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] max-h-[65vh] overflow-y-auto space-y-3">
+        <div className="gfx-sheet absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-[#0F111D]/95 backdrop-blur-2xl border-t border-white/15 px-4 pt-3 pb-[calc(var(--safe-bottom)+1rem)] max-h-[65vh] overflow-y-auto space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="font-display text-sm font-bold text-white flex items-center gap-1.5">
@@ -3780,7 +3780,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
 
       {/* Live settings bottom sheet */}
       {settingsOpen && (
-        <div className="gfx-sheet absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-[#0F111D]/95 backdrop-blur-2xl border-t border-violet-500/25 px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] max-h-[62vh] overflow-y-auto space-y-2.5">
+        <div className="gfx-sheet absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-[#0F111D]/95 backdrop-blur-2xl border-t border-violet-500/25 px-3 pt-2 pb-[calc(var(--safe-bottom)+0.75rem)] max-h-[62vh] overflow-y-auto space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="font-display text-[13px] font-bold text-white flex items-center gap-1.5">

@@ -547,7 +547,7 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
       </div>
 
       {/* Pinned bet controls */}
-      <div className="relative z-10 shrink-0 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-0.5">
+      <div className="relative z-10 shrink-0 px-3 pb-[max(0.5rem,var(--safe-bottom))] pt-0.5">
         {/* Chips */}
         <div className="flex items-center justify-between gap-2">
           {FOOD_FEAST_CHIPS.map((c) => (
@@ -773,7 +773,7 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
       {showRules && (
         <div className="absolute inset-0 z-[60] flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm" onClick={() => setShowRules(false)}>
           <div
-            className="w-full max-w-md rounded-t-[30px] border-t-[3px] border-[#F7DD84] bg-[#FFFBE8] p-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] text-[#1E6B3C] shadow-2xl"
+            className="w-full max-w-md rounded-t-[30px] border-t-[3px] border-[#F7DD84] bg-[#FFFBE8] p-5 pb-[calc(var(--safe-bottom)+1rem)] text-[#1E6B3C] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -802,7 +802,7 @@ export const FoodFeastView: React.FC<FoodFeastViewProps> = ({
       {showRank && (
         <div className="absolute inset-0 z-[60] flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm" onClick={() => setShowRank(false)}>
           <div
-            className="w-full max-w-md rounded-t-[30px] border-t-[3px] border-[#F7DD84] bg-[#FFFBE8] p-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] text-[#1E6B3C] shadow-2xl"
+            className="w-full max-w-md rounded-t-[30px] border-t-[3px] border-[#F7DD84] bg-[#FFFBE8] p-5 pb-[calc(var(--safe-bottom)+1rem)] text-[#1E6B3C] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">

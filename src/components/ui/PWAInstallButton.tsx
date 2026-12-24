@@ -19,11 +19,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       : undefined;
   const inAndroidApp = Boolean(nativeUpdater?.installUpdate);
 
+  const updateTitle = inAndroidApp
+    ? 'Update AddaBuzz App (downloads the latest APK from GitHub)'
+    : 'Download Android APK (AddaBuzz Live)';
+
   // Direct APK download button for Android / Web users
   const apkDownloadButton = (
     <a
       href={APK_DOWNLOAD_URL}
       download="AddaBuzzLive.apk"
+      aria-label={updateTitle}
       onClick={(e) => {
         if (nativeUpdater?.installUpdate) {
           e.preventDefault();
@@ -36,18 +41,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       }}
       className={
         compact
-          ? 'inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600/30 to-teal-600/30 border border-emerald-400/40 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 hover:from-emerald-600/40 hover:to-teal-600/40 transition-all shadow-sm'
+          ? 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-emerald-600/30 to-teal-600/30 border border-emerald-400/40 px-2 py-1.5 text-xs font-semibold text-emerald-300 hover:from-emerald-600/40 hover:to-teal-600/40 transition-all shadow-sm min-[380px]:gap-1.5 min-[380px]:px-2.5'
           : 'w-full h-10 px-3 rounded-xl bg-gradient-to-r from-emerald-600/20 to-teal-600/20 border border-emerald-400/35 hover:from-emerald-600/30 hover:to-teal-600/30 text-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-2 transition-all shadow-sm'
       }
-      title={
-        inAndroidApp
-          ? 'Update AddaBuzz App (downloads the latest APK from GitHub)'
-          : 'Download Android APK (AddaBuzz Live)'
-      }
+      title={updateTitle}
     >
       <Download className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
       {inAndroidApp ? (
-        <span>Update</span>
+        // Icon-only under 380px so the header row never collides on narrow,
+        // high-density screens with large system fonts.
+        <span className="hidden min-[380px]:inline">Update</span>
       ) : (
         <>
           <span className={compact ? 'hidden min-[480px]:inline' : undefined}>

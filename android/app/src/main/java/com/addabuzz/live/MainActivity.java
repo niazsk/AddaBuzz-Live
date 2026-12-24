@@ -6,12 +6,16 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -21,6 +25,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
@@ -88,24 +93,41 @@ public class MainActivity extends android.app.Activity {
         setWebViewClients(loader);
         web.addJavascriptInterface(new UpdateBridge(), "AddaBuzzApp");
 
-        setContentView(web);
+        final FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor(THEME_BG));
+        root.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
 
         // Android 15+ draws every app edge-to-edge (targetSdk 35), so the
-        // WebView would otherwise sit under the status bar. Pad it by the
-        // system bars + display cutout so no page header can ever overlap the
-        // status bar, on every device. Older versions already fit the window.
+        // window now covers the status bar, navigation bar and display cutout.
+        // Inset a FrameLayout AROUND the WebView - never the WebView itself:
+        // WebView padding shifts Chromium's painting but not its layout or
+        // touch hit-testing, and recent WebView builds ignore it for painting
+        // altogether (header under the status bar, bottom nav under the
+        // system bar). Older Android versions already fit the window between
+        // the bars, so they are left untouched to avoid double padding.
         if (Build.VERSION.SDK_INT >= 35) {
-            web.setOnApplyWindowInsetsListener(new android.view.View.OnApplyWindowInsetsListener() {
+            root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
                 @Override
-                public android.view.WindowInsets onApplyWindowInsets(android.view.View view, android.view.WindowInsets insets) {
-                    android.graphics.Insets bars = insets.getInsets(
-                            android.view.WindowInsets.Type.systemBars()
-                                    | android.view.WindowInsets.Type.displayCutout());
-                    view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                    return insets;
+                public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
+                    applyEdgeInsets(view, insets);
+                    return WindowInsets.CONSUMED;
                 }
             });
-            web.requestApplyInsets();
+            root.requestApplyInsets();
+            // Device fallback: a few OEM builds skip the first dispatch on
+            // attach, so re-read the root insets once it is attached/laid out.
+            root.post(new Runnable() {
+                @Override
+                public void run() {
+                    WindowInsets current = root.getRootWindowInsets();
+                    if (current != null) {
+                        applyEdgeInsets(root, current);
+                    }
+                }
+            });
         }
 
         // 3. Force a fresh page every cold start: drop WebView + service-worker
@@ -118,6 +140,42 @@ public class MainActivity extends android.app.Activity {
             web.restoreState(savedInstanceState);
             web.loadUrl(APP_URL);
         }
+    }
+
+    /**
+     * Pad the container (not the WebView) by the system bars, display cutout
+     * and IME so page headers clear the status bar and fixed bottom bars clear
+     * the navigation / gesture area on edge-to-edge devices.
+     */
+    private static void applyEdgeInsets(View view, WindowInsets insets) {
+        if (Build.VERSION.SDK_INT < 35 || insets == null) {
+            return;
+        }
+        Insets safe = insets.getInsets(
+                WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout()
+                        | WindowInsets.Type.ime());
+        int left = safe.left;
+        int top = safe.top;
+        int right = safe.right;
+        int bottom = safe.bottom;
+        // Device-specific fallback: an all-zero inset set on an edge-to-edge
+        // window means the OEM never dispatched real insets. This activity is
+        // portrait-only and never enters immersive mode, so the framework bar
+        // dimensions are a safe minimum clearance.
+        if (left == 0 && top == 0 && right == 0 && bottom == 0) {
+            top = frameworkDimen(view, "status_bar_height");
+            bottom = frameworkDimen(view, "navigation_bar_height");
+        }
+        if (view.getPaddingLeft() != left || view.getPaddingTop() != top
+                || view.getPaddingRight() != right || view.getPaddingBottom() != bottom) {
+            view.setPadding(left, top, right, bottom);
+        }
+    }
+
+    private static int frameworkDimen(View view, String name) {
+        int id = view.getResources().getIdentifier(name, "dimen", "android");
+        return id > 0 ? view.getResources().getDimensionPixelSize(id) : 0;
     }
 
     private void setWebViewClients(final WebViewAssetLoader loader) {

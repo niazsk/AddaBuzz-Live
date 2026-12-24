@@ -538,7 +538,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
   ).size;
 
   return (
-    <div className="space-y-6 pb-[calc(4.75rem+env(safe-area-inset-bottom))]">
+    <div className="space-y-6 pb-[calc(4.75rem+var(--safe-bottom))]">
       {/* Header */}
       <div className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-gradient-to-br from-[#1B1035] via-[#160F2E] to-[#0E1430] p-5 sm:p-6">
         <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-fuchsia-500/20 blur-3xl" />
@@ -1014,7 +1014,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
       {listModal &&
         createPortal(
         <div
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-0 pb-[calc(var(--bottom-nav-height,76px)+env(safe-area-inset-bottom,0px))] backdrop-blur-sm sm:items-center sm:p-4"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-0 pb-[calc(var(--bottom-nav-height,76px)+var(--safe-bottom))] backdrop-blur-sm sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={listModal === 'followers' ? 'Followers' : 'Following'}
@@ -1041,7 +1041,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+            <div className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-[calc(var(--safe-bottom)+0.75rem)]">
               {modalUsers.length === 0 ? (
                 <p className="py-6 text-center text-xs text-slate-400">
                   {query

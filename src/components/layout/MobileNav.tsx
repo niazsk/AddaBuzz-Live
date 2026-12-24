@@ -41,29 +41,29 @@ export const MobileTopBar: React.FC<MobileNavProps> = ({
   isSignedIn = false,
 }) => {
   return (
-    <header className="lg:hidden sticky top-0 z-30 min-h-13 overflow-x-clip px-3 pt-[var(--safe-top)] sm:px-4 flex items-center justify-between gap-2 bg-[#08090E]/95 border-b border-white/[0.07] shadow-[0_16px_40px_-32px_rgba(56,189,248,0.7)]">
-      <div className="flex min-w-0 items-center gap-2">
+    <header className="lg:hidden sticky top-0 z-30 flex h-[calc(52px+var(--safe-top))] max-h-[calc(52px+var(--safe-top))] shrink-0 flex-nowrap items-center justify-between gap-1.5 overflow-x-clip px-2.5 pt-[var(--safe-top)] sm:gap-2 sm:px-4 bg-[#08090E]/95 border-b border-white/[0.07] shadow-[0_16px_40px_-32px_rgba(56,189,248,0.7)]">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden sm:gap-2">
         <BrandLogo className="h-8 w-8 shrink-0" />
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-display text-[17px] font-black leading-none tracking-[-0.04em] text-white">
+        <span className="flex min-w-0 items-center gap-1 sm:gap-1.5">
+          <span className="min-w-0 truncate whitespace-nowrap font-display text-[15px] font-black leading-none tracking-[-0.04em] text-white min-[380px]:text-[17px]">
             AddaBuzz
           </span>
           <span className="inline-flex shrink-0 items-center gap-[3px] rounded-full border border-rose-400/25 bg-gradient-to-r from-rose-500/15 via-fuchsia-500/10 to-transparent px-1.5 py-[2px]">
             <span className="live-dot h-[5px] w-[5px] rounded-full bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,0.9)]" />
-            <span className="bg-gradient-to-r from-rose-200 to-fuchsia-200 bg-clip-text text-[7px] font-black uppercase leading-none tracking-[0.22em] text-transparent">
+            <span className="whitespace-nowrap bg-gradient-to-r from-rose-200 to-fuchsia-200 bg-clip-text text-[7px] font-black uppercase leading-none tracking-[0.22em] text-transparent">
               Live
             </span>
           </span>
         </span>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 flex-nowrap items-center gap-0.5 sm:gap-1">
         <ThemeToggle compact />
         <PWAInstallButton compact />
         {!isSignedIn && (
           <button
             type="button"
             onClick={() => onSelectSection('signin')}
-            className="shrink-0 px-2.5 py-1.5 rounded-xl bg-violet-600/20 border border-violet-500/35 text-xs font-medium text-violet-200 hover:bg-violet-600/30"
+            className="shrink-0 whitespace-nowrap rounded-xl border border-violet-500/35 bg-violet-600/20 px-2 py-1.5 text-[11px] font-medium text-violet-200 hover:bg-violet-600/30 sm:px-2.5 sm:text-xs"
           >
             Sign In
           </button>
@@ -72,9 +72,9 @@ export const MobileTopBar: React.FC<MobileNavProps> = ({
           type="button"
           onClick={onOpenNotifications}
           aria-label="Open Notifications"
-          className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-white/[0.05] transition-colors"
+          className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-white/[0.05] transition-colors sm:h-9 sm:w-9"
         >
-          <Bell className="h-[18px] w-[18px]" />
+          <Bell className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px]" />
           {unreadNotificationsCount > 0 && (
             <span className="absolute top-1 right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-500 text-[9px] leading-[15px] font-bold text-white text-center shadow-[0_4px_10px_-2px_rgba(244,63,94,0.8)]">
               {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
@@ -196,7 +196,7 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
     return (
       <nav
         aria-label="Mobile navigation"
-        className="mint-bottom-nav lg:hidden fixed bottom-2 left-2 right-2 z-30 h-[calc(64px+env(safe-area-inset-bottom))] rounded-[22px] border border-[var(--ds-border)] grid grid-cols-5 items-center px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl shadow-[var(--ds-shadow-md)]"
+        className="mint-bottom-nav lg:hidden fixed bottom-2 left-2 right-2 z-30 h-[calc(64px+var(--safe-bottom))] rounded-[22px] border border-[var(--ds-border)] grid grid-cols-5 items-center px-1 pb-[var(--safe-bottom)] backdrop-blur-xl shadow-[var(--ds-shadow-md)]"
       >
         {clayTab(
           'Home',
@@ -244,7 +244,7 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(62px+env(safe-area-inset-bottom))] bg-[var(--ds-nav-bg)] border-t border-[var(--ds-border)] grid grid-cols-5 items-center px-1 pb-[env(safe-area-inset-bottom)] shadow-[var(--ds-shadow-md)]"
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(62px+var(--safe-bottom))] bg-[var(--ds-nav-bg)] border-t border-[var(--ds-border)] grid grid-cols-5 items-center px-1 pb-[var(--safe-bottom)] shadow-[var(--ds-shadow-md)]"
     >
       <Tab
         label="Home"

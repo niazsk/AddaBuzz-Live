@@ -835,9 +835,10 @@ html.light textarea:not(.theme-dark-stage *)::placeholder {
   /* Height of the fixed bottom navigation (used to lift sheets above it). */
   --bottom-nav-height: 76px;
 }
-/* The Android APK pads the WebView natively by the system-bar + display-cutout
-   insets (MainActivity), so pages add nothing on top inside the app - this
-   avoids double padding on tall / multi-line status bars. */
+/* The Android APK pads a FrameLayout around the WebView natively by the
+   system-bar + display-cutout + IME insets (MainActivity), so pages add
+   nothing on top inside the app - this avoids double padding on tall /
+   multi-line status bars and keeps the native shell the single inset owner. */
 html.in-webview {
   --safe-top: 0px;
   --safe-bottom: 0px;

@@ -310,19 +310,19 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   return (
     <div className={`space-y-5 pb-10 ${isLight ? 'text-[var(--ds-text)]' : 'text-slate-100'}`}>
       {/* ── Header ─────────────────────────────────────────────────────── */}
-      <header className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <BrandLogo className="h-8 w-8" />
+      <header className="flex flex-nowrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
+          <BrandLogo className="h-8 w-8 shrink-0" />
           <div className="min-w-0">
             <p
-              className={`truncate font-display text-[15px] font-black leading-tight tracking-tight ${
+              className={`truncate whitespace-nowrap font-display text-[15px] font-black leading-tight tracking-tight ${
                 isLight ? 'text-[var(--ds-primary)]' : 'text-amber-100'
               }`}
             >
               AddaBuzz
             </p>
             <p
-              className={`truncate text-[10px] ${
+              className={`truncate whitespace-nowrap text-[10px] ${
                 isLight ? 'text-slate-500' : 'text-slate-400'
               }`}
             >
@@ -330,7 +330,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 flex-nowrap items-center gap-1 sm:gap-1.5">
           <ThemeToggle compact />
           <PWAInstallButton compact />
           <button
