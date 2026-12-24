@@ -1,12 +1,12 @@
 # AddaBuzz Live — Release Notes
 
-## v1.2.20 · versionCode 41 (current baseline)
+## v1.2.21 · versionCode 42 (current baseline)
 
 **Artifacts**
-- APK: `public/addabuzz-live.apk` · versionName `1.2.20` · versionCode `41`
-- APK SHA256: `300F6D0197F037BD740A747C183822BA136F1B7154A77222B184531BF6164434` (21,692,495 B)
+- APK: `public/addabuzz-live.apk` · versionName `1.2.21` · versionCode `42`
+- APK SHA256: `5D56072B317AEC38BB1FAABC679311A237D09377216F8DBB26A45D85ED48FA7B` (21,692,469 B)
 - Hosting: https://addabuzz-live-usa.web.app
-- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.20-main`
+- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.21-main`
 - Manual browser install: `https://github.com/niazsk/AddaBuzz-Live/raw/main/public/addabuzz-live.apk`
 
 **Multi-Guest Broad Reward**

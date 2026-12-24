@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
     id("com.android.application")
 }
 
@@ -10,8 +10,8 @@ android {
         applicationId = "com.addabuzz.live"
         minSdk = 26
         targetSdk = 35
-        versionCode = 41
-        versionName = "1.2.20"
+        versionCode = 42
+        versionName = "1.2.21"
     }
 
     signingConfigs {
