@@ -4,9 +4,9 @@
 
 **Artifacts**
 - APK: `public/addabuzz-live.apk` · versionName `1.2.16` · versionCode `37`
-- APK SHA256: `A3BB9982CF3ABE0525A43459ED8C96C1C44D380C3A5D79AB7B8888A9B7AA2927` (21,691,549 B)
+- APK SHA256: `8ECA826A55E073B22D248BF033602CE0C0437646B9A467CBD5DDE8E7BAC293CE` (21,691,315 B)
 - Hosting: https://addabuzz-live-usa.web.app
-- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.16-main-2`
+- APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.16-main-3`
 - Baseline commits: `6e2ae41` (feature), `1dcf4ed` (APK refresh), `b64a1e3` (release notes)
 
 **Edge-to-edge shell / header & bottom-nav fix**
@@ -16,19 +16,15 @@
   be ignored for painting, leaving the header under the status bar and the
   bottom nav under the system bar.
 - Adaptive on **all** APIs (26+): the container's `OnApplyWindowInsetsListener`
-  applies whatever bar insets reach it (`systemBars | displayCutout | ime` on
-  API 30+, legacy `getSystemWindowInset*` on API 26-29). Normal windows have
-  their insets consumed by the DecorView (zero delivered → no padding, no
-  double-padding); Android 15+ edge-to-edge **and OEM translucent/overlapping
-  status bars (MIUI on Android 10-14)** deliver real insets → exact clearance.
-- Device fallbacks: (1) a one-shot `OnGlobalLayout` geometry check compares
-  `root.getLocationOnScreen()` with `getRootWindowInsets()` and pads any
-  shortfall when an OEM paints bars over the window without dispatching insets
-  (adds nothing on normal windows); (2) on API 35+ an all-zero inset set falls
-  back to `android:dimen/status_bar_height` + `navigation_bar_height`; (3) if
-  an OEM reports zero insets while the root sits at `y=0` / touches the
-  physical bottom, the same framework bar dims are applied as a last resort;
-  (4) a `root.post` re-read covers OEMs that skip the first dispatch on attach.
+  pads by the SHORTFALL between the window's bar insets and the root's actual
+  on-screen bounds (`applySafePadding`), so a DecorView-inset window adds 0
+  (fixes the ~94dp double bottom padding seen on MIUI) while Android 15+
+  edge-to-edge and OEM translucent status bars get exactly one bar's clearance.
+- Device fallbacks: if an OEM reports zero insets while the root sits at
+  `y=0` / touching the physical bottom, `status_bar_height` +
+  `navigation_bar_height` are used as a last resort; on API 35+ an all-zero
+  inset set uses the same framework dims; `OnGlobalLayout` + `root.post` cover
+  OEMs that skip the first dispatch on attach.
 - CSS: `html.in-webview` (`--safe-* = 0px`) is now the single owner contract;
   all `env(safe-area-inset-bottom)` usages moved to `var(--safe-bottom)`
   (MobileNav, main, LiveRoom, Friends, Messages, GoLive, FoodFeast, PWA sheet).
