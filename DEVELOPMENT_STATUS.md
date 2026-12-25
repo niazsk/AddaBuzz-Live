@@ -27,7 +27,7 @@
   - Super Agent-only `USER -> AGENT` promotion with immutable `/accountPromotions` audit records.
 
 ### Phase 4 & Web Stage â€” Express API, WebRTC Local Preview & Installable PWA
-- Added Express `server.ts` serving Vite middleware in development, static production assets, `/api/health`, `/api/policy/wallet`, and `/api/media/session-token` (mints LiveKit/OpenVidu 3.x HS256 JWT tokens when SFU env vars are configured, or reports `local-preview` mode cleanly).
+- Added Express `server.ts` serving Vite middleware in development, static production assets, `/api/health`, `/api/policy/wallet`, and `/api/media/session-token` (mints Agora RTC tokens when `AGORA_APP_ID` / `AGORA_APP_CERTIFICATE` are configured, or reports `local-preview` mode cleanly).
 - Added real browser `getUserMedia` camera/microphone stage preview, front/rear camera switching, live Web Audio API speaking meter, and track mute/unmute for hosts and seated guests.
 - Configured installable PWA (`vite-plugin-pwa`) with Workbox service worker, complete Web App Manifest, 192px/512px/maskable/Apple touch PNG icons, and in-app `PWAInstallButton` (Chromium prompt + iOS Safari guide).
 
@@ -42,6 +42,6 @@ See [docs/TODO.md](docs/TODO.md) for prioritized fixes from commits `889bfab` â†
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| **Phase 6 (SFU)** | Live multi-party OpenVidu 3.x SFU connection (requires `OPENVIDU_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`) | Ready for SFU credentials |
+| **Phase 6 (Agora RTC)** | Live multi-party Agora RTC connection (requires `AGORA_APP_ID`, `AGORA_APP_CERTIFICATE` on the server) | Ready for Agora certificate |
 | **Phase 7** | Firebase Cloud Messaging (FCM) push notifications & RTDB presence signals | Pending |
 | **Phase 10** | Load testing, budget alerts, and production launch hardening | Pending |

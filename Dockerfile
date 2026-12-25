@@ -13,7 +13,8 @@
 #   NODE_ENV=production, PORT (injected by Cloud Run),
 #   APP_URL, FIREBASE_PROJECT_ID, FIREBASE_SERVICE_ACCOUNT_KEY,
 #   SUPABASE_URL | VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
-#   SUPABASE_JWT_SECRET, LIVEKIT_*/OPENVIDU_*, TURNIX_API_TOKEN | TURN_*
+#   SUPABASE_JWT_SECRET, AGORA_APP_ID, AGORA_APP_CERTIFICATE,
+#   TURNIX_API_TOKEN | TURN_*
 # ============================================================
 
 # ---------- build stage ----------
@@ -45,6 +46,7 @@ RUN npm ci && npm cache clean --force
 
 # The Express API is TypeScript and is executed directly, so src/ ships too.
 COPY server.ts ./
+COPY server ./server
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/src ./src
 COPY firebase-applet-config.json ./

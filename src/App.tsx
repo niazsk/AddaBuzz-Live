@@ -860,7 +860,7 @@ export default function App() {
   // Reward task: accumulate live-watch seconds, flush to Firestore every 30s.
   // The same flush feeds the deposit-tier activity state (activeMs) and, for
   // multi-guest boards, boardSeconds. These are ordinary reward-profile fields:
-  // no presence or LiveKit data changes hands.
+  // no presence or RTC media data changes hands.
   useEffect(() => {
     const uid = currentUser?.uid;
     if (!activeRoomId || !uid || isOffline) return;

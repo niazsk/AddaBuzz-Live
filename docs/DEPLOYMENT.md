@@ -51,7 +51,7 @@ Required API environment variables (set on the service, never baked in):
 | `SUPABASE_JWT_SECRET` | mints the Supabase session JWT | yes |
 | `FIREBASE_PROJECT_ID` | Firebase Admin calls (defaults to the bundled config) | recommended |
 | `FIREBASE_SERVICE_ACCOUNT_KEY` | FCM push notifications | optional |
-| `LIVEKIT_URL` / `OPENVIDU_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | SFU media token endpoint | optional |
+| `AGORA_APP_ID`, `AGORA_APP_CERTIFICATE` | Agora RTC token endpoint (certificate stays server-side) | optional |
 | `TURNIX_API_TOKEN` or `TURN_URL` + `TURN_USERNAME` + `TURN_CREDENTIAL` | TURN credentials for P2P fallback | optional |
 
 ## DM gift rollout checklist

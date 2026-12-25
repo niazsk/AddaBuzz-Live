@@ -552,7 +552,21 @@ public class MainActivity extends android.app.Activity {
         if (getWindow() != null) {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
+        // Notify the WebView so Agora client.leave() runs immediately on
+        // Android background/pause instead of leaking an RTC session.
+        dispatchAppLifecycleEvent("addabuzz:app-pause");
         super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        dispatchAppLifecycleEvent("addabuzz:app-resume");
+    }
+
+    private void dispatchAppLifecycleEvent(final String eventName) {
+        if (web == null) return;
+        web.evaluateJavascript("window.dispatchEvent(new Event('" + eventName + "'))", null);
     }
 
     @Override

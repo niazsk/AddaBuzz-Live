@@ -42,51 +42,11 @@ import {
   tickRound as tickFoodFeastRound,
 } from './src/games/foodFeast/engine';
 import firebaseConfig from './firebase-applet-config.json';
+import { mintAgoraRtcToken } from './server/agoraToken';
+import { toAgoraChannel, toAgoraUid } from './src/lib/agoraIds';
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 const isProduction = process.env.NODE_ENV === 'production';
-
-function base64UrlEncode(input: string | Buffer): string {
-  return Buffer.from(input)
-    .toString('base64')
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_');
-}
-
-function createLiveKitJwt(params: {
-  apiKey: string;
-  apiSecret: string;
-  identity: string;
-  name: string;
-  roomId: string;
-  canPublish: boolean;
-}): string {
-  const now = Math.floor(Date.now() / 1000);
-  const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const payload = base64UrlEncode(
-    JSON.stringify({
-      iss: params.apiKey,
-      sub: params.identity,
-      name: params.name,
-      nbf: now - 5,
-      exp: now + 3600,
-      jti: crypto.randomUUID(),
-      video: {
-        roomJoin: true,
-        room: params.roomId,
-        canPublish: params.canPublish,
-        canSubscribe: true,
-        canPublishData: true,
-      },
-    })
-  );
-  const signature = crypto
-    .createHmac('sha256', params.apiSecret)
-    .update(`${header}.${payload}`)
-    .digest();
-  return `${header}.${payload}.${base64UrlEncode(signature)}`;
-}
 
 async function startServer() {
   const app = express();
@@ -100,8 +60,6 @@ async function startServer() {
         [
           'https://addabuzz-live-usa.web.app',
           'https://addabuzz-live-usa.firebaseapp.com',
-          // Vercel-hosted web/API origin.
-          'https://addabuzz-live-api.vercel.app',
           // Render-hosted live-state API (SSE, DM, game engines).
           'https://addabuzz-live-620q.onrender.com',
           // Android WebView bundle origin (the APK loads the SPA from here).
@@ -140,11 +98,8 @@ async function startServer() {
     app.use(express.json({ limit: '64kb' }));
 
     app.get('/api/health', (_req, res) => {
-      const sfuUrl = process.env.LIVEKIT_URL?.trim() || process.env.OPENVIDU_URL?.trim();
-      const sfuConfigured = Boolean(
-        sfuUrl &&
-        process.env.LIVEKIT_API_KEY?.trim() &&
-        process.env.LIVEKIT_API_SECRET?.trim()
+      const agoraConfigured = Boolean(
+        process.env.AGORA_APP_ID?.trim() && process.env.AGORA_APP_CERTIFICATE?.trim()
       );
       const turnConfigured = Boolean(
         process.env.TURNIX_API_TOKEN?.trim() ||
@@ -155,7 +110,7 @@ async function startServer() {
       res.json({
         ok: true,
         service: 'addabuzz-live-api',
-        sfuConfigured,
+        agoraConfigured,
         turnConfigured,
         maxGuestSeats: 8,
       });
@@ -189,7 +144,7 @@ async function startServer() {
           return;
         }
 
-        const { roomId, uid, displayName, role } = req.body ?? {};
+        const { roomId, uid, role } = req.body ?? {};
         if (
           typeof roomId !== 'string' ||
           !/^[a-zA-Z0-9_-]{3,128}$/.test(roomId) ||
@@ -205,41 +160,57 @@ async function startServer() {
           return;
         }
 
-        const safeName =
-          typeof displayName === 'string' && displayName.trim().length > 0
-            ? displayName.trim().slice(0, 64)
-            : uid;
         const safeRole = role === 'host' || role === 'guest' ? role : 'viewer';
 
-        const openviduUrl = process.env.LIVEKIT_URL?.trim() || process.env.OPENVIDU_URL?.trim();
-        const apiKey = process.env.LIVEKIT_API_KEY?.trim();
-        const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
+        const agoraAppId = process.env.AGORA_APP_ID?.trim();
+        const agoraCertificate = process.env.AGORA_APP_CERTIFICATE?.trim();
+        // Explicit opt-in only; never allowed in production.
+        const allowDevOpenChannel =
+          !isProduction && process.env.AGORA_DEV_OPEN_CHANNEL === 'true';
 
-        if (openviduUrl && apiKey && apiSecret) {
-          const token = createLiveKitJwt({
-            apiKey,
-            apiSecret,
-            identity: uid,
-            name: safeName,
+        if (agoraAppId && agoraCertificate) {
+          const ttlSeconds = Number(process.env.AGORA_TOKEN_TTL || 3600);
+          const session = mintAgoraRtcToken({
+            appId: agoraAppId,
+            appCertificate: agoraCertificate,
             roomId,
-            canPublish: safeRole === 'host' || safeRole === 'guest',
+            uid,
+            role: safeRole,
+            ttlSeconds: Number.isFinite(ttlSeconds) ? ttlSeconds : 3600,
           });
           res.json({
-            mode: 'openvidu',
-            url: openviduUrl,
-            token,
+            mode: 'agora',
+            appId: agoraAppId,
+            channel: session.channel,
+            uid: session.agoraUid,
+            token: session.token,
             role: safeRole,
+          });
+          return;
+        }
+
+        if (allowDevOpenChannel && agoraAppId) {
+          res.json({
+            mode: 'agora',
+            appId: agoraAppId,
+            channel: toAgoraChannel(roomId),
+            uid: toAgoraUid(uid),
+            token: null,
+            role: safeRole,
+            message: 'Agora dev open-channel fallback (no certificate configured).',
           });
           return;
         }
 
         res.json({
           mode: 'local-preview',
-          url: null,
+          appId: null,
+          channel: null,
+          uid: null,
           token: null,
           role: safeRole,
           message:
-            'OpenVidu 3.x SFU credentials are not configured on the server; using local WebRTC camera/microphone preview with Firestore room synchronization.',
+            'Agora credentials are not configured on the server; using local WebRTC camera/microphone preview with Firestore room synchronization.',
         });
       });
 

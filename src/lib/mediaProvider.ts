@@ -3,8 +3,10 @@ import { liveApiUrl } from './apiBase';
 import { auth } from './firebase';
 
 export interface MediaSessionTokenResponse {
-  mode: 'openvidu' | 'local-preview';
-  url: string | null;
+  mode: 'agora' | 'local-preview';
+  appId: string | null;
+  channel: string | null;
+  uid: number | null;
   token: string | null;
   role: 'host' | 'guest' | 'viewer';
   message?: string;
@@ -31,7 +33,9 @@ export async function requestMediaSessionToken(params: {
     if (!res.ok) {
       return {
         mode: 'local-preview',
-        url: null,
+        appId: null,
+        channel: null,
+        uid: null,
         token: null,
         role: params.role,
         message: 'Media token service unavailable; running local device preview.',
@@ -41,7 +45,9 @@ export async function requestMediaSessionToken(params: {
   } catch {
     return {
       mode: 'local-preview',
-      url: null,
+      appId: null,
+      channel: null,
+      uid: null,
       token: null,
       role: params.role,
       message: 'Offline or unreachable token API; running local device preview.',

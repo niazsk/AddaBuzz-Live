@@ -59,7 +59,8 @@ import {
   requestMediaSessionToken,
   startLocalMediaCapture,
 } from '../../lib/mediaProvider';
-import { SfuRoomHandle, connectSfuRoom } from '../../lib/sfuClient';
+import { AgoraRoomHandle, connectAgoraRoom } from '../../lib/agoraClient';
+import { toAgoraUid } from '../../lib/agoraIds';
 import { attemptMediaPlay, releaseMediaElement, retryPendingAudio } from '../../lib/audioPlayback';
 import { useAudioBlockedCount } from '../../hooks/useAudioBlocked';
 import { useWakeLock } from '../../hooks/useWakeLock';
@@ -596,9 +597,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [broadcastState, setBroadcastState] = useState<ViewerStreamState>('connecting');
   const [reconnectTick, setReconnectTick] = useState(0);
   const [guestStreams, setGuestStreams] = useState<Record<string, MediaStream>>({});
-  const sfuHandleRef = useRef<SfuRoomHandle | null>(null);
-  const [sfuMode, setSfuMode] = useState<'checking' | 'sfu' | 'p2p'>('checking');
-  const [sfuConnected, setSfuConnected] = useState(false);
+  const agoraHandleRef = useRef<AgoraRoomHandle | null>(null);
+  const [rtcMode, setRtcMode] = useState<'checking' | 'agora' | 'p2p'>('checking');
+  const [agoraConnected, setAgoraConnected] = useState(false);
+  const [appResumeTick, setAppResumeTick] = useState(0);
+  const appPausedRef = useRef(false);
   const [mediaVersion, setMediaVersion] = useState(0);
 
   const [chatInput, setChatInput] = useState('');
@@ -1144,45 +1147,99 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     void startOrRestartMedia(cameraFacing);
   }, [canPublishLocalMedia, mediaActive, isOfflineSimulated, room.roomId]);
 
-  // Connect to LiveKit / OpenVidu 3.x SFU when server credentials are configured;
-  // otherwise fall back to Firestore-signaled P2P WebRTC.
+  // Always call client.leave() on unmount, page hide and Android backgrounding
+  // so Agora RTC sessions never leak between rooms or app pauses.
+  useEffect(() => {
+    const leaveAgora = () => {
+      appPausedRef.current = true;
+      const handle = agoraHandleRef.current;
+      agoraHandleRef.current = null;
+      if (handle) {
+        void handle.disconnect();
+        setAgoraConnected(false);
+      }
+    };
+    const resumeAgora = () => {
+      appPausedRef.current = false;
+      setAppResumeTick((t) => t + 1);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') leaveAgora();
+      else resumeAgora();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', leaveAgora);
+    window.addEventListener('beforeunload', leaveAgora);
+    window.addEventListener('addabuzz:app-pause', leaveAgora);
+    window.addEventListener('addabuzz:app-resume', resumeAgora);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', leaveAgora);
+      window.removeEventListener('beforeunload', leaveAgora);
+      window.removeEventListener('addabuzz:app-pause', leaveAgora);
+      window.removeEventListener('addabuzz:app-resume', resumeAgora);
+      leaveAgora();
+    };
+  }, []);
+
+  // Connect to Agora RTC when the backend mints a token; otherwise fall back
+  // to Firestore-signaled P2P WebRTC. No LiveKit / default SFU routing.
   const mySeatUid = mySeat?.occupantUid;
-  const sfuRole: 'host' | 'guest' | 'viewer' = isOwnerHost
+  const agoraRole: 'host' | 'guest' | 'viewer' = isOwnerHost
     ? 'host'
     : mySeatUid
       ? 'guest'
       : 'viewer';
-  const sfuUserId = currentUser?.uid ?? '';
-  const sfuDisplayName = currentUser?.displayName || currentUser?.username || sfuUserId;
+  const agoraUserId = currentUser?.uid ?? '';
+  const knownAgoraUids = useMemo(() => {
+    const map: Record<string, number> = {};
+    const add = (uid?: string | null) => {
+      if (uid) map[uid] = toAgoraUid(uid);
+    };
+    add(room.hostUid);
+    add(currentUser?.uid);
+    seats.forEach((seat) => add(seat.occupantUid));
+    return map;
+  }, [room.hostUid, currentUser?.uid, seats]);
+  const knownAgoraUidsRef = useRef(knownAgoraUids);
+  knownAgoraUidsRef.current = knownAgoraUids;
 
   useEffect(() => {
-    if (!sfuUserId || room.status !== 'LIVE' || isOfflineSimulated) {
-      setSfuConnected(false);
-      setSfuMode('checking');
+    if (!agoraUserId || room.status !== 'LIVE' || isOfflineSimulated || appPausedRef.current) {
+      setAgoraConnected(false);
+      setRtcMode('checking');
       return;
     }
 
     let cancelled = false;
-    let handle: SfuRoomHandle | null = null;
-    setSfuConnected(false);
-    setSfuMode('checking');
+    let handle: AgoraRoomHandle | null = null;
+    setAgoraConnected(false);
+    setRtcMode('checking');
 
     (async () => {
       const session = await requestMediaSessionToken({
         roomId: room.roomId,
-        uid: sfuUserId,
-        displayName: sfuDisplayName,
-        role: sfuRole,
+        uid: agoraUserId,
+        displayName: currentUser?.displayName || currentUser?.username || agoraUserId,
+        role: agoraRole,
       });
       if (cancelled) return;
 
-      if (session.mode === 'openvidu' && session.url && session.token) {
+      if (
+        session.mode === 'agora' &&
+        session.appId &&
+        session.channel &&
+        session.uid !== null
+      ) {
         try {
-          handle = await connectSfuRoom({
-            url: session.url,
+          handle = await connectAgoraRoom({
+            appId: session.appId,
+            channel: session.channel,
             token: session.token,
-            hostUid: room.hostUid,
-            selfUid: sfuUserId,
+            uid: session.uid,
+            selfFirebaseUid: agoraUserId,
+            hostFirebaseUid: room.hostUid,
+            knownAgoraUids: knownAgoraUidsRef.current,
             onHostStream: (stream) => {
               if (!cancelled && !isOwnerHost) setRemoteStream(stream);
             },
@@ -1202,66 +1259,100 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               if (!cancelled) setBroadcastState(state);
             },
           });
-          if (cancelled) {
-            handle.disconnect();
+          if (cancelled || appPausedRef.current || document.visibilityState === 'hidden') {
+            await handle.disconnect();
             return;
           }
-          sfuHandleRef.current = handle;
-          setSfuMode('sfu');
-          setSfuConnected(true);
+          agoraHandleRef.current = handle;
+          setRtcMode('agora');
+          setAgoraConnected(true);
           return;
         } catch {
-          // Fall back to Firestore-signaled P2P if SFU connection fails
+          // Fall back to Firestore-signaled P2P if Agora join fails
         }
       }
 
       if (!cancelled) {
-        sfuHandleRef.current = null;
-        setSfuConnected(false);
-        setSfuMode('p2p');
+        agoraHandleRef.current = null;
+        setAgoraConnected(false);
+        setRtcMode('p2p');
       }
     })();
 
     return () => {
       cancelled = true;
-      setSfuConnected(false);
-      if (sfuHandleRef.current === handle) {
-        sfuHandleRef.current = null;
+      setAgoraConnected(false);
+      if (agoraHandleRef.current === handle) {
+        agoraHandleRef.current = null;
       }
-      handle?.disconnect();
+      void handle?.disconnect();
     };
-  }, [sfuUserId, sfuDisplayName, sfuRole, room.roomId, room.hostUid, room.status, isOfflineSimulated, isOwnerHost, reconnectTick]);
+  }, [
+    agoraUserId,
+    agoraRole,
+    currentUser?.displayName,
+    currentUser?.username,
+    room.roomId,
+    room.hostUid,
+    room.status,
+    isOfflineSimulated,
+    isOwnerHost,
+    mySeatUid,
+    reconnectTick,
+    appResumeTick,
+  ]);
 
-  // Auto-reconnect when the SFU connection drops mid-room: bounded attempts
-  // (3) with backoff, then the manual "Tap to reconnect" banner stays.
+  // Auto-reconnect when the Agora connection drops mid-room: bounded attempts
+  // (3) with backoff, then the manual "Tap to reconnect" banner stays. Never
+  // reconnect while the app is backgrounded.
   const autoReconnectRef = useRef(0);
   useEffect(() => {
     if (broadcastState !== 'ended') {
       autoReconnectRef.current = 0;
       return;
     }
-    if (sfuMode !== 'sfu' || room.status !== 'LIVE' || isOfflineSimulated) return;
+    if (
+      rtcMode !== 'agora' ||
+      room.status !== 'LIVE' ||
+      isOfflineSimulated ||
+      appPausedRef.current ||
+      document.visibilityState === 'hidden'
+    ) {
+      return;
+    }
     if (autoReconnectRef.current >= 3) return;
     const attempt = (autoReconnectRef.current += 1);
     const timer = window.setTimeout(() => setReconnectTick((t) => t + 1), 1500 * attempt);
     return () => window.clearTimeout(timer);
-  }, [broadcastState, sfuMode, room.status, isOfflineSimulated, reconnectTick]);
+  }, [broadcastState, rtcMode, room.status, isOfflineSimulated, reconnectTick]);
 
-  // Publish or unpublish local camera/mic stream on the active SFU connection
+  // Publish or unpublish local camera/mic stream on the active Agora connection
   useEffect(() => {
-    if (sfuMode !== 'sfu' || !sfuConnected) return;
-    const handle = sfuHandleRef.current;
+    if (rtcMode !== 'agora' || !agoraConnected) return;
+    const handle = agoraHandleRef.current;
     if (!handle) return;
     const stream =
       canPublishLocalMedia && mediaActive && room.status === 'LIVE' && !isOfflineSimulated
         ? (mediaHandleRef.current?.stream ?? null)
         : null;
     void handle.publishStream(stream);
-  }, [sfuMode, sfuConnected, canPublishLocalMedia, mediaActive, mediaVersion, room.status, isOfflineSimulated]);
+    void handle.setAudioMuted(micMuted);
+    void handle.setVideoEnabled(cameraOff);
+  }, [
+    rtcMode,
+    agoraConnected,
+    canPublishLocalMedia,
+    mediaActive,
+    mediaVersion,
+    micMuted,
+    cameraOff,
+    room.status,
+    isOfflineSimulated,
+  ]);
 
   // Host: broadcast the local stream to every viewer over WebRTC (P2P fallback)
   useEffect(() => {
-    if (sfuMode !== 'p2p') return;
+    if (rtcMode !== 'p2p') return;
     if (!isOwnerHost || !mediaActive || room.status !== 'LIVE' || isOfflineSimulated) {
       setPeerCount(0);
       return;
@@ -1279,11 +1370,11 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       cleanup?.();
       setPeerCount(0);
     };
-  }, [sfuMode, isOwnerHost, mediaActive, isOfflineSimulated, room.roomId, room.status]);
+  }, [rtcMode, isOwnerHost, mediaActive, isOfflineSimulated, room.roomId, room.status]);
 
   // Seated guest: broadcast the local stream to every viewer over WebRTC (P2P fallback)
   useEffect(() => {
-    if (sfuMode !== 'p2p') return;
+    if (rtcMode !== 'p2p') return;
     if (!mySeatUid || !mediaActive || room.status !== 'LIVE' || isOfflineSimulated) return;
     const stream = mediaHandleRef.current?.stream;
     if (!stream) return;
@@ -1297,7 +1388,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       cancelled = true;
       cleanup?.();
     };
-  }, [sfuMode, mySeatUid, mediaActive, isOfflineSimulated, room.roomId, room.status]);
+  }, [rtcMode, mySeatUid, mediaActive, isOfflineSimulated, room.roomId, room.status]);
 
   // Everyone except the host receives the host's live stream; every signed-in
   // participant (host, guests, viewers) receives each other guest's stream.
@@ -1309,7 +1400,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     retryAttemptsRef.current = 0;
   }, [room.roomId]);
   useEffect(() => {
-    if (sfuMode !== 'p2p') return;
+    if (rtcMode !== 'p2p') return;
     if (!receivesHost || !viewerUid || room.status !== 'LIVE' || isOfflineSimulated) {
       setRemoteStream(null);
       return;
@@ -1340,7 +1431,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       if (retryTimer) window.clearTimeout(retryTimer);
       cleanup?.();
     };
-  }, [sfuMode, receivesHost, viewerUid, room.roomId, room.status, isOfflineSimulated, reconnectTick]);
+  }, [rtcMode, receivesHost, viewerUid, room.roomId, room.status, isOfflineSimulated, reconnectTick]);
 
   // A host without camera/mic never publishes a stream — don't wait forever.
   const waitingForHostStream =
@@ -1367,7 +1458,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     [seats, viewerUid]
   );
   useEffect(() => {
-    if (sfuMode !== 'p2p') return;
+    if (rtcMode !== 'p2p') return;
     if (!isParticipant || !viewerUid || room.status !== 'LIVE' || isOfflineSimulated) {
       setGuestStreams({});
       return;
@@ -1399,7 +1490,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
       leaves.forEach((l) => l());
       setGuestStreams({});
     };
-  }, [sfuMode, isParticipant, viewerUid, room.roomId, room.status, isOfflineSimulated, guestUidsKey]);
+  }, [rtcMode, isParticipant, viewerUid, room.roomId, room.status, isOfflineSimulated, guestUidsKey]);
 
   useEffect(() => {
     const el = remoteVideoRef.current;
@@ -3023,7 +3114,7 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         </div>
       )}
 
-      {sfuMode === 'sfu' && broadcastState === 'ended' && room.status === 'LIVE' && (
+      {rtcMode === 'agora' && broadcastState === 'ended' && room.status === 'LIVE' && (
         <div className="absolute top-16 inset-x-0 z-30 flex justify-center px-4">
           <button
             type="button"

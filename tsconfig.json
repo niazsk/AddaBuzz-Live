@@ -27,6 +27,6 @@
     "incremental": true,
     "tsBuildInfoFile": "node_modules/.cache/tsc.tsbuildinfo"
   },
-  "include": ["src", "server.ts"],
+  "include": ["src", "server.ts", "server"],
   "exclude": ["dist", "functions"]
 }

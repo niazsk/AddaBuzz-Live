@@ -44,7 +44,7 @@ export const AdminSettingsTab: React.FC<AdminSharedProps> = ({
         <div className={`${t.card} p-4 space-y-2.5`}>
           <h3 className={`text-sm font-bold flex items-center gap-2 ${t.textPrimary}`}>
             <Sliders className="w-4 h-4 text-emerald-400" />
-            Platform & LiveKit Configuration
+            Platform & Agora RTC Configuration
           </h3>
           <p className={`text-xs ${t.textSecondary}`}>
             • Max guest seats per live room: <strong>8, 14 or 20</strong>
@@ -53,7 +53,7 @@ export const AdminSettingsTab: React.FC<AdminSharedProps> = ({
             • Real-money payments: <strong>Disabled (Virtual Economy Only)</strong>
           </p>
           <p className={`text-xs ${t.textSecondary}`}>
-            • LiveKit / OpenVidu secrets: <strong>Server-side only (never exposed to client)</strong>
+            • Agora App Certificate: <strong>Server-side only (never exposed to client)</strong>
           </p>
         </div>
       </div>
