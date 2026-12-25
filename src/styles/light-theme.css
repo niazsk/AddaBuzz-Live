@@ -18,8 +18,20 @@ html.light {
   --lt-ink-4: var(--ds-text-faint);
   --lt-primary: var(--ds-primary);
   --lt-accent: var(--ds-accent);
-  --lt-shadow-sm: var(--ds-shadow-sm);
-  --lt-shadow-md: var(--ds-shadow-md);
+  --lt-shadow-sm: var(--ab-shadow-sm);
+  --lt-shadow-md: var(--ab-shadow-md);
+  /* Align shared design-system tokens with semantic light surfaces. */
+  --ds-bg: var(--ab-bg);
+  --ds-bg-soft: var(--ab-surface-subtle);
+  --ds-surface: var(--ab-surface);
+  --ds-surface-2: var(--ab-surface-subtle);
+  --ds-border: var(--ab-border);
+  --ds-border-strong: var(--ab-border-strong);
+  --ds-text: var(--ab-text);
+  --ds-text-2: var(--ab-text-secondary);
+  --ds-text-muted: var(--ab-text-muted);
+  --ds-shadow-sm: var(--ab-shadow-sm);
+  --ds-shadow-md: var(--ab-shadow-md);
   color-scheme: light;
   background-color: var(--lt-bg) !important;
   color: var(--lt-ink) !important;
@@ -223,9 +235,9 @@ html.light [class~="bg-[#08090E]"]:not(.theme-dark-stage, .theme-dark-stage *) {
   background-color: transparent !important;
 }
 
-/* Primary cards get a modern soft lift */
+/* Primary cards get a soft top hairline + calibrated elevation */
 html.light [class*="bg-[#111420]"]:not(.theme-dark-stage, .theme-dark-stage *) {
-  box-shadow: var(--lt-shadow-sm) !important;
+  box-shadow: var(--ab-surface-shadow) !important;
 }
 
 html.light main [class*="bg-[#111420]"]:not(.theme-dark-stage, .theme-dark-stage *) {
@@ -238,10 +250,8 @@ html.light [class~="bg-slate-950"]:not(.theme-dark-stage, .theme-dark-stage *) {
 }
 
 html.light .card-hover:hover {
-  border-color: var(--lt-border-strong);
-  box-shadow:
-    0 18px 40px -26px rgba(15, 23, 42, 0.28),
-    0 0 0 1px rgba(79, 70, 229, 0.08);
+  border-color: var(--ab-border-strong);
+  box-shadow: var(--ab-surface-shadow-hover);
 }
 
 /* Dark gradient cards (hex stops) become light gradient cards */
@@ -642,26 +652,26 @@ html.light .avatar-chip span {
    6. Navigation shell
    ------------------------------------------------------------------------- */
 html.light aside {
-  background: rgba(255, 252, 245, 0.94) !important;
+  background: rgba(255, 255, 255, 0.94) !important;
   background-image: none !important;
   backdrop-filter: blur(22px) saturate(1.1);
   -webkit-backdrop-filter: blur(22px) saturate(1.1);
-  border-color: var(--lt-border) !important;
-  box-shadow: 1px 0 0 rgba(15, 118, 110, 0.05), 18px 0 48px -42px rgba(15, 118, 110, 0.3) !important;
+  border-color: var(--ab-border) !important;
+  box-shadow: inset -1px 0 0 var(--ab-hairline), 18px 0 48px -42px rgba(15, 23, 42, 0.22) !important;
 }
 
 html.light header {
-  background: rgba(255, 252, 245, 0.96) !important;
+  background: rgba(255, 255, 255, 0.96) !important;
   background-image: none !important;
-  border-color: var(--lt-border) !important;
-  box-shadow: 0 10px 30px -26px rgba(15, 118, 110, 0.3) !important;
+  border-color: var(--ab-border) !important;
+  box-shadow: inset 0 -1px 0 var(--ab-hairline-muted), 0 10px 30px -26px rgba(15, 23, 42, 0.22) !important;
 }
 
 html.light nav[aria-label="Mobile navigation"] {
-  background: rgba(255, 252, 245, 0.97) !important;
+  background: rgba(255, 255, 255, 0.97) !important;
   background-image: none !important;
-  border-color: var(--lt-border) !important;
-  box-shadow: 0 -14px 40px -32px rgba(15, 118, 110, 0.35) !important;
+  border-color: var(--ab-border) !important;
+  box-shadow: inset 0 1px 0 var(--ab-hairline), 0 -14px 40px -32px rgba(15, 23, 42, 0.24) !important;
 }
 
 html.light aside nav button,
@@ -687,11 +697,11 @@ html.light nav[aria-label="Mobile navigation"] button:hover {
   background-color: rgba(16, 185, 129, 0.08) !important;
 }
 
-/* Active sidebar pill */
+/* Active sidebar pill — hairline ring + soft mint wash */
 html.light aside nav button[class*="from-sky-500/15"],
 html.light aside nav button[class*="from-sky-500"] {
-  background: linear-gradient(100deg, rgba(16, 185, 129, 0.14) 0%, rgba(20, 184, 166, 0.10) 100%) !important;
-  box-shadow: inset 0 0 0 1px rgba(15, 118, 110, 0.18), 0 6px 16px -10px rgba(15, 118, 110, 0.45) !important;
+  background: var(--ab-tab-active-bg) !important;
+  box-shadow: inset 0 0 0 1px var(--ab-border-strong), inset 0 1px 0 var(--ab-hairline), 0 6px 16px -10px rgba(15, 118, 110, 0.35) !important;
 }
 
 html.light aside nav button[class*="from-sky-500/15"] span,
@@ -778,7 +788,7 @@ html.light button:not([class*="bg-gradient-to"]):not([class*="bg-[#2"]):not([cla
 }
 
 html.light button:not([class*="bg-gradient-to"]):not([class*="bg-[#2"]):not([class*="bg-rose-5"]):not([class*="bg-emerald-5"]):not([class*="bg-violet-5"]):not([class*="bg-sky-5"]):not([class*="bg-amber-5"]):not([class*="bg-fuchsia-5"]):not([class*="bg-cyan-5"]):hover:not(.theme-dark-stage *) {
-  background-color: rgba(15, 23, 42, 0.045);
+  background-color: var(--ab-pill-bg);
 }
 
 /* Solid primary buttons keep white labels */
@@ -812,18 +822,19 @@ html.light .profile-cover-fade {
    10. Toasts & modals
    ------------------------------------------------------------------------- */
 html.light [class~="bg-[#131624]/95"] {
-  background-color: rgba(255, 255, 255, 0.97) !important;
-  border-color: var(--lt-border) !important;
-  box-shadow: 0 22px 48px -26px rgba(15, 23, 42, 0.4) !important;
+  background-color: var(--ab-surface) !important;
+  border-color: var(--ab-border) !important;
+  box-shadow: inset 0 1px 0 var(--ab-hairline), var(--ab-shadow-md) !important;
 }
 
 html.light [class~="bg-[#131624]/95"] p[class~="text-white"] {
   color: var(--lt-ink) !important;
 }
 
-/* Modal scrims stay dark, sheets become white glass */
-html.light [class*="bg-black/70"] {
-  background-color: rgba(15, 23, 42, 0.45) !important;
+/* Modal scrims stay controlled, sheets become elevated white glass */
+html.light [class*="bg-black/70"],
+html.light [class*="bg-black/60"] {
+  background-color: var(--ab-overlay) !important;
 }
 
 /* ---------------------------------------------------------------------------
@@ -961,7 +972,7 @@ html.light {
 html.light .mint-glass-card {
   background: var(--mint-surface-glass);
   border: 1px solid var(--mint-border-subtle);
-  box-shadow: 0 6px 18px -6px rgba(15, 118, 110, 0.10);
+  box-shadow: var(--ab-surface-shadow);
   backdrop-filter: blur(10px);
 }
 

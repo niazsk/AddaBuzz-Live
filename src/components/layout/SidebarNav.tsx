@@ -101,7 +101,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   isAdminUser = false,
 }) => {
   return (
-    <aside className="hidden lg:flex lg:flex-col lg:w-[248px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-white/[0.07] bg-gradient-to-b from-[#0B0E17] via-[#090B12] to-[#070810] px-4 py-5 justify-between">
+    <aside className="hidden lg:flex lg:flex-col lg:w-[248px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-[var(--ab-border)] bg-[var(--ab-bg)] shadow-[inset_-1px_0_0_var(--ab-hairline)] px-4 py-5 justify-between">
       <div className="space-y-6">
         <div className="px-2 pt-1 flex items-center justify-between">
           <BrandLogo />
@@ -131,8 +131,8 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                 onClick={() => onSelectSection(item.id)}
                 className={`group relative w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 whitespace-nowrap shrink-0 ${
                   isActive
-                    ? 'bg-gradient-to-r from-sky-500/15 via-violet-500/10 to-transparent text-white shadow-[inset_0_0_0_1px_rgba(56,189,248,0.18)]'
-                    : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.045]'
+                    ? 'bg-[var(--ab-tab-active-bg)] text-[var(--ab-text)] shadow-[inset_0_0_0_1px_var(--ab-border-strong),inset_0_1px_0_var(--ab-hairline)]'
+                    : 'text-[var(--ab-text-muted)] hover:text-[var(--ab-text)] hover:bg-[var(--ab-pill-bg)]'
                 }`}
               >
                 {isActive && (
@@ -151,7 +151,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                   <span>{item.label}</span>
                 </span>
                 {item.id === 'messages' && unreadMessagesCount > 0 && (
-                  <span className="text-xs font-mono tabular-nums text-sky-300 font-semibold bg-sky-500/10 border border-sky-400/20 rounded-full px-1.5 py-0.5">
+                  <span className="text-xs font-mono tabular-nums text-sky-700 dark:text-sky-300 font-semibold bg-sky-500/10 border border-sky-500/25 rounded-full px-1.5 py-0.5">
                     {unreadMessagesCount}
                   </span>
                 )}
@@ -164,8 +164,8 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
               onClick={() => onSelectSection('signin')}
               className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 whitespace-nowrap shrink-0 ${
                 activeSection === 'signin'
-                  ? 'bg-gradient-to-r from-sky-500/15 via-violet-500/10 to-transparent text-white shadow-[inset_0_0_0_1px_rgba(56,189,248,0.18)]'
-                  : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.045]'
+                  ? 'bg-[var(--ab-tab-active-bg)] text-[var(--ab-text)] shadow-[inset_0_0_0_1px_var(--ab-border-strong),inset_0_1px_0_var(--ab-hairline)]'
+                  : 'text-[var(--ab-text-muted)] hover:text-[var(--ab-text)] hover:bg-[var(--ab-pill-bg)]'
               }`}
             >
               <span className="flex items-center gap-3">
@@ -173,7 +173,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                   className={`grid h-8 w-8 shrink-0 place-items-center rounded-[10px] ${
                     activeSection === 'signin'
                       ? 'bg-gradient-to-br from-sky-300 via-sky-500 to-blue-600 text-white shadow-lg shadow-sky-500/40 ring-1 ring-white/25'
-                      : 'bg-white/[0.06] text-slate-300'
+                      : 'bg-[var(--ab-pill-bg)] text-[var(--ab-text-muted)]'
                   }`}
                 >
                   <LogIn className="w-4 h-4" />
@@ -185,11 +185,11 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         </nav>
       </div>
 
-      <div className="space-y-3 pt-4 border-t border-white/[0.07]">
+      <div className="space-y-3 pt-4 border-t border-[var(--ab-border)]">
         <ThemeToggle />
         <PWAInstallButton />
         {currentUser ? (
-          <div className="flex items-center justify-between gap-2.5 px-2 py-2 rounded-xl bg-gradient-to-r from-white/[0.05] to-white/[0.02] border border-white/[0.07] hover:border-white/15 transition-colors">
+          <div className="flex items-center justify-between gap-2.5 px-2 py-2 rounded-xl bg-[var(--ab-surface)] border border-[var(--ab-border)] shadow-[inset_0_1px_0_var(--ab-hairline)] hover:border-[var(--ab-border-strong)] transition-colors">
             <button
               type="button"
               onClick={() => onSelectSection('profile')}
@@ -201,10 +201,10 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                 size="sm"
               />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white truncate">
+                <p className="text-sm font-medium text-[var(--ab-text)] truncate">
                   {currentUser.displayName}
                 </p>
-                <p className="text-xs text-slate-400 truncate font-mono">
+                <p className="text-xs text-[var(--ab-text-muted)] truncate font-mono">
                   {currentUser.platformId} · {currentUser.accountType}
                 </p>
               </div>
@@ -214,7 +214,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
               onClick={onSignOut}
               title="Sign out"
               aria-label="Sign out"
-              className="p-2 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-white/[0.06] transition-colors shrink-0"
+              className="p-2 rounded-lg text-[var(--ab-text-muted)] hover:text-rose-500 dark:hover:text-rose-300 hover:bg-[var(--ab-pill-bg)] transition-colors shrink-0"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -223,9 +223,9 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           <button
             type="button"
             onClick={onOpenAuth}
-            className="w-full h-11 rounded-xl bg-gradient-to-r from-violet-600/25 to-sky-500/20 hover:from-violet-600/35 hover:to-sky-500/30 border border-white/10 text-sm font-medium text-white inline-flex items-center justify-center gap-2 transition-all shadow-[0_12px_28px_-20px_rgba(56,189,248,0.9)]"
+            className="w-full h-11 rounded-xl bg-[var(--ab-tab-active-bg)] hover:opacity-90 border border-[var(--ab-border-strong)] text-sm font-medium text-[var(--ab-text)] inline-flex items-center justify-center gap-2 transition-all shadow-[inset_0_1px_0_var(--ab-hairline)]"
           >
-            <LogIn className="w-4 h-4 text-sky-400" />
+            <LogIn className="w-4 h-4 text-sky-600 dark:text-sky-400" />
             <span>Sign In / Register</span>
           </button>
         )}

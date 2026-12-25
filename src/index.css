@@ -1,23 +1,76 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-display: "Sora", system-ui, sans-serif;
   --font-sans: "Manrope", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
+/* =========================================================================
+   Semantic theme tokens
+   :root = Light (soft off-white / crisp ink); html.dark = Dark (charcoal /
+   slate elevation). Native controls follow the system via `light dark` and
+   are pinned explicitly by the .light / .dark class on <html>.
+   ========================================================================= */
+:root {
+  color-scheme: light dark;
+  --ab-bg: #F6F7FB;
+  --ab-surface: #FFFFFF;
+  --ab-surface-subtle: #EEF1F7;
+  --ab-border: #E5E7EB;
+  --ab-border-strong: #CBD5E1;
+  --ab-text: #0F172A;
+  --ab-text-secondary: #334155;
+  --ab-text-muted: #475569;
+  --ab-shadow-sm: 0 6px 18px -12px rgba(15, 23, 42, 0.16);
+  --ab-shadow-md: 0 18px 40px -24px rgba(15, 23, 42, 0.22);
+  --ab-stage-bg: #0B0F17;
+  /* Visual hierarchy tokens */
+  --ab-hairline: rgba(255, 255, 255, 0.92);
+  --ab-hairline-muted: rgba(15, 23, 42, 0.05);
+  --ab-pill-bg: rgba(15, 23, 42, 0.045);
+  --ab-pill-border: #E5E7EB;
+  --ab-tab-active-bg: linear-gradient(100deg, rgba(16, 185, 129, 0.13) 0%, rgba(20, 184, 166, 0.07) 100%);
+  --ab-overlay: rgba(15, 23, 42, 0.45);
+}
+
+html.dark {
+  color-scheme: dark;
+  --ab-bg: #0B0F17;
+  --ab-surface: #121826;
+  --ab-surface-subtle: #1A2234;
+  --ab-border: rgba(255, 255, 255, 0.08);
+  --ab-border-strong: rgba(255, 255, 255, 0.14);
+  --ab-text: #F1F5F9;
+  --ab-text-secondary: #CBD5E1;
+  --ab-text-muted: #94A3B8;
+  --ab-shadow-sm: 0 8px 22px -16px rgba(0, 0, 0, 0.65);
+  --ab-shadow-md: 0 20px 48px -30px rgba(0, 0, 0, 0.8);
+  --ab-stage-bg: #0B0F17;
+  /* Hairline borders/tints instead of heavy shadows in dark mode */
+  --ab-hairline: rgba(255, 255, 255, 0.07);
+  --ab-hairline-muted: rgba(255, 255, 255, 0.04);
+  --ab-pill-bg: rgba(255, 255, 255, 0.06);
+  --ab-pill-border: rgba(255, 255, 255, 0.10);
+  --ab-tab-active-bg: linear-gradient(100deg, rgba(56, 189, 248, 0.13) 0%, rgba(139, 92, 246, 0.08) 100%);
+  --ab-overlay: rgba(3, 7, 12, 0.72);
+}
+
 @layer base {
   html {
-    color-scheme: dark;
+    color-scheme: light dark;
     font-family: var(--font-sans);
-    background-color: #060f10;
-    color: #e9f5f2;
+    background-color: var(--ab-bg);
+    color: var(--ab-text);
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
     min-height: 100dvh;
-    background-color: #060f10;
+    background-color: var(--ab-bg);
+    color: var(--ab-text);
   }
 
   h1, h2, h3, h4, .font-display {
@@ -27,8 +80,8 @@
   }
 
   ::selection {
-    background: rgba(5, 150, 105, 0.35);
-    color: #fff;
+    background: rgba(5, 150, 105, 0.28);
+    color: var(--ab-text);
   }
 
   :focus-visible {
@@ -37,25 +90,46 @@
   }
 }
 
-/* ============ Light Theme Base Variables ============ */
+/* ============ Explicit theme classes ============ */
 html.light {
   color-scheme: light;
-  background-color: #ffffff !important;
-  color: #1f2937 !important;
+  background-color: var(--ab-bg) !important;
+  color: var(--ab-text) !important;
 }
 
-html.light body {
-  background-color: #ffffff !important;
-  color: #1f2937 !important;
+html.light body,
+html.dark body {
+  background-color: var(--ab-bg) !important;
+  color: var(--ab-text) !important;
 }
 
-/* Plain white light mode: no golden tint, only a faint neutral lift. */
+html.dark {
+  color-scheme: dark;
+  background-color: var(--ab-bg) !important;
+  color: var(--ab-text) !important;
+}
+
+/* Plain light mode: no golden tint, only a faint neutral lift. */
 html.light .app-ambient::before {
   background:
     radial-gradient(900px 520px at 50% -10%, rgba(148, 163, 184, 0.10), transparent 62%);
 }
 html.light .app-ambient::after {
   opacity: 0.14;
+}
+
+/* Live room & game canvas safety: immersive video seats and betting boards
+   opt out of light remaps, staying high-contrast with controlled dimming. */
+html.light .theme-dark-stage,
+html.light .theme-dark-stage * {
+  color-scheme: dark;
+}
+html.light .theme-dark-stage {
+  background-color: var(--ab-stage-bg);
+  box-shadow:
+    inset 0 -90px 120px -90px rgba(0, 0, 0, 0.38),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.10),
+    0 24px 56px -30px rgba(15, 23, 42, 0.55);
 }
 
 .tabular-nums {
@@ -670,7 +744,7 @@ main h1.font-display[class*="text-lg"] {
   --color-amber-950: #422006;
 }
 
-/* ---- Literal page/card surfaces -> jade-black family ---- */
+/* ---- Literal page/card surfaces -> semantic elevation ---- */
 [class*="bg-[#08090E]"],
 [class*="bg-[#090B12]"],
 [class*="bg-[#0B0D14]"],
@@ -680,12 +754,12 @@ main h1.font-display[class*="text-lg"] {
 [class*="bg-[#111420]"],
 [class*="bg-[#0D1120]"],
 [class*="bg-[#141827]"] {
-  background-color: #0d1a1c;
+  background-color: var(--ab-surface);
 }
 
 [class*="bg-[#07080D]"],
 [class*="bg-[#08090D]"] {
-  background-color: #081314;
+  background-color: var(--ab-bg);
 }
 
 [class*="text-[#F4F6FB]"] {
@@ -708,12 +782,12 @@ main h1.font-display[class*="text-lg"] {
     linear-gradient(90deg, rgba(94, 234, 212, 0.05) 1px, transparent 1px);
 }
 
-/* Light theme keeps its ivory paper look. */
+/* Light theme keeps its soft off-white paper look. */
 html.light {
-  background-color: #ffffff !important;
+  background-color: var(--ab-bg) !important;
 }
 html.light body {
-  background-color: #ffffff !important;
+  background-color: var(--ab-bg) !important;
 }
 
 /* Profile header panel: a soft jade tint instead of a flat white block. */
@@ -743,13 +817,13 @@ html.kb-open .dm-gift-tray {
    The live-media stage (.theme-dark-stage) stays dark on purpose.
    ===================================================================== */
 html.light {
-  --lm-bg: #ffffff;
-  --lm-surface: #ffffff;
-  --lm-surface-soft: #fbf8f1;
-  --lm-text: #1f2937;
-  --lm-text-soft: #334155;
-  --lm-muted: #64748b;
-  --lm-border: rgba(31, 41, 55, 0.12);
+  --lm-bg: var(--ab-bg);
+  --lm-surface: var(--ab-surface);
+  --lm-surface-soft: var(--ab-surface-subtle);
+  --lm-text: var(--ab-text);
+  --lm-text-soft: var(--ab-text-secondary);
+  --lm-muted: var(--ab-text-muted);
+  --lm-border: var(--ab-border);
 }
 
 /* Page-level dark backgrounds -> warm light. */
@@ -907,6 +981,62 @@ video {
     padding-left: 0.625rem;
     padding-right: 0.625rem;
   }
+}
+
+/* =====================================================================
+   Visual hierarchy — soft top hairlines, calibrated elevation, refined
+   pill contrast and clean active tab indicators. Immersive stages are
+   excluded so live seats and coin counters stay rich and high-contrast.
+   ===================================================================== */
+:root {
+  --ab-surface-shadow: inset 0 1px 0 var(--ab-hairline), var(--ab-shadow-sm);
+  --ab-surface-shadow-hover: inset 0 1px 0 var(--ab-hairline), var(--ab-shadow-md);
+}
+
+/* Align shared design-system tokens with semantic surfaces in dark mode. */
+html.dark {
+  --ds-bg: var(--ab-bg);
+  --ds-bg-soft: var(--ab-surface);
+  --ds-surface: var(--ab-surface);
+  --ds-surface-2: var(--ab-surface-subtle);
+  --ds-border: var(--ab-border);
+  --ds-border-strong: var(--ab-border-strong);
+  --ds-text: var(--ab-text);
+  --ds-text-2: var(--ab-text-secondary);
+  --ds-text-muted: var(--ab-text-muted);
+  --ds-shadow-sm: var(--ab-shadow-sm);
+  --ds-shadow-md: var(--ab-shadow-md);
+}
+
+main section[class*="rounded-3xl"]:not(.theme-dark-stage, .theme-dark-stage *),
+[class~="bg-[#111420]"]:not(.theme-dark-stage, .theme-dark-stage *) {
+  box-shadow: var(--ab-surface-shadow);
+}
+
+.card-hover:hover:not(.theme-dark-stage, .theme-dark-stage *) {
+  border-color: var(--ab-border-strong);
+  box-shadow: var(--ab-surface-shadow-hover);
+}
+
+aside,
+header,
+nav[aria-label="Mobile navigation"] {
+  border-color: var(--ab-border);
+}
+
+aside nav button[class*="from-sky-500/15"],
+aside nav button[aria-current="page"] {
+  background: var(--ab-tab-active-bg);
+  box-shadow: inset 0 0 0 1px var(--ab-border-strong), inset 0 1px 0 var(--ab-hairline);
+}
+
+[class*="rounded-full"][class*="border-white/"]:not(.theme-dark-stage, .theme-dark-stage *) {
+  border-color: var(--ab-pill-border);
+}
+
+[class*="bg-black/70"],
+[class*="bg-black/60"] {
+  background-color: var(--ab-overlay);
 }
 
    

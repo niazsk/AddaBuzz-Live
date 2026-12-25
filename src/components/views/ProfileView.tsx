@@ -1,4 +1,5 @@
 import { formatCompactNumber } from '../../lib/formatCompact';
+import { PUBLIC_WEB_URL } from '../../lib/apkDownload';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -23,7 +24,6 @@ import {
   Mic,
   Send,
   Settings,
-  Share2,
   ShieldCheck,
   ShoppingBag,
   TrendingUp,
@@ -429,7 +429,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   const shareProfile = async () => {
-    const url = `${window.location.origin}${window.location.pathname}?u=${encodeURIComponent(
+    const url = `${PUBLIC_WEB_URL}/?u=${encodeURIComponent(
       currentUser.platformId
     )}`;
     if (typeof navigator.share === 'function') {
@@ -565,41 +565,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           >
             <Camera className="w-3.5 h-3.5" />
           </button>
-          <div className="absolute right-3 top-3 flex items-center gap-0.5 rounded-2xl border border-white/[0.12] bg-black/35 p-1 backdrop-blur-xl">
-            <button
-              type="button"
-              onClick={shareProfile}
-              aria-label="Share profile"
-              className="flex h-8 w-8 items-center justify-center rounded-xl text-white/85 transition-colors hover:bg-white/[0.1] hover:text-white"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenSection('edit-profile')}
-              aria-label="Edit profile"
-              className="flex h-8 w-8 items-center justify-center rounded-xl text-white/85 transition-colors hover:bg-white/[0.1] hover:text-white"
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenSection('settings')}
-              aria-label="Open settings"
-              className="flex h-8 w-8 items-center justify-center rounded-xl text-white/85 transition-colors hover:bg-white/[0.1] hover:text-white"
-            >
-              <Settings className="w-3.5 h-3.5" />
-            </button>
-            <span aria-hidden="true" className="mx-1 h-4 w-px bg-white/[0.12]" />
-            <button
-              type="button"
-              onClick={() => setConfirmSignOut(true)}
-              aria-label="Sign out"
-              className="flex h-8 w-8 items-center justify-center rounded-xl text-white/75 transition-colors hover:bg-rose-500/25 hover:text-rose-100"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          {/* Share / Edit / Settings / Logout entry points live in existing
+              navigation (no floating pill on the cover wall). */}
         </div>
 
         <div className="profile-wall relative px-1 pb-1 sm:px-2">
@@ -662,31 +629,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span>Lv {levelInfo.level}</span>
             </button>
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-slate-400">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-[var(--ab-text-muted)]">
             <span>@{currentUser.username}</span>
-            <span aria-hidden="true" className="text-slate-600">
+            <span aria-hidden="true" className="text-[var(--ab-text-muted)] opacity-40">
               ·
             </span>
             <button
               type="button"
               onClick={() => copyText(currentUser.platformId, 'User ID')}
-              className="inline-flex items-center gap-1 font-mono text-sky-300 transition-colors hover:text-sky-200"
+              className="inline-flex items-center gap-1 font-mono text-[var(--ab-text)] transition-colors hover:text-[var(--ab-text)]"
               aria-label="Copy user ID"
             >
               <span>ID {currentUser.platformId}</span>
               <Copy className="h-2.5 w-2.5" />
             </button>
-            <span aria-hidden="true" className="text-slate-600">
+            <span aria-hidden="true" className="text-[var(--ab-text-muted)] opacity-40">
               ·
             </span>
             <span className="inline-flex items-center gap-1">
-              <MapPin className="h-2.5 w-2.5 text-slate-500" />
+              <MapPin className="h-2.5 w-2.5 text-[var(--ab-text-muted)]" />
               {currentUser.country}
             </span>
           </div>
 
           {visibleBio(currentUser.bio) && (
-            <p className="mt-2.5 text-[13px] leading-relaxed text-slate-300">
+            <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--ab-text-secondary)]">
               {visibleBio(currentUser.bio)}
             </p>
           )}
@@ -695,112 +662,112 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <button
               type="button"
               onClick={() => onOpenSection('coins-trading')}
-              className="mt-4 flex w-full items-center justify-between gap-3 border-y border-white/[0.06] px-1 py-3 text-left transition-colors hover:bg-white/[0.025]"
+              className="mt-4 flex w-full items-center justify-between gap-3 border-y border-[var(--ab-border)] px-1 py-3 text-left transition-colors hover:bg-[var(--ab-pill-bg)]"
             >
               <span className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400/[0.12] ring-1 ring-amber-300/20">
-                  <Coins className="h-4 w-4 text-amber-300" />
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--ab-pill-border)] bg-[var(--ab-pill-bg)]">
+                  <Coins className="h-4 w-4 text-amber-600 dark:text-amber-300" />
                 </span>
                 <span>
-                  <span className="block text-[9.5px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                  <span className="block text-[9.5px] font-semibold uppercase tracking-[0.16em] text-[var(--ab-text-muted)]">
                     Coins Trading Balance
                   </span>
-                  <span className="mt-0.5 block font-mono text-lg font-black tabular-nums text-amber-300">
+                  <span className="mt-0.5 block font-mono text-lg font-black tabular-nums text-[var(--ab-text)]">
                     {formatCompactNumber(tradingCoinBalance)}
                   </span>
                 </span>
               </span>
-              <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+              <ChevronRight className="h-4 w-4 shrink-0 text-[var(--ab-text-muted)]" />
             </button>
           ) : (
             <>
-              <div className="mt-4 grid grid-cols-4 divide-x divide-white/[0.06] rounded-t-2xl border border-b-0 border-white/[0.06] bg-white/[0.015] py-1 text-center">
+              <div className="mt-4 grid grid-cols-4 divide-x divide-[var(--ab-border)] rounded-t-2xl border border-[var(--ab-border)] border-b border-[var(--ab-border)] bg-[var(--ab-surface)] py-1 text-center shadow-[inset_0_1px_0_var(--ab-hairline),var(--ab-shadow-sm)]">
                 <button
                   type="button"
                   onClick={() => setStatsList('followers')}
-                  className="group py-2.5 transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                  className="group py-2.5 transition-colors hover:bg-[var(--ab-pill-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50"
                 >
-                  <p className="font-mono text-[15px] font-bold tabular-nums text-white transition-colors group-hover:text-cyan-200">
+                  <p className="font-mono text-[15px] font-bold tabular-nums text-[var(--ab-text)] transition-colors group-hover:text-cyan-600 dark:group-hover:text-cyan-200">
                     {(currentUser.followersCount ?? 0).toLocaleString()}
                   </p>
-                  <p className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.16em] text-slate-400">
+                  <p className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.16em] text-[var(--ab-text-muted)]">
                     Followers
                   </p>
                 </button>
                 <button
                   type="button"
                   onClick={() => setStatsList('following')}
-                  className="group py-2.5 transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                  className="group py-2.5 transition-colors hover:bg-[var(--ab-pill-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50"
                 >
-                  <p className="font-mono text-[15px] font-bold tabular-nums text-white transition-colors group-hover:text-cyan-200">
+                  <p className="font-mono text-[15px] font-bold tabular-nums text-[var(--ab-text)] transition-colors group-hover:text-cyan-600 dark:group-hover:text-cyan-200">
                     {(followingUids?.length ?? 0).toLocaleString()}
                   </p>
-                  <p className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.16em] text-slate-400">
+                  <p className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.16em] text-[var(--ab-text-muted)]">
                     Following
                   </p>
                 </button>
                 <button
                   type="button"
                   onClick={() => setStatsList('friends')}
-                  className="group py-2.5 transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                  className="group py-2.5 transition-colors hover:bg-[var(--ab-pill-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50"
                 >
-                  <p className="font-mono text-[15px] font-bold tabular-nums text-white transition-colors group-hover:text-cyan-200">
+                  <p className="font-mono text-[15px] font-bold tabular-nums text-[var(--ab-text)] transition-colors group-hover:text-cyan-600 dark:group-hover:text-cyan-200">
                     {(friendsCount ?? 0).toLocaleString()}
                   </p>
-                  <p className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.16em] text-slate-400">
+                  <p className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.16em] text-[var(--ab-text-muted)]">
                     Friends
                   </p>
                 </button>
                 <button
                   type="button"
                   onClick={() => setStatsList('visitors')}
-                  className="group py-2.5 transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                  className="group py-2.5 transition-colors hover:bg-[var(--ab-pill-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50"
                 >
-                  <p className="font-mono text-[15px] font-bold tabular-nums text-white transition-colors group-hover:text-cyan-200">
+                  <p className="font-mono text-[15px] font-bold tabular-nums text-[var(--ab-text)] transition-colors group-hover:text-cyan-600 dark:group-hover:text-cyan-200">
                     {(currentUser.visitorsCount ?? 0).toLocaleString()}
                   </p>
-                  <p className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.16em] text-slate-400">
+                  <p className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.16em] text-[var(--ab-text-muted)]">
                     Visitors
                   </p>
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 divide-x divide-white/[0.06] rounded-b-2xl border border-white/[0.06] bg-white/[0.015]">
+              <div className="grid grid-cols-2 divide-x divide-[var(--ab-border)] rounded-b-2xl border-t-0 border border-[var(--ab-border)] bg-[var(--ab-surface)] shadow-[inset_0_1px_0_var(--ab-hairline),var(--ab-shadow-sm)]">
                 <button
                   type="button"
                   onClick={() => (onOpenCoinsPage ? onOpenCoinsPage() : onOpenSection('wallet'))}
-                  className="group flex items-center gap-2.5 px-3 py-3 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                  className="group flex items-center gap-2.5 px-3 py-3 text-left transition-colors hover:bg-[var(--ab-pill-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400/[0.12]">
-                    <Coins className="h-4 w-4 text-amber-300" />
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--ab-pill-border)] bg-[var(--ab-pill-bg)]">
+                    <Coins className="h-4 w-4 text-amber-600 dark:text-amber-300" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                    <span className="block text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--ab-text-muted)]">
                       Coins
                     </span>
-                    <span className="mt-0.5 block truncate font-mono text-sm font-bold tabular-nums text-amber-200">
+                    <span className="mt-0.5 block truncate font-mono text-sm font-bold tabular-nums text-[var(--ab-text)]">
                       {formatCompactNumber(coinBalance)}
                     </span>
                   </span>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600 transition-transform group-hover:translate-x-0.5" />
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ab-text-muted)] transition-transform group-hover:translate-x-0.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => (onOpenDiamondsPage ? onOpenDiamondsPage() : onOpenSection('wallet'))}
-                  className="group flex items-center gap-2.5 px-3 py-3 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                  className="group flex items-center gap-2.5 px-3 py-3 text-left transition-colors hover:bg-[var(--ab-pill-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-400/[0.12]">
-                    <Gem className="h-4 w-4 text-sky-300" />
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--ab-pill-border)] bg-[var(--ab-pill-bg)]">
+                    <Gem className="h-4 w-4 text-sky-600 dark:text-sky-300" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                    <span className="block text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--ab-text-muted)]">
                       Diamonds
                     </span>
-                    <span className="mt-0.5 block truncate font-mono text-sm font-bold tabular-nums text-sky-200">
+                    <span className="mt-0.5 block truncate font-mono text-sm font-bold tabular-nums text-[var(--ab-text)]">
                       {formatCompactNumber(diamondBalance)}
                     </span>
                   </span>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600 transition-transform group-hover:translate-x-0.5" />
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ab-text-muted)] transition-transform group-hover:translate-x-0.5" />
                 </button>
               </div>
             </>

@@ -41,12 +41,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       }}
       className={
         compact
-          ? 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-emerald-600/30 to-teal-600/30 border border-emerald-400/40 px-2 py-1.5 text-xs font-semibold text-emerald-300 hover:from-emerald-600/40 hover:to-teal-600/40 transition-all shadow-sm min-[380px]:gap-1.5 min-[380px]:px-2.5'
-          : 'w-full h-10 px-3 rounded-xl bg-gradient-to-r from-emerald-600/20 to-teal-600/20 border border-emerald-400/35 hover:from-emerald-600/30 hover:to-teal-600/30 text-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-2 transition-all shadow-sm'
+          ? 'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--ab-border-strong)] bg-[var(--ab-surface)] px-2 py-1.5 text-xs font-semibold text-[var(--ab-text-secondary)] hover:text-[var(--ab-text)] transition-colors min-[380px]:gap-1.5 min-[380px]:px-2.5'
+          : 'w-full h-10 px-3 rounded-xl border border-[var(--ab-border-strong)] bg-[var(--ab-surface)] text-[var(--ab-text-secondary)] hover:text-[var(--ab-text)] inline-flex items-center justify-center gap-2 transition-colors'
       }
       title={updateTitle}
     >
-      <Download className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+      <Download className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
       {inAndroidApp ? (
         // Icon-only under 380px so the header row never collides on narrow,
         // high-density screens with large system fonts.
@@ -56,7 +56,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           <span className={compact ? 'hidden min-[480px]:inline' : undefined}>
             {compact ? 'Download APK' : 'Download Android APK'}
           </span>
-          {compact && <span className="min-[480px]:hidden">APK</span>}
+          {compact && <span className="min-[480px]:hidden">Update</span>}
         </>
       )}
     </a>

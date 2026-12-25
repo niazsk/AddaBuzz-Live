@@ -1,15 +1,17 @@
 <!doctype html>
-<html lang="en" class="light">
+<html lang="en">
   <head>
     <script>
-      // Apply the saved theme before paint. Light is the default; Dark is only
-      // used when the user explicitly chose it.
+      // Apply the saved theme before paint.
       try {
-        var savedTheme = localStorage.getItem('addabuzz-theme');
-        var themeMode = savedTheme === 'dark' ? 'dark' : 'light';
+        var savedTheme = localStorage.getItem('addabuzz-theme') || 'system';
+        var resolved = savedTheme;
+        if (savedTheme === 'system') {
+          resolved = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
         document.documentElement.classList.remove('dark', 'light');
-        document.documentElement.classList.add(themeMode);
-        document.documentElement.setAttribute('data-theme', themeMode);
+        document.documentElement.classList.add(resolved);
+        document.documentElement.setAttribute('data-theme', savedTheme);
       } catch (e) {}
     </script>
     <meta charset="UTF-8" />

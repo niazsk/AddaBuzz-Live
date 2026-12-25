@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
+  Check,
   Calendar,
   ChevronDown,
   ChevronRight,
@@ -14,9 +15,12 @@ import {
   Lock,
   LogOut,
   Mail,
+  Moon,
   ScrollText,
   ShieldCheck,
   Smartphone,
+  Sun,
+  SunMoon,
   UserCog,
   UserX,
   X,
@@ -28,6 +32,7 @@ import {
   UserSettings,
 } from '../../types/app';
 import { Avatar } from '../ui/Avatar';
+import { useTheme, ThemeMode } from '../../context/ThemeContext';
 import { auth } from '../../lib/firebase';
 import {
   DEFAULT_NOTIFICATION_PREFS,
@@ -108,7 +113,7 @@ const INFO_CONTENT: Record<Exclude<InfoSheet, null>, { title: string; body: stri
     title: 'About AddaBuzz Live',
     body: [
       'AddaBuzz Live is a community platform for live video and audio rooms, creator tools, virtual gifting, agency management and wallet services.',
-      'Version 1.0. Live rooms use LiveKit for real-time media. Data is stored in Firebase with strict, owner-scoped security rules.',
+      'Version 1.0. Live rooms use Agora RTC for real-time media. Data is stored in Firebase with strict, owner-scoped security rules.',
       'Support is handled by the platform team through the contact link in Help & Support.',
     ],
   },
@@ -138,6 +143,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [sheet, setSheet] = useState<InfoSheet>(null);
   const [verifiedLocal, setVerifiedLocal] = useState<boolean | null>(null);
   const [verifyBusy, setVerifyBusy] = useState<'send' | 'refresh' | null>(null);
+  const { theme, themeMode, setThemeMode } = useTheme();
 
   useEffect(() => {
     if (settings) {
@@ -388,6 +394,84 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </span>
           </span>
         </div>
+      </section>
+
+      {/* Appearance */}
+      <section className="rounded-3xl bg-[#111420] border border-white/[0.08] p-4 sm:p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <SunMoon className="w-4 h-4 text-amber-600 dark:text-amber-300" />
+          <h2 className="font-display text-sm font-semibold text-white">Appearance</h2>
+        </div>
+        <div className="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Theme">
+          {([
+            { id: 'light', label: 'Light', Icon: Sun },
+            { id: 'dark', label: 'Dark', Icon: Moon },
+            { id: 'system', label: 'System', Icon: SunMoon },
+          ] as const).map(({ id, label, Icon }) => {
+            const active = themeMode === id;
+            const darkPreview = id === 'dark';
+            const splitPreview = id === 'system';
+            const pageBg = darkPreview ? '#0B0F17' : '#F6F7FB';
+            const cardBg = darkPreview ? '#1A2234' : '#FFFFFF';
+            const navBg = darkPreview ? '#121826' : '#FFFFFF';
+            const line = darkPreview ? 'rgba(255, 255, 255, 0.10)' : '#E5E7EB';
+            const ink = darkPreview ? '#CBD5E1' : '#334155';
+            return (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setThemeMode(id)}
+                className={`relative flex flex-col items-center gap-2 rounded-2xl border p-2.5 text-left transition-all duration-200 ${
+                  active
+                    ? 'border-emerald-500/70 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200 shadow-[0_0_0_1px_rgba(16,185,129,0.22),inset_0_1px_0_var(--ab-hairline)]'
+                    : 'border-[var(--ab-border)] bg-[var(--ab-surface-subtle)] text-[var(--ab-text-muted)] hover:border-[var(--ab-border-strong)] hover:text-[var(--ab-text)]'
+                }`}
+              >
+                {active && (
+                  <span className="absolute top-2 right-2 grid h-4 w-4 place-items-center rounded-full bg-emerald-500 text-white shadow-sm">
+                    <Check className="w-2.5 h-2.5" />
+                  </span>
+                )}
+                <span
+                  aria-hidden="true"
+                  className="w-full h-14 rounded-xl border overflow-hidden flex flex-col gap-1 p-1.5"
+                  style={{
+                    background: splitPreview
+                      ? 'linear-gradient(135deg, #F6F7FB 0%, #F6F7FB 50%, #0B0F17 50%, #0B0F17 100%)'
+                      : pageBg,
+                    borderColor: line,
+                  }}
+                >
+                  <span
+                    className="h-2 w-full rounded-sm flex items-center gap-1 px-1"
+                    style={{ backgroundColor: navBg, borderBottom: `1px solid ${line}` }}
+                  >
+                    <span className="h-1 w-1 rounded-full bg-emerald-500" />
+                    <span className="h-0.5 w-1/2 rounded-full" style={{ backgroundColor: ink, opacity: 0.45 }} />
+                  </span>
+                  <span
+                    className="flex-1 rounded-md flex items-end justify-between p-1"
+                    style={{ backgroundColor: cardBg, border: `1px solid ${line}` }}
+                  >
+                    <span className="h-1 w-1/2 rounded-full" style={{ backgroundColor: ink, opacity: 0.4 }} />
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  </span>
+                </span>
+                <span className="flex items-center justify-center gap-1 w-full text-[11px] font-semibold">
+                  <Icon className="w-3.5 h-3.5" />
+                  {label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[10px] text-slate-500">
+          {themeMode === 'system'
+            ? `Following your device theme (${theme === 'dark' ? 'Dark' : 'Light'}).`
+            : 'Saved on this device. Live rooms and game boards stay high-contrast.'}
+        </p>
       </section>
 
       {/* Privacy */}

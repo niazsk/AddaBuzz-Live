@@ -43,11 +43,11 @@ public class MainActivity extends android.app.Activity {
     private static final String APP_URL = "https://appassets.androidplatform.net/index.html";
     private static final String THEME_BG = "#08090E";
     private static final String APK_UPDATE_URL =
-            "https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk";
+            "https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.21-main";
     // Secondary host: github.com/.../raw redirects to the same file. Used when
     // raw.githubusercontent.com is unreachable on the device network.
     private static final String APK_UPDATE_URL_FALLBACK =
-            "https://github.com/niazsk/AddaBuzz-Live/raw/refs/heads/main/public/addabuzz-live.apk";
+            "https://github.com/niazsk/AddaBuzz-Live/raw/refs/heads/main/public/addabuzz-live.apk?v=1.2.21-main";
     private static final int REQUEST_FILE_CHOOSER = 43;
 
     private WebView web;
@@ -246,7 +246,9 @@ public class MainActivity extends android.app.Activity {
                 // PWA service worker so cached old builds are not served.
                 view.evaluateJavascript(
                         "if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations()" +
-                                ".then(function(rs){rs.forEach(function(r){r.unregister();});});}",
+                                ".then(function(rs){rs.forEach(function(r){r.unregister();});});}" +
+                        ";if(window.AddaBuzzApp&&window.AddaBuzzApp.setLightSystemBars)" +
+                        "{window.AddaBuzzApp.setLightSystemBars(document.documentElement.classList.contains('light'));}",
                         null);
                 view.clearCache(true);
             }
@@ -328,6 +330,40 @@ public class MainActivity extends android.app.Activity {
                         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     } else {
                         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    }
+                }
+            });
+        }
+
+        /**
+         * Sync system bar colour + light/dark icon appearance with the web
+         * theme. Inset / safe-area padding is owned solely by applySafePadding().
+         */
+        @android.webkit.JavascriptInterface
+        public void setLightSystemBars(final boolean light) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    Window window = getWindow();
+                    if (window == null) return;
+                    window.setStatusBarColor(Color.parseColor(light ? "#F6F7FB" : "#0B0F17"));
+                    window.setNavigationBarColor(Color.parseColor(light ? "#F6F7FB" : "#0B0F17"));
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        android.view.WindowInsetsController controller = window.getInsetsController();
+                        if (controller != null) {
+                            int appearance =
+                                    android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                    | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                            controller.setSystemBarsAppearance(light ? appearance : 0, appearance);
+                        }
+                    } else {
+                        View decor = window.getDecorView();
+                        int lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                        if (Build.VERSION.SDK_INT >= 26) {
+                            lightFlags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                        }
+                        int flags = decor.getSystemUiVisibility();
+                        decor.setSystemUiVisibility(light ? (flags | lightFlags) : (flags & ~lightFlags));
                     }
                 }
             });

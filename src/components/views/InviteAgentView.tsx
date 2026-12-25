@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, UserPlus, Copy, Check, Share2, ShieldCheck, Briefcase, Award } from 'lucide-react';
 import { UserProfile } from '../../types/app';
+import { PUBLIC_WEB_URL } from '../../lib/apkDownload';
 
 interface InviteAgentViewProps {
   currentUser: UserProfile | null;
@@ -10,7 +11,7 @@ interface InviteAgentViewProps {
 export const InviteAgentView: React.FC<InviteAgentViewProps> = ({ currentUser, onBack }) => {
   const [copied, setCopied] = useState(false);
   const agencyCode = currentUser?.platformId ?? 'AGENCY888';
-  const agencyInviteUrl = `${window.location.origin}/?agent_ref=${agencyCode}`;
+  const agencyInviteUrl = `${PUBLIC_WEB_URL}/?agent_ref=${agencyCode}`;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(agencyInviteUrl);

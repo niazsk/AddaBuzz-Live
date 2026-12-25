@@ -7,7 +7,7 @@
 - APK SHA256: `5D56072B317AEC38BB1FAABC679311A237D09377216F8DBB26A45D85ED48FA7B` (21,692,469 B)
 - Hosting: https://addabuzz-live-usa.web.app
 - APK download: `https://raw.githubusercontent.com/niazsk/AddaBuzz-Live/main/public/addabuzz-live.apk?v=1.2.21-main`
-- Manual browser install: `https://github.com/niazsk/AddaBuzz-Live/raw/main/public/addabuzz-live.apk`
+- Manual browser install: `https://github.com/niazsk/AddaBuzz-Live/raw/refs/heads/main/public/addabuzz-live.apk`
 
 **Multi-Guest Broad Reward**
 - `takeMultiGuestReward` and `MultiGuestRewardView` now allow starting the 15-day Broad Reward pack immediately after depositing (removed the 15-day deposit maturity wait).

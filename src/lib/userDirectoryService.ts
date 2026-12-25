@@ -73,8 +73,7 @@ async function requestJson<T>(
 
   let res: Response;
   try {
-    // The user directory is served by the always-on Render API; the Vercel
-    // deployment does not expose /api/users/* (404).
+    // The user directory is served by the always-on Render API.
     res = await fetch(liveApiUrl(path), { ...init, headers });
   } catch {
     throw new UserDirectoryUnavailableError('User directory is unreachable.');

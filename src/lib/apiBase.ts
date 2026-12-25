@@ -16,7 +16,7 @@ function withBase(base: string, path: string): string {
 }
 
 /**
- * Standard REST API base (Vercel): user directory, media tokens, ICE
+ * Standard REST API base (Render): user directory, media tokens, ICE
  * servers and other short-lived request/response routes.
  */
 export function apiUrl(path: string): string {
