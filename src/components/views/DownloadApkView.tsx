@@ -43,7 +43,7 @@ export const DownloadApkView: React.FC = () => {
   };
 
   return (
-    <div className="theme-dark-stage relative flex min-h-screen w-full flex-col items-center justify-between overflow-hidden bg-[#070B14] px-4 pt-[calc(var(--safe-top)+1.75rem)] pb-[calc(var(--safe-bottom)+1.75rem)] text-white">
+    <div className="theme-dark-stage relative flex min-h-screen w-full flex-col items-center justify-between overflow-hidden bg-[#070B14] px-4 pt-[calc(var(--safe-top)+1.75rem)] pb-[calc(var(--safe-bottom)+1.75rem)] text-[var(--text-primary)]">
       {/* Neon aurora background */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <div className="absolute -top-32 left-1/2 h-[420px] w-[560px] -translate-x-1/2 rounded-full bg-violet-600/25 blur-3xl" />
@@ -73,7 +73,7 @@ export const DownloadApkView: React.FC = () => {
           <span className="bg-gradient-to-r from-cyan-300 via-sky-300 to-fuchsia-400 bg-clip-text text-transparent">
             AddaBuzz
           </span>
-          <span className="rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 px-3 py-0.5 text-[26px] font-extrabold text-white shadow-[0_8px_24px_-8px_rgba(244,63,94,0.9)] sm:text-[30px]">
+          <span className="rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 px-3 py-0.5 text-[26px] font-extrabold text-[var(--text-primary)] shadow-[0_8px_24px_-8px_rgba(244,63,94,0.9)] sm:text-[30px]">
             Live
           </span>
         </h1>
@@ -84,9 +84,9 @@ export const DownloadApkView: React.FC = () => {
 
         {/* Feature chips */}
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11.5px] font-semibold text-slate-200">
-          <span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 backdrop-blur-md">🎤 Music Room</span>
-          <span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 backdrop-blur-md">🔥 Chat &amp; Fun Room</span>
-          <span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 backdrop-blur-md">🎁 Top Gift: Diamond Star</span>
+          <span className="rounded-full border border-white/10 bg-[var(--bg-surface)]/0.06 px-3 py-1 backdrop-blur-md">🎤 Music Room</span>
+          <span className="rounded-full border border-white/10 bg-[var(--bg-surface)]/0.06 px-3 py-1 backdrop-blur-md">🔥 Chat &amp; Fun Room</span>
+          <span className="rounded-full border border-white/10 bg-[var(--bg-surface)]/0.06 px-3 py-1 backdrop-blur-md">🎁 Top Gift: Diamond Star</span>
         </div>
 
         {/* Invite code bar */}
@@ -94,7 +94,7 @@ export const DownloadApkView: React.FC = () => {
           <div className="mt-5 flex w-full items-center justify-between gap-2 rounded-2xl border-2 border-cyan-400/45 bg-[#0B1220]/80 px-4 py-2.5 shadow-[0_0_28px_rgba(34,211,238,0.28)] backdrop-blur-xl">
             <div className="flex min-w-0 items-center gap-2 text-left">
               <span className="shrink-0 text-sm text-amber-300">✨</span>
-              <span className="truncate text-[15px] font-extrabold tracking-wide text-white">
+              <span className="truncate text-[15px] font-extrabold tracking-wide text-[var(--text-primary)]">
                 INVITE CODE: {inviteCode}
               </span>
             </div>
@@ -110,9 +110,9 @@ export const DownloadApkView: React.FC = () => {
 
         {/* Meta pills */}
         <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 text-[12px] font-medium text-slate-300">
-          <span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 backdrop-blur-md">🤖 Android OS</span>
-          <span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 backdrop-blur-md">⬇ {APK_SIZE_LABEL}</span>
-          <span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 backdrop-blur-md">🛡 Verified Secure</span>
+          <span className="rounded-full border border-white/10 bg-[var(--bg-surface)]/0.06 px-3 py-1 backdrop-blur-md">🤖 Android OS</span>
+          <span className="rounded-full border border-white/10 bg-[var(--bg-surface)]/0.06 px-3 py-1 backdrop-blur-md">⬇ {APK_SIZE_LABEL}</span>
+          <span className="rounded-full border border-white/10 bg-[var(--bg-surface)]/0.06 px-3 py-1 backdrop-blur-md">🛡 Verified Secure</span>
         </div>
 
         {/* Primary CTA */}

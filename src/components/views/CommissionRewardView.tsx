@@ -161,7 +161,7 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
       />
 
       <section className="rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] p-5 space-y-3">
-        <h2 className="inline-flex items-center gap-2 font-display text-base font-bold text-white">
+        <h2 className="inline-flex items-center gap-2 font-display text-base font-bold text-[var(--text-primary)]">
           <Coins className="h-5 w-5 text-amber-400" />
           Commission Reward
         </h2>
@@ -184,7 +184,7 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
             </div>
             <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
               <p className="text-[10px] uppercase tracking-wide text-slate-400">Days left</p>
-              <p className="text-xs font-bold text-white">
+              <p className="text-xs font-bold text-[var(--text-primary)]">
                 {termActive ? `${daysLeft} day(s)` : status?.qualifies ? `${status.daysRemaining} day(s)` : '—'}
               </p>
             </div>
@@ -234,7 +234,7 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
 
       {role && (
         <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-3">
-          <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+          <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
             <Percent className="h-4 w-4 text-emerald-400" />
             Daily Commission Earnings
           </h3>
@@ -301,7 +301,7 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
       )}
 
       <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-3">
-        <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+        <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
           <BadgeCheck className="h-4 w-4 text-amber-400" />
           {role === 'AGENT' ? 'Agent' : 'SP'} Deposit Tiers
         </h3>
@@ -317,14 +317,14 @@ export const CommissionRewardView: React.FC<CommissionRewardViewProps> = ({ curr
         </div>
         <p className="text-[11px] leading-relaxed text-slate-400">
           Daily commission starts once your accumulated deposit reaches a tier (from {formatLakh(tiers[0])}). Current tier level:{' '}
-          <span className="font-bold text-white">
+          <span className="font-bold text-[var(--text-primary)]">
             {status ? agencyTierLevel(role ?? 'SP', status.threshold) : 0} / {tiers.length}
           </span>
         </p>
       </section>
 
       <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-2.5">
-        <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+        <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
           <Percent className="h-4 w-4 text-emerald-400" />
           Daily commission
         </h3>

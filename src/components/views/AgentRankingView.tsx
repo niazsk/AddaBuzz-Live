@@ -49,13 +49,13 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Back to profile"
-          className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 flex items-center justify-center text-white transition-colors shrink-0"
+          className="w-9 h-9 rounded-full bg-[var(--bg-surface)]/0.08] hover:bg-[var(--bg-surface)]/0.15] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] transition-colors shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
         <div className="flex items-center gap-2">
           <TrendingUp className="w-5 h-5 text-violet-400" />
-          <h1 className="font-display text-lg font-bold text-white">Agency & Agent Ranking</h1>
+          <h1 className="font-display text-lg font-bold text-[var(--text-primary)]">Agency & Agent Ranking</h1>
         </div>
       </div>
 
@@ -77,7 +77,7 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
             type="button"
             onClick={() => setFilterType('ALL')}
             className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              filterType === 'ALL' ? 'bg-violet-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+              filterType === 'ALL' ? 'bg-violet-600 text-[var(--text-primary)] shadow-sm' : 'text-slate-400 hover:text-[var(--text-primary)]'
             }`}
           >
             All Agencies
@@ -86,7 +86,7 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
             type="button"
             onClick={() => setFilterType('SP')}
             className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              filterType === 'SP' ? 'bg-amber-500 text-[#111420] shadow-sm' : 'text-slate-400 hover:text-white'
+              filterType === 'SP' ? 'bg-amber-500 text-[#111420] shadow-sm' : 'text-slate-400 hover:text-[var(--text-primary)]'
             }`}
           >
             BD Agent &amp; SP
@@ -95,7 +95,7 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
             type="button"
             onClick={() => setFilterType('AGENT')}
             className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              filterType === 'AGENT' ? 'bg-violet-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+              filterType === 'AGENT' ? 'bg-violet-600 text-[var(--text-primary)] shadow-sm' : 'text-slate-400 hover:text-[var(--text-primary)]'
             }`}
           >
             General Agents
@@ -109,7 +109,7 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by agent name or ID..."
-            className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#111420] border border-white/[0.08] focus:border-violet-500/60 focus:outline-none text-xs text-white placeholder:text-slate-500"
+            className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#111420] border border-white/[0.08] focus:border-violet-500/60 focus:outline-none text-xs text-[var(--text-primary)] placeholder:text-slate-500"
           />
         </div>
       </div>
@@ -130,7 +130,7 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
                   key={agent.uid}
                   type="button"
                   onClick={() => onOpenUserProfile(agent)}
-                  className="w-full flex items-center gap-3.5 p-3.5 text-left hover:bg-white/[0.04] transition-colors"
+                  className="w-full flex items-center gap-3.5 p-3.5 text-left hover:bg-[var(--bg-surface)]/0.04] transition-colors"
                 >
                   <span
                     className={`w-6 h-6 rounded-full flex items-center justify-center font-mono text-xs font-bold shrink-0 ${
@@ -147,7 +147,7 @@ export const AgentRankingView: React.FC<AgentRankingViewProps> = ({
                   </span>
                   <Avatar name={agent.displayName} src={agent.avatarUrl} color={agent.avatarColor} size="sm" />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-white truncate flex items-center gap-1.5">
+                    <p className="text-sm font-semibold text-[var(--text-primary)] truncate flex items-center gap-1.5">
                       <span>{agent.displayName}</span>
                       <span
                         className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase ${

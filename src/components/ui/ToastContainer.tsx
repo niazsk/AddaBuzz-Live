@@ -30,11 +30,11 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
         return (
           <div
             key={toast.id}
-            className="pointer-events-auto flex items-start gap-3 rounded-xl bg-[#131624]/95 backdrop-blur-md border border-white/12 px-4 py-3 shadow-xl shadow-black/40"
+            className="pointer-events-auto flex items-start gap-3 rounded-xl bg-[var(--bg-surface)]/95 backdrop-blur-md border border-[var(--border-subtle)] px-4 py-3 shadow-xl shadow-black/40"
           >
             {icon}
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-white leading-snug">{toast.title}</p>
+              <p className="text-sm font-medium text-[var(--text-primary)] leading-snug">{toast.title}</p>
               {toast.description && (
                 <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">{toast.description}</p>
               )}
@@ -43,7 +43,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
               type="button"
               onClick={() => onDismiss(toast.id)}
               aria-label="Dismiss notification"
-              className="text-slate-400 hover:text-white transition-colors p-1 -mr-1 -mt-0.5 min-h-[28px] min-w-[28px] flex items-center justify-center"
+              className="text-slate-400 hover:text-[var(--text-primary)] transition-colors p-1 -mr-1 -mt-0.5 min-h-[28px] min-w-[28px] flex items-center justify-center"
             >
               <X className="w-3.5 h-3.5" />
             </button>

@@ -41,11 +41,11 @@ export const MobileTopBar: React.FC<MobileNavProps> = ({
   isSignedIn = false,
 }) => {
   return (
-    <header className="lg:hidden sticky top-0 z-30 flex h-[calc(52px+var(--safe-top))] max-h-[calc(52px+var(--safe-top))] shrink-0 flex-nowrap items-center justify-between gap-1.5 overflow-x-clip px-2.5 pt-[var(--safe-top)] sm:gap-2 sm:px-4 bg-[#08090E]/95 border-b border-white/[0.07] shadow-[0_16px_40px_-32px_rgba(56,189,248,0.7)]">
+    <header className="lg:hidden sticky top-0 z-30 flex h-[calc(52px+var(--safe-top))] max-h-[calc(52px+var(--safe-top))] shrink-0 flex-nowrap items-center justify-between gap-1.5 overflow-x-clip px-2.5 pt-[var(--safe-top)] sm:gap-2 sm:px-4 bg-[color-mix(in_srgb,var(--ab-bg)_82%,transparent)] backdrop-blur-xl border-b border-[var(--ab-border)] shadow-[0_16px_40px_-32px_rgba(56,189,248,0.45)]">
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden sm:gap-2">
         <BrandLogo className="h-8 w-8 shrink-0" />
         <span className="flex min-w-0 items-center gap-1 sm:gap-1.5">
-          <span className="min-w-0 truncate whitespace-nowrap font-display text-[15px] font-black leading-none tracking-[-0.04em] text-white min-[380px]:text-[17px]">
+          <span className="min-w-0 truncate whitespace-nowrap font-display text-[15px] font-black leading-none tracking-[-0.04em] text-[var(--ab-text)] min-[380px]:text-[17px]">
             AddaBuzz
           </span>
           <span className="inline-flex shrink-0 items-center gap-[3px] rounded-full border border-rose-400/25 bg-gradient-to-r from-rose-500/15 via-fuchsia-500/10 to-transparent px-1.5 py-[2px]">
@@ -124,17 +124,17 @@ const Tab: React.FC<TabProps> = ({ label, icon: Icon, active, onClick, badge, gr
     type="button"
     onClick={onClick}
     className={`relative min-h-[44px] flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors ${
-      active ? 'text-amber-100' : 'text-slate-400'
+      active ? 'text-[var(--ab-text)]' : 'text-[var(--ab-text-muted)]'
     }`}
   >
     <span
       className={`relative flex h-8 w-12 items-center justify-center rounded-xl transition-all duration-200 ${
         active
-          ? `bg-gradient-to-br ${gradient} ring-1 ring-amber-200/40 shadow-[0_10px_22px_-10px_rgba(245,185,63,0.75)]`
+          ? `bg-gradient-to-br ${gradient} ring-1 ring-white/30 shadow-[0_10px_22px_-10px_rgba(167,139,250,0.75)]`
           : ''
       }`}
     >
-      <Icon className={`w-[19px] h-[19px] ${active ? 'text-[#241804] drop-shadow-[0_1px_1px_rgba(255,255,255,0.35)]' : ''}`} />
+      <Icon className={`w-[19px] h-[19px] ${active ? 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]' : ''}`} />
       {typeof badge === 'number' && badge > 0 && (
         <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-gradient-to-r from-rose-500 to-fuchsia-500 text-[9px] leading-[15px] font-bold text-white text-center shadow-[0_3px_8px_-2px_rgba(244,63,94,0.9)]">
           {badge > 9 ? '9+' : badge}
@@ -244,32 +244,33 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(62px+var(--safe-bottom))] bg-[var(--ds-nav-bg)] border-t border-[var(--ds-border)] grid grid-cols-5 items-center px-1 pb-[var(--safe-bottom)] shadow-[var(--ds-shadow-md)]"
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(62px+var(--safe-bottom))] bg-[color-mix(in_srgb,var(--ab-bg)_84%,transparent)] backdrop-blur-xl border-t border-[var(--ab-border)] grid grid-cols-5 items-center px-1 pb-[var(--safe-bottom)] shadow-[0_-12px_40px_-28px_rgba(0,0,0,0.8)]"
     >
       <Tab
         label="Home"
         icon={House}
         active={activeSection === 'discover'}
         onClick={() => onSelectSection('discover')}
-        gradient="from-amber-200 via-amber-400 to-yellow-600"
+        gradient="from-violet-400 via-fuchsia-400 to-cyan-400"
       />
       <Tab
         label="Friends"
         icon={UsersRound}
         active={activeSection === 'following'}
         onClick={() => onSelectSection('following')}
-        gradient="from-amber-200 via-amber-400 to-yellow-600"
+        gradient="from-violet-400 via-fuchsia-400 to-cyan-400"
       />
       <button
         type="button"
         onClick={onOpenGoLive}
         disabled={isOfflineSimulated}
         aria-label="Go Live"
-        className="min-h-[44px] flex items-center justify-center disabled:opacity-45"
+        className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 disabled:opacity-45"
       >
-        <span className="w-12 h-9 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 flex items-center justify-center text-[#241804] shadow-[0_12px_28px_-10px_rgba(245,185,63,0.95)] ring-1 ring-amber-100/60 transition-transform active:scale-95">
+        <span className="w-12 h-9 rounded-2xl bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-500 flex items-center justify-center text-white shadow-[0_12px_28px_-10px_rgba(167,139,250,0.95)] ring-1 ring-white/30 transition-transform active:scale-95">
           <Radio className="w-5 h-5" />
         </span>
+        <span className="text-[10px] font-semibold text-fuchsia-200/90">Live</span>
       </button>
       <Tab
         label="Messages"
@@ -277,14 +278,14 @@ export const MobileBottomBar: React.FC<MobileNavProps> = ({
         active={activeSection === 'messages'}
         onClick={() => onSelectSection('messages')}
         badge={unreadMessagesCount}
-        gradient="from-amber-200 via-amber-400 to-yellow-600"
+        gradient="from-violet-400 via-fuchsia-400 to-cyan-400"
       />
       <Tab
         label="Profile"
         icon={CircleUserRound}
         active={isProfileGroup}
         onClick={() => onSelectSection('profile')}
-        gradient="from-amber-200 via-amber-400 to-yellow-600"
+        gradient="from-violet-400 via-fuchsia-400 to-cyan-400"
       />
     </nav>
   );

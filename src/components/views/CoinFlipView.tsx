@@ -304,7 +304,7 @@ export const CoinFlipView: React.FC<CoinFlipViewProps> = ({
                   className={`h-10 rounded-2xl border text-sm font-bold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-50 ${
                     side === 'HEADS'
                       ? 'border-amber-300/60 bg-gradient-to-b from-amber-400/35 to-amber-600/20 text-amber-100 shadow-[0_10px_26px_-12px_rgba(245,158,11,0.9)]'
-                      : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                      : 'border-[var(--border-subtle)] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
                   }`}
                 >
                   <Crown className="w-4 h-4" /> Heads
@@ -316,7 +316,7 @@ export const CoinFlipView: React.FC<CoinFlipViewProps> = ({
                   className={`h-10 rounded-2xl border text-sm font-bold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-50 ${
                     side === 'TAILS'
                       ? 'border-sky-300/60 bg-gradient-to-b from-sky-400/35 to-blue-600/20 text-sky-100 shadow-[0_10px_26px_-12px_rgba(56,189,248,0.9)]'
-                      : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                      : 'border-[var(--border-subtle)] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
                   }`}
                 >
                   <Sparkles className="w-4 h-4" /> Tails
@@ -335,7 +335,7 @@ export const CoinFlipView: React.FC<CoinFlipViewProps> = ({
                         className={`flex-1 h-8 rounded-xl border font-mono text-xs font-bold tabular-nums transition-all disabled:opacity-50 ${
                           stake === chip
                             ? 'border-amber-300/60 bg-gradient-to-b from-amber-400/30 to-amber-600/20 text-amber-100'
-                            : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                            : 'border-[var(--border-subtle)] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
                         }`}
                       >
                         {fmtCoins(chip)}
@@ -356,7 +356,7 @@ export const CoinFlipView: React.FC<CoinFlipViewProps> = ({
                 <button
                   type="button"
                   onClick={reset}
-                  className="w-full h-11 rounded-2xl border border-white/10 bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  className="w-full h-11 rounded-2xl border border-[var(--border-subtle)] bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   <RotateCcw className="w-4 h-4" /> Flip again
                 </button>

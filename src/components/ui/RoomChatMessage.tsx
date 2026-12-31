@@ -43,8 +43,8 @@ export function LevelBadge({ level }: { level: number }) {
       className="inline-flex h-[14px] shrink-0 items-center gap-0.5 rounded-md px-1 align-middle ring-1 ring-white/25"
       style={{ background, boxShadow: '0 1px 3px rgba(0,0,0,0.45)' }}
     >
-      <Moon className="h-[9px] w-[9px] text-white" strokeWidth={2.5} />
-      <span className="text-[9px] font-bold leading-none text-white tabular-nums">{lv}</span>
+      <Moon className="h-[9px] w-[9px] text-[var(--text-primary)]" strokeWidth={2.5} />
+      <span className="text-[9px] font-bold leading-none text-[var(--text-primary)] tabular-nums">{lv}</span>
     </span>
   );
 }
@@ -57,7 +57,7 @@ export function RoleTag({ accountType }: { accountType: RoomComment['accountType
       className="inline-flex h-[13px] shrink-0 items-center rounded px-1 align-middle"
       style={{ background: '#22C55E', boxShadow: '0 1px 3px rgba(0,0,0,0.4)' }}
     >
-      <span className="text-[7.5px] font-black leading-none tracking-wide text-white">AGENT</span>
+      <span className="text-[7.5px] font-black leading-none tracking-wide text-[var(--text-primary)]">AGENT</span>
     </span>
   );
 }
@@ -86,14 +86,14 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({
     return (
       <div
         dir="auto"
-        className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 backdrop-blur-sm"
+        className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.06] px-2 py-0.5 backdrop-blur-sm"
       >
         {comment.level ? (
           <span
             className="inline-flex h-[14px] shrink-0 items-center gap-0.5 rounded-full bg-gradient-to-r from-emerald-500 to-green-600 px-1 ring-1 ring-white/25 shadow-[0_2px_6px_-2px_rgba(16,185,129,0.85)]"
           >
-            <span className="text-[8px] font-bold leading-none text-white">▲</span>
-            <span className="text-[9px] font-bold leading-none text-white tabular-nums">
+            <span className="text-[8px] font-bold leading-none text-[var(--text-primary)]">▲</span>
+            <span className="text-[9px] font-bold leading-none text-[var(--text-primary)] tabular-nums">
               {comment.level}
             </span>
           </span>
@@ -193,12 +193,12 @@ export const RoomChatMessage: React.FC<RoomChatMessageProps> = ({
       >
         {comment.displayName}
       </span>
-      <span className="mr-1 inline-block align-middle text-[12px] font-medium text-white/40">
+      <span className="mr-1 inline-block align-middle text-[12px] font-medium text-[var(--text-primary)]/40">
         :
       </span>
       <span
         dir="auto"
-        className="align-middle text-[12px] font-medium leading-[1.4] text-white"
+        className="align-middle text-[12px] font-medium leading-[1.4] text-[var(--text-primary)]"
         style={{ textShadow: TEXT_SHADOW }}
       >
         <TextWithMentions text={comment.text} />

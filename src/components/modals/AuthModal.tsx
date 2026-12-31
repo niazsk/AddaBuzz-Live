@@ -66,13 +66,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const isLight = theme === 'light';
   const authInput = isLight
     ? 'w-full h-10 rounded-2xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 placeholder:text-slate-400 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50'
-    : 'w-full h-10 px-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none';
+    : 'w-full h-10 px-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-[var(--text-primary)] focus:border-sky-500/60 focus:outline-none';
   const authPasswordInput = isLight
     ? 'w-full h-10 rounded-2xl border border-slate-200 bg-white pl-3.5 pr-10 text-sm text-slate-800 placeholder:text-slate-400 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50'
-    : 'w-full h-10 pl-3.5 pr-10 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none';
+    : 'w-full h-10 pl-3.5 pr-10 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-[var(--text-primary)] focus:border-sky-500/60 focus:outline-none';
   const authSelect = isLight
     ? 'w-full h-10 truncate rounded-2xl border border-slate-200 bg-white pl-3.5 pr-9 text-sm text-slate-800 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50'
-    : 'w-full h-10 px-3 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none';
+    : 'w-full h-10 px-3 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-[var(--text-primary)] focus:border-sky-500/60 focus:outline-none';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -232,7 +232,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[var(--bg-surface)]/75 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
@@ -254,7 +254,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close sign in dialog"
-              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06]"
+              className="p-2 rounded-lg text-slate-400 hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]/[0.06]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -272,7 +272,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setAuthTab('register');
                     setError(null);
                   }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-bold text-xs shadow-md transition-all active:scale-[0.98]"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-[var(--text-primary)] font-bold text-xs shadow-md transition-all active:scale-[0.98]"
                 >
                   <UserPlus className="w-3.5 h-3.5 text-violet-200" />
                   <span>Create account with {email ? email.trim() : 'this email'} now →</span>
@@ -294,7 +294,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <span>Verify your email address</span>
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Signed in as <strong className="text-white">{userEmail}</strong>.
+                  Signed in as <strong className="text-[var(--text-primary)]">{userEmail}</strong>.
                   Click the verification link in your inbox, then tap Refresh Status.
                 </p>
               </div>
@@ -313,7 +313,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       setBusy(false);
                     }
                   }}
-                  className="flex-1 h-10 px-3 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5"
+                  className="flex-1 h-10 px-3 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 text-xs font-semibold text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Refresh Status</span>
@@ -333,7 +333,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       setBusy(false);
                     }
                   }}
-                  className="h-10 px-3 rounded-xl bg-white/[0.08] text-xs font-medium text-white"
+                  className="h-10 px-3 rounded-xl bg-[var(--bg-surface)]/[0.08] text-xs font-medium text-[var(--text-primary)]"
                 >
                   Resend
                 </button>
@@ -342,7 +342,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   onClick={() => {
                     void onSignOut();
                   }}
-                  className="h-10 px-3 rounded-xl text-xs text-slate-400 hover:text-white"
+                  className="h-10 px-3 rounded-xl text-xs text-slate-400 hover:text-[var(--text-primary)]"
                 >
                   Sign Out
                 </button>
@@ -351,7 +351,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           ) : needsOnboarding ? (
             <form onSubmit={handleOnboardingSubmit} className="space-y-4">
               <div>
-                <h2 id="auth-modal-title" className="font-display text-lg font-bold text-white">
+                <h2 id="auth-modal-title" className="font-display text-lg font-bold text-[var(--text-primary)]">
                   Complete your AddaBuzz profile
                 </h2>
                 <p className="text-xs text-slate-400 mt-1">
@@ -441,7 +441,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full h-11 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 hover:from-violet-500 hover:to-blue-500 disabled:opacity-50 text-sm font-semibold text-white inline-flex items-center justify-center gap-2 transition-all"
+                className="w-full h-11 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 hover:from-violet-500 hover:to-blue-500 disabled:opacity-50 text-sm font-semibold text-[var(--text-primary)] inline-flex items-center justify-center gap-2 transition-all"
               >
                 {busy ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -454,7 +454,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           ) : (
             <div className="space-y-4">
               <div>
-                <h2 id="auth-modal-title" className="font-display text-lg font-bold text-white">
+                <h2 id="auth-modal-title" className="font-display text-lg font-bold text-[var(--text-primary)]">
                   Welcome back to AddaBuzz
                 </h2>
                 <p className="text-xs text-slate-400 mt-1 leading-relaxed">
@@ -475,10 +475,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     authTab === 'signin'
                       ? isLight
                         ? 'rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 font-semibold text-[#FFFFFF] shadow-md shadow-emerald-500/25'
-                        : 'bg-white/[0.1] text-white'
+                        : 'bg-[var(--bg-surface)]/[0.1] text-[var(--text-primary)]'
                       : isLight
                         ? 'text-slate-500 hover:text-slate-700'
-                        : 'text-slate-400 hover:text-white'
+                        : 'text-slate-400 hover:text-[var(--text-primary)]'
                   }`}
                 >
                   Sign In
@@ -493,10 +493,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     authTab === 'register'
                       ? isLight
                         ? 'rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 font-semibold text-[#FFFFFF] shadow-md shadow-emerald-500/25'
-                        : 'bg-white/[0.1] text-white'
+                        : 'bg-[var(--bg-surface)]/[0.1] text-[var(--text-primary)]'
                       : isLight
                         ? 'text-slate-500 hover:text-slate-700'
-                        : 'text-slate-400 hover:text-white'
+                        : 'text-slate-400 hover:text-[var(--text-primary)]'
                   }`}
                 >
                   Create Account
@@ -557,7 +557,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     type="button"
                     onClick={() => setShowPassword((s) => !s)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-[var(--text-primary)]"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -600,7 +600,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   className={
                     isLight
                       ? 'w-full h-10 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 text-xs font-semibold text-[#FFFFFF] shadow-lg shadow-emerald-500/25 transition inline-flex items-center justify-center gap-2 hover:brightness-105 active:scale-[0.99] disabled:opacity-50'
-                      : 'w-full h-10 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 hover:from-violet-500 hover:to-blue-500 disabled:opacity-50 text-xs font-semibold text-white inline-flex items-center justify-center gap-2'
+                      : 'w-full h-10 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 hover:from-violet-500 hover:to-blue-500 disabled:opacity-50 text-xs font-semibold text-[var(--text-primary)] inline-flex items-center justify-center gap-2'
                   }
                 >
                   {busy ? (

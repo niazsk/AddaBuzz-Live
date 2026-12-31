@@ -144,6 +144,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [verifiedLocal, setVerifiedLocal] = useState<boolean | null>(null);
   const [verifyBusy, setVerifyBusy] = useState<'send' | 'refresh' | null>(null);
   const { theme, themeMode, setThemeMode } = useTheme();
+  const isLight = theme === 'light';
 
   useEffect(() => {
     if (settings) {
@@ -298,23 +299,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className="space-y-4 pb-12">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back to profile"
-          className="w-9 h-9 rounded-xl bg-[#111420] border border-white/[0.08] hover:border-white/20 text-slate-300 hover:text-white flex items-center justify-center shrink-0 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </button>
-        <div>
-          <h1 className="font-display text-xl font-bold text-white">Settings</h1>
-          <p className="text-[11px] text-slate-400">Account, privacy and preferences</p>
+      <div className={`relative overflow-hidden rounded-[24px] border p-4 sm:p-5 ${isLight ? 'border-violet-200/70 bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(245,243,255,0.92)_50%,rgba(236,254,255,0.88))]' : 'border-violet-400/15 bg-[linear-gradient(135deg,rgba(30,27,75,0.55),rgba(15,23,42,0.82)_50%,rgba(8,47,73,0.35))]'}`}>
+        <div className={`pointer-events-none absolute -top-16 -right-10 h-40 w-40 rounded-full blur-3xl ${isLight ? 'bg-violet-300/25' : 'bg-violet-500/20'}`} />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-300/60 to-transparent" />
+        <div className="relative flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back to profile"
+            className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors backdrop-blur ${isLight ? 'bg-[var(--bg-surface)]/80 border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]' : 'bg-white/[0.06] border-white/[0.12] hover:border-violet-300/40 text-slate-200 hover:text-white'}`}
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div>
+            <p className={`text-[10px] font-bold uppercase tracking-[0.22em] ${isLight ? 'text-violet-600/70' : 'text-cyan-200/70'}`}>Control Center</p>
+            <h1 className="font-display text-xl font-black tracking-tight text-[var(--ab-text)]"><span className={isLight ? '' : 'bg-gradient-to-r from-via-violet-100 to-cyan-100 bg-clip-text text-transparent'}>Settings</span></h1>
+            <p className={`text-[11px] ${isLight ? 'text-slate-600' : 'text-slate-300/75'}`}>Account, privacy and preferences</p>
+          </div>
         </div>
       </div>
 
       {/* Account */}
-      <section className="rounded-3xl bg-[#111420] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+      <section className="rounded-3xl bg-[var(--ab-surface)] border border-[var(--ab-border)] divide-y divide-[var(--ab-border)] overflow-hidden shadow-[0_10px_40px_-28px_rgba(0,0,0,0.45)]">
         <div className="px-4 sm:px-5 pt-4 pb-2 flex items-center gap-2">
           <UserCog className="w-4 h-4 text-violet-400" />
           <h2 className="font-display text-sm font-semibold text-white">Account</h2>
@@ -367,7 +373,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirm(null)}
-                  className="flex-1 h-8 rounded-lg bg-white/[0.08] text-[11px] font-medium text-slate-200"
+                  className="flex-1 h-8 rounded-lg bg-[var(--bg-surface)]/0.08 text-[11px] font-medium text-[var(--text-secondary)]"
                 >
                   Cancel
                 </button>
@@ -397,7 +403,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Appearance */}
-      <section className="rounded-3xl bg-[#111420] border border-white/[0.08] p-4 sm:p-5 space-y-3">
+      <section className="rounded-3xl bg-[var(--ab-surface)] border border-[var(--ab-border)] p-4 sm:p-5 space-y-3 shadow-[0_10px_40px_-28px_rgba(0,0,0,0.45)]">
         <div className="flex items-center gap-2">
           <SunMoon className="w-4 h-4 text-amber-600 dark:text-amber-300" />
           <h2 className="font-display text-sm font-semibold text-white">Appearance</h2>
@@ -475,7 +481,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Privacy */}
-      <section className="rounded-3xl bg-[#111420] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+      <section className="rounded-3xl bg-[var(--ab-surface)] border border-[var(--ab-border)] divide-y divide-[var(--ab-border)] overflow-hidden shadow-[0_10px_40px_-28px_rgba(0,0,0,0.45)]">
         <div className="px-4 sm:px-5 pt-4 pb-2 flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-emerald-400" />
           <h2 className="font-display text-sm font-semibold text-white">Privacy</h2>
@@ -494,7 +500,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </span>
           <span
             className={`relative w-10 h-6 rounded-full transition-colors shrink-0 ${
-              showPresence ? 'bg-emerald-500/80' : 'bg-white/[0.12]'
+              showPresence ? 'bg-emerald-500/80' : 'bg-[var(--bg-surface)]/0.12'
             }`}
           >
             <span
@@ -538,7 +544,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 blockedUsers.map((user) => (
                   <div
                     key={user.uid}
-                    className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.03] px-2.5 py-2"
+                    className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-surface)]/0.03 px-2.5 py-2"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <Avatar
@@ -554,7 +560,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onUnblockUser(user.uid)}
-                      className="px-2.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-[11px] font-medium text-white shrink-0"
+                      className="px-2.5 py-1 rounded-lg bg-[var(--bg-surface)]/0.08 hover:bg-white/[0.15] text-[11px] font-medium text-white shrink-0"
                     >
                       Unblock
                     </button>
@@ -567,7 +573,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Notifications */}
-      <section className="rounded-3xl bg-[#111420] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+      <section className="rounded-3xl bg-[var(--ab-surface)] border border-[var(--ab-border)] divide-y divide-[var(--ab-border)] overflow-hidden shadow-[0_10px_40px_-28px_rgba(0,0,0,0.45)]">
         <div className="px-4 sm:px-5 pt-4 pb-2 flex items-center gap-2">
           <Bell className="w-4 h-4 text-amber-400" />
           <h2 className="font-display text-sm font-semibold text-white">Notifications</h2>
@@ -606,7 +612,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Language */}
-      <section className="rounded-3xl bg-[#111420] border border-white/[0.08] p-4 sm:p-5 space-y-2">
+      <section className="rounded-3xl bg-[var(--ab-surface)] border border-[var(--ab-border)] p-4 sm:p-5 space-y-2 shadow-[0_10px_40px_-28px_rgba(0,0,0,0.45)]">
         <div className="flex items-center gap-2">
           <Languages className="w-4 h-4 text-sky-400" />
           <h2 className="font-display text-sm font-semibold text-white">Language</h2>
@@ -629,7 +635,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Security */}
-      <section className="rounded-3xl bg-[#111420] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+      <section className="rounded-3xl bg-[var(--ab-surface)] border border-[var(--ab-border)] divide-y divide-[var(--ab-border)] overflow-hidden shadow-[0_10px_40px_-28px_rgba(0,0,0,0.45)]">
         <div className="px-4 sm:px-5 pt-4 pb-2 flex items-center gap-2">
           <Lock className="w-4 h-4 text-rose-300" />
           <h2 className="font-display text-sm font-semibold text-white">Security</h2>
@@ -714,12 +720,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Help & Support */}
-      <section className="rounded-3xl bg-[#111420] border border-white/[0.08] p-4 sm:p-5 space-y-3">
+      <section className="rounded-3xl bg-[var(--ab-surface)] border border-[var(--ab-border)] p-4 sm:p-5 space-y-3 shadow-[0_10px_40px_-28px_rgba(0,0,0,0.45)]">
         <div className="flex items-center gap-2">
           <HelpCircle className="w-4 h-4 text-cyan-400" />
           <h2 className="font-display text-sm font-semibold text-white">Help & Support</h2>
         </div>
-        <details className="rounded-xl bg-white/[0.03] border border-white/[0.06] px-3.5 py-2.5">
+        <details className="rounded-xl bg-[var(--bg-surface)]/0.03 border border-[var(--border-subtle)] px-3.5 py-2.5">
           <summary className="text-xs font-medium text-slate-200 cursor-pointer">
             How do I change my profile photo?
           </summary>
@@ -728,7 +734,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             are compressed on your device before saving.
           </p>
         </details>
-        <details className="rounded-xl bg-white/[0.03] border border-white/[0.06] px-3.5 py-2.5">
+        <details className="rounded-xl bg-[var(--bg-surface)]/0.03 border border-[var(--border-subtle)] px-3.5 py-2.5">
           <summary className="text-xs font-medium text-slate-200 cursor-pointer">
             Why is my Diamond balance different from my Coin balance?
           </summary>
@@ -738,7 +744,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             wallet history.
           </p>
         </details>
-        <details className="rounded-xl bg-white/[0.03] border border-white/[0.06] px-3.5 py-2.5">
+        <details className="rounded-xl bg-[var(--bg-surface)]/0.03 border border-[var(--border-subtle)] px-3.5 py-2.5">
           <summary className="text-xs font-medium text-slate-200 cursor-pointer">
             How do I report a user or a live room?
           </summary>
@@ -760,7 +766,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* About / legal */}
-      <section className="rounded-3xl bg-[#111420] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+      <section className="rounded-3xl bg-[var(--ab-surface)] border border-[var(--ab-border)] divide-y divide-[var(--ab-border)] overflow-hidden shadow-[0_10px_40px_-28px_rgba(0,0,0,0.45)]">
         <button
           type="button"
           onClick={() => setSheet('about')}
@@ -808,7 +814,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirm(null)}
-                className="flex-1 h-9 rounded-lg bg-white/[0.08] text-xs font-medium text-slate-200"
+                className="flex-1 h-9 rounded-lg bg-[var(--bg-surface)]/0.08 text-xs font-medium text-slate-200"
               >
                 Stay Signed In
               </button>
@@ -846,7 +852,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onClick={() => setSheet(null)}
         >
           <div
-            className="w-full sm:max-w-lg max-h-[85vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[#111420] border border-white/[0.1] overflow-hidden"
+            className="w-full sm:max-w-lg max-h-[85vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--ab-surface)] border border-[var(--ab-border)] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08] shrink-0">
@@ -857,7 +863,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 type="button"
                 onClick={() => setSheet(null)}
                 aria-label="Close"
-                className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white"
+                className="w-8 h-8 rounded-full bg-[var(--bg-surface)]/0.08 hover:bg-white/[0.15] flex items-center justify-center text-white"
               >
                 <X className="w-4 h-4" />
               </button>

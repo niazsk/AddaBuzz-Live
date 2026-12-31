@@ -502,7 +502,7 @@ export const FruitManorView: React.FC<FruitManorViewProps> = ({
                     </span>
                   )}
                   {busy && (
-                    <span className="absolute inset-0 grid place-items-center rounded-xl bg-black/45">
+                    <span className="absolute inset-0 grid place-items-center rounded-xl bg-[var(--bg-surface)]/45">
                       <Loader2 className="h-4 w-4 animate-spin text-amber-300" />
                     </span>
                   )}

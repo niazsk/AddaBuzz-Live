@@ -36,10 +36,17 @@ import {
 } from './src/lib/firestoreUsers';
 import { detectProfanity } from './src/lib/profanity';
 import {
+  betLockKey,
+  isValidFoodFeastStake,
+  payoutKey,
+} from './src/games/foodFeast/config';
+import {
   createInitialState as createFoodFeastState,
   placeBet as placeFoodFeastBet,
+  prepareRoundCommit,
   publicState as foodFeastPublicState,
   tickRound as tickFoodFeastRound,
+  type FoodFeastState,
 } from './src/games/foodFeast/engine';
 import firebaseConfig from './firebase-applet-config.json';
 import { mintAgoraRtcToken } from './server/agoraToken';
@@ -328,14 +335,15 @@ async function startServer() {
       });
 
       if (!isProduction) {
-        const { createServer: createViteServer } = await import('vite');
-        const vite = await createViteServer({
-          server: { middlewareMode: true },
-          appType: 'spa',
+        // Dev: prevent browser/proxy caching from masking fresh Vite output.
+        app.use((req, res, next) => {
+          const accept = String(req.headers.accept || '');
+          if (req.method === 'GET' && accept.includes('text/html')) {
+            res.setHeader('Cache-Control', 'no-store');
+          }
+          next();
         });
-        app.use(vite.middlewares);
-      } else {
-        const distDir = path.resolve(process.cwd(), 'dist');
+      }
     // ── DM proxy: Firebase auth → Supabase (service role) ────────────────
     // The project signs JWTs with asymmetric ES256 keys, so the browser
     // cannot mint a token GoTrue will accept. Instead the API verifies the
@@ -2237,19 +2245,274 @@ async function startServer() {
     // ── Food Feast Arena: shared-board live game (server-authoritative) ──
     // The round ticker, draw and settlement snapshot live here; the client
     // only renders state and settles its own wallet idempotently.
-    let foodFeastState = createFoodFeastState(Date.now());
+    // ===== Food Feast Arena: server-authoritative shared-board engine =====
+    // Server owns round ticker, commit-reveal RNG, wallet escrow/debit,
+    // idempotent payouts and state persistence.
+    const ffRawKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY?.trim();
+    const ffProjectId = process.env.FIREBASE_PROJECT_ID?.trim() || firebaseConfig.projectId;
+    const ffDatabaseId =
+      process.env.FIRESTORE_DATABASE_ID?.trim() || firebaseConfig.firestoreDatabaseId;
+    const ffParent = `projects/${ffProjectId}/databases/${ffDatabaseId}/documents`;
+    const ffBase = `https://firestore.googleapis.com/v1/${ffParent}`;
+    const ffAuth = ffRawKey
+      ? new google.auth.GoogleAuth({
+          credentials: JSON.parse(ffRawKey) as never,
+          scopes: ['https://www.googleapis.com/auth/datastore'],
+        })
+      : null;
+    let ffToken = '';
+    let ffTokenExp = 0;
+    const ffHeaders = async (): Promise<Record<string, string>> => {
+      if (!ffAuth) throw new Error('Food Feast server wallet is not configured.');
+      if (!ffToken || Date.now() >= ffTokenExp) {
+        const client = await ffAuth.getClient();
+        const access = await client.getAccessToken();
+        if (!access.token) throw new Error('Food Feast server auth failed.');
+        ffToken = access.token;
+        ffTokenExp = Date.now() + 45 * 60_000;
+      }
+      return { Authorization: `Bearer ${ffToken}`, 'Content-Type': 'application/json' };
+    };
+    const ffEncode = (value: unknown): Record<string, unknown> => {
+      if (typeof value === 'string') return { stringValue: value };
+      if (typeof value === 'number') {
+        return Number.isInteger(value)
+          ? { integerValue: String(value) }
+          : { doubleValue: value };
+      }
+      if (typeof value === 'boolean') return { booleanValue: value };
+      if (value === null || value === undefined) return { nullValue: null };
+      if (Array.isArray(value)) {
+        return { arrayValue: { values: value.map((v) => ffEncode(v)) } };
+      }
+      const fields: Record<string, unknown> = {};
+      for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+        fields[key] = ffEncode(v);
+      }
+      return { mapValue: { fields } };
+    };
+    const ffDecode = (value: unknown): unknown => {
+      const v = value as Record<string, unknown> | null;
+      if (!v || typeof v !== 'object') return null;
+      if ('stringValue' in v) return v.stringValue;
+      if ('integerValue' in v) return Number(v.integerValue);
+      if ('doubleValue' in v) return Number(v.doubleValue);
+      if ('booleanValue' in v) return Boolean(v.booleanValue);
+      if ('nullValue' in v) return null;
+      if ('mapValue' in v) {
+        const out: Record<string, unknown> = {};
+        const map = v.mapValue as { fields?: Record<string, unknown> } | undefined;
+        for (const [key, x] of Object.entries(map?.fields ?? {})) out[key] = ffDecode(x);
+        return out;
+      }
+      if ('arrayValue' in v) {
+        const arr = v.arrayValue as { values?: unknown[] } | undefined;
+        return (arr?.values ?? []).map((x) => ffDecode(x));
+      }
+      return null;
+    };
+    const ffDocFields = (data: Record<string, unknown>) => ({
+      fields: Object.fromEntries(
+        Object.entries(data).map(([key, value]) => [key, ffEncode(value)])
+      ),
+    });
+    const ffGetDoc = async (docPath: string): Promise<Record<string, unknown> | null> => {
+      const res = await fetch(`${ffBase}/${docPath}`, { headers: await ffHeaders() });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`Food Feast read failed (${res.status}).`);
+      const body = (await res.json()) as { fields?: Record<string, unknown> };
+      if (!body.fields) return null;
+      return Object.fromEntries(
+        Object.entries(body.fields).map(([key, value]) => [key, ffDecode(value)])
+      );
+    };
+    /** Idempotent document creation: true only when newly created. */
+    const ffCreateReceipt = async (
+      docPath: string,
+      data: Record<string, unknown>
+    ): Promise<boolean> => {
+      const res = await fetch(`${ffBase}/${docPath}?currentDocument.exists=false`, {
+        method: 'PATCH',
+        headers: await ffHeaders(),
+        body: JSON.stringify(ffDocFields(data)),
+      });
+      if (res.status === 409) return false;
+      if (!res.ok) throw new Error(`Food Feast receipt failed (${res.status}).`);
+      return true;
+    };
+    const ffPatchDoc = async (
+      docPath: string,
+      data: Record<string, unknown>,
+      mask: string[]
+    ): Promise<void> => {
+      const query = mask.map((field) => `updateMask.fieldPaths=${encodeURIComponent(field)}`).join('&');
+      const res = await fetch(`${ffBase}/${docPath}?${query}`, {
+        method: 'PATCH',
+        headers: await ffHeaders(),
+        body: JSON.stringify(ffDocFields(data)),
+      });
+      if (!res.ok) throw new Error(`Food Feast wallet write failed (${res.status}).`);
+    };
+    const ffLedgerEntry = (
+      uid: string,
+      amount: number,
+      direction: 'DEBIT' | 'CREDIT',
+      reason: string,
+      idempotencyKey: string,
+      transactionId: string
+    ) => ({
+      transactionId,
+      uid,
+      currency: 'COIN',
+      direction,
+      amount,
+      reason: reason.slice(0, 160),
+      idempotencyKey,
+      createdAt: new Date().toISOString(),
+    });
+    const ffDebitWallet = async (
+      uid: string,
+      amount: number,
+      reason: string,
+      idempotencyKey: string
+    ): Promise<void> => {
+      const txId = crypto.createHash('sha256').update(idempotencyKey).digest('hex').slice(0, 64);
+      const txPath = `wallets/${uid}/transactions/${txId}`;
+      if (await ffGetDoc(txPath)) return;
+      const wallet = await ffGetDoc(`wallets/${uid}`);
+      if (!wallet) throw new Error('Wallet not initialized.');
+      const coins = Number(wallet.coinBalance ?? 0);
+      if (coins < amount) {
+        throw new Error(`Insufficient Coins (need ${amount.toLocaleString('en-US')}).`);
+      }
+      const created = await ffCreateReceipt(
+        txPath,
+        ffLedgerEntry(uid, amount, 'DEBIT', reason, idempotencyKey, txId)
+      );
+      if (!created) return;
+      try {
+        await ffPatchDoc(
+          `wallets/${uid}`,
+          { coinBalance: coins - amount, updatedAt: new Date().toISOString() },
+          ['coinBalance', 'updatedAt']
+        );
+      } catch (err) {
+        await ffCreateReceipt(
+          `wallets/${uid}/transactions/${txId}_rev`,
+          ffLedgerEntry(uid, amount, 'CREDIT', 'Food Feast debit rollback', `${idempotencyKey}_rev`, `${txId}_rev`)
+        );
+        await ffPatchDoc(
+          `wallets/${uid}`,
+          { coinBalance: coins, updatedAt: new Date().toISOString() },
+          ['coinBalance', 'updatedAt']
+        ).catch(() => undefined);
+        throw err;
+      }
+    };
+    const ffCreditWallet = async (
+      uid: string,
+      amount: number,
+      reason: string,
+      idempotencyKey: string
+    ): Promise<void> => {
+      if (amount <= 0) return;
+      const txId = crypto.createHash('sha256').update(idempotencyKey).digest('hex').slice(0, 64);
+      const txPath = `wallets/${uid}/transactions/${txId}`;
+      const created = await ffCreateReceipt(
+        txPath,
+        ffLedgerEntry(uid, amount, 'CREDIT', reason, idempotencyKey, txId)
+      );
+      const wallet = await ffGetDoc(`wallets/${uid}`);
+      if (!wallet) return;
+      const coins = Number(wallet.coinBalance ?? 0);
+      await ffPatchDoc(
+        `wallets/${uid}`,
+        {
+          coinBalance: coins + (created ? amount : 0),
+          lastGameTxId: txId,
+          updatedAt: new Date().toISOString(),
+        },
+        ['coinBalance', 'lastGameTxId', 'updatedAt']
+      );
+    };
+
+    const ffEpoch = String(Date.now());
+    const ffRandomRoll = () => crypto.randomInt(0, 1_000_000_000) / 1_000_000_000;
+    const ffRandomSalt = () => crypto.randomBytes(16).toString('hex');
+    const ffPersistState = (state: FoodFeastState) => {
+      void ffCreateReceipt('gameStates/foodFeast', { stateJson: JSON.stringify(state) })
+        .then((created) =>
+          created
+            ? undefined
+            : ffPatchDoc('gameStates/foodFeast', { stateJson: JSON.stringify(state) }, ['stateJson'])
+        )
+        .catch(() => undefined);
+    };
+    const ffOpenRoundCommit = (state: FoodFeastState): FoodFeastState => {
+      const committed = prepareRoundCommit(state, ffRandomRoll(), ffRandomSalt());
+      ffPersistState(committed);
+      return committed;
+    };
+    let foodFeastState: FoodFeastState = ffOpenRoundCommit(
+      createFoodFeastState(Date.now(), ffEpoch)
+    );
+    if (ffAuth) {
+      void ffGetDoc('gameStates/foodFeast')
+        .then((saved) => {
+          if (!saved || typeof saved.stateJson !== 'string') return;
+          const parsed = JSON.parse(saved.stateJson) as FoodFeastState;
+          if (
+            parsed &&
+            typeof parsed.roundId === 'string' &&
+            parsed.roundId.startsWith(`FF-${ffEpoch}-`) &&
+            typeof parsed.endsAt === 'number'
+          ) {
+            foodFeastState = parsed;
+          }
+        })
+        .catch(() => undefined);
+    }
+    let ffTicking = false;
     setInterval(() => {
-      foodFeastState = tickFoodFeastRound(foodFeastState, Date.now(), Math.random());
+      if (ffTicking || !ffAuth) return;
+      ffTicking = true;
+      void (async () => {
+        try {
+          const now = Date.now();
+          const prev = foodFeastState;
+          const next = tickFoodFeastRound(prev, now, ffRandomRoll(), ffRandomSalt());
+          if (next === prev) return;
+          if (prev.phase === 'DRAWING' && next.phase === 'RESULT') {
+            for (const s of next.settlements) {
+              await ffCreditWallet(
+                s.uid,
+                s.payout + s.jackpot,
+                `Food Feast win (${s.foodId})`,
+                payoutKey(next.roundId, s.uid)
+              );
+            }
+          }
+          if (next.roundId !== prev.roundId) {
+            foodFeastState = ffOpenRoundCommit(next);
+          } else {
+            foodFeastState = next;
+            ffPersistState(next);
+          }
+        } catch {
+          /* keep last known state; next tick retries */
+        } finally {
+          ffTicking = false;
+        }
+      })();
     }, 500);
 
     app.get('/api/games/food-feast/state', async (req, res) => {
-      // Public state; a Bearer token (if present) personalises myBet/mySettlement.
       let uid: string | undefined;
       const token = extractBearerToken(req.headers.authorization);
       if (token) {
         try {
           const user = await verifyFirebaseIdToken(token, {
-            projectId: process.env.FIREBASE_PROJECT_ID?.trim() || firebaseConfig.projectId,
+            projectId: ffProjectId,
           });
           uid = user.uid;
         } catch {
@@ -2262,25 +2525,70 @@ async function startServer() {
     app.post('/api/games/food-feast/bet', async (req, res) => {
       const uid = await requireDmUid(req, res);
       if (!uid) return;
+      if (!ffAuth) {
+        res.status(503).json({ error: 'Food Feast server wallet is not configured.' });
+        return;
+      }
       const { foodId, stake, betKey } = req.body ?? {};
-      if (typeof betKey !== 'string' || !betKey.startsWith('gameRound_')) {
+      if (!isValidFoodFeastStake(stake)) {
+        res.status(400).json({ error: 'Stake must be one of the allowed chip amounts.' });
+        return;
+      }
+      const expectedKey = betLockKey(foodFeastState.roundId, uid, String(foodId ?? ''));
+      if (typeof betKey !== 'string' || betKey !== expectedKey) {
         res.status(400).json({ error: 'Invalid bet key.' });
         return;
       }
-      const result = placeFoodFeastBet(foodFeastState, {
-        uid,
-        foodId: String(foodId ?? ''),
-        stake: Number(stake),
-        betKey,
-      });
-      if (!result.ok) {
-        res.status(409).json({ error: result.reason });
-        return;
+      try {
+        // Validate preconditions before touching the wallet, then debit once
+        // under the idempotent betKey and commit the in-memory bet.
+        if (foodFeastState.phase !== 'BETTING') {
+          res.status(409).json({ error: 'Betting is closed for this round.' });
+          return;
+        }
+        if (foodFeastState.bets.some((b) => b.betKey === betKey)) {
+          res.json({ ok: true, roundId: foodFeastState.roundId });
+          return;
+        }
+        if (
+          foodFeastState.bets.some(
+            (b) => b.uid === uid && b.foodId === String(foodId)
+          )
+        ) {
+          res.status(409).json({ error: 'You already bet on this food - pick another.' });
+          return;
+        }
+        await ffDebitWallet(uid, stake, `Food Feast bet (${foodId})`, betKey);
+        const result = placeFoodFeastBet(foodFeastState, {
+          uid,
+          foodId: String(foodId),
+          stake,
+          betKey,
+        });
+        if (!result.ok) {
+          await ffCreditWallet(
+            uid,
+            stake,
+            'Food Feast bet rolled back',
+            `${betKey}_refund`
+          );
+          res.status(409).json({ error: result.reason });
+          return;
+        }
+        foodFeastState = result.state;
+        ffPersistState(foodFeastState);
+        res.json({ ok: true, roundId: foodFeastState.roundId });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Could not place the bet.';
+        const status = /Insufficient|Wallet not/i.test(msg) ? 409 : 500;
+        res.status(status).json({ error: msg });
       }
-      foodFeastState = result.state;
-      res.json({ ok: true, roundId: foodFeastState.roundId });
     });
 
+
+      // Static SPA serving only in production; dev mounts Vite AFTER all API routes.
+      if (isProduction) {
+        const distDir = path.resolve(process.cwd(), 'dist');
         app.use(express.static(distDir));
         app.get('*', (req, res, next) => {
           if (req.path.startsWith('/api/')) {
@@ -2294,6 +2602,13 @@ async function startServer() {
             res.status(404).send('Build output not found. Run npm run build.');
           }
         });
+      } else {
+        const { createServer: createViteServer } = await import('vite');
+        const vite = await createViteServer({
+          server: { middlewareMode: true },
+          appType: 'spa',
+        });
+        app.use(vite.middlewares);
       }
 
       app.listen(PORT, '0.0.0.0', () => {

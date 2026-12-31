@@ -22,6 +22,7 @@ import { ProfileFrameOverlay } from '../ui/ProfileFrameOverlay';
 import { RoomCard } from '../cards/RoomCard';
 import { resolveUserProfiles } from '../../lib/firestoreService';
 import { formatRelativeMs, isPresenceOnline } from '../../lib/chatService';
+import { useTheme } from '../../context/ThemeContext';
 
 type FriendsTab = 'all' | 'online' | 'following' | 'requests';
 
@@ -499,17 +500,19 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
         type="button"
         onClick={() => setTab(key)}
         aria-pressed={active}
-        className={`relative shrink-0 rounded-xl px-3.5 py-2 text-[11px] font-semibold transition-all ${
+        className={`relative min-w-0 flex-1 rounded-xl px-2 py-2 text-[11px] font-semibold transition-all sm:flex-initial sm:px-3.5 ${
           active
             ? 'bg-gradient-to-r from-violet-600/90 via-fuchsia-600/80 to-pink-600/80 text-white shadow-lg shadow-fuchsia-900/25'
-            : 'bg-white/[0.04] text-slate-400 hover:bg-white/[0.08] hover:text-slate-200'
+            : isLight
+              ? 'bg-white/80 text-slate-600 hover:bg-white hover:text-slate-900 border border-slate-200/80'
+              : 'bg-white/[0.04] text-slate-400 hover:bg-white/[0.08] hover:text-slate-200'
         }`}
       >
         {label}
         {typeof count === 'number' && count > 0 && (
           <span
             className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[9px] tabular-nums ${
-              active ? 'bg-white/20 text-white' : 'bg-fuchsia-500/20 text-fuchsia-200'
+              active ? 'bg-white/20 text-white' : isLight ? 'bg-violet-100 text-violet-700' : 'bg-fuchsia-500/20 text-fuchsia-200'
             }`}
           >
             {count}
@@ -536,21 +539,27 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
       .filter(isOnlineNow)
       .map((u) => [u.uid, true] as const)
   ).size;
+  const { theme } = useTheme();
+  const isLight = theme === 'light';
 
   return (
     <div className="space-y-6 pb-[calc(4.75rem+var(--safe-bottom))]">
       {/* Header */}
-      <div className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-gradient-to-br from-[#1B1035] via-[#160F2E] to-[#0E1430] p-5 sm:p-6">
-        <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-fuchsia-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 left-10 h-52 w-52 rounded-full bg-sky-500/15 blur-3xl" />
+      <div className={`relative rounded-[28px] border p-5 sm:p-6 shadow-[0_0_0_1px_rgba(167,139,250,0.10),0_30px_90px_-45px_rgba(124,58,237,0.45)] ${isLight ? 'border-violet-200/70 bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(245,243,255,0.92)_50%,rgba(236,254,255,0.88))]' : 'border-violet-400/20 bg-[linear-gradient(135deg,rgba(46,16,101,0.55),rgba(15,23,42,0.82)_45%,rgba(8,47,73,0.45))]'}`}>
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[28px]">
+          <div className={`absolute -right-16 -top-20 h-56 w-56 rounded-full blur-3xl ${isLight ? 'bg-fuchsia-300/25' : 'bg-fuchsia-500/25'}`} />
+          <div className={`absolute -bottom-24 left-10 h-56 w-56 rounded-full blur-3xl ${isLight ? 'bg-cyan-300/20' : 'bg-cyan-400/20'}`} />
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-300/70 to-transparent" />
+        </div>
         <div className="relative flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-violet-400 via-fuchsia-500 to-pink-600 shadow-lg shadow-fuchsia-900/40 ring-1 ring-white/25">
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-violet-400 via-fuchsia-500 to-cyan-400 shadow-[0_12px_30px_-10px_rgba(167,139,250,0.9)] ring-1 ring-white/25">
               <UsersRound className="h-6 w-6 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
             </span>
             <div className="min-w-0">
-              <h1 className="font-display text-2xl font-bold text-white">Friends</h1>
-              <p className="mt-0.5 text-xs text-slate-400">
+              <p className={`text-[10px] font-bold uppercase tracking-[0.22em] ${isLight ? 'text-violet-600/70' : 'text-cyan-200/70'}`}>Social Hub</p>
+              <h1 className="mt-0.5 font-display text-2xl font-black tracking-tight text-[var(--ab-text)]"><span className={isLight ? '' : 'bg-gradient-to-r from-via-violet-100 to-cyan-100 bg-clip-text text-transparent'}>Friends</span></h1>
+              <p className={`mt-0.5 text-xs ${isLight ? 'text-slate-600' : 'text-slate-300/80'}`}>
                 Your mutual friends, online presence and live rooms across AddaBuzz.
               </p>
             </div>
@@ -559,20 +568,20 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
             <span className="rounded-full border border-white/20 bg-gradient-to-r from-fuchsia-500 to-pink-500 px-2.5 py-1 font-bold text-white shadow-[0_4px_14px_-6px_rgba(217,70,239,0.8)]">
               {friends.length} friends
             </span>
-            <span className="rounded-full border border-emerald-300/20 bg-emerald-500/10 px-2.5 py-1 text-emerald-100">
+            <span className={`rounded-full border px-2.5 py-1 ${isLight ? 'border-emerald-300/60 bg-emerald-50 text-emerald-700' : 'border-emerald-300/20 bg-emerald-500/10 text-emerald-100'}`}>
               {onlineEveryoneCount} online
             </span>
             <button
               type="button"
               onClick={() => setListModal('followers')}
-              className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-slate-200 hover:bg-white/[0.1]"
+              className={`rounded-full border px-2.5 py-1 transition-colors ${isLight ? 'border-slate-200 bg-white/80 text-slate-700 hover:bg-white' : 'border-white/10 bg-white/[0.05] text-slate-200 hover:bg-white/[0.1]'}`}
             >
               {followerUids.length} followers
             </button>
             <button
               type="button"
               onClick={() => setListModal('following')}
-              className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-slate-200 hover:bg-white/[0.1]"
+              className={`rounded-full border px-2.5 py-1 transition-colors ${isLight ? 'border-slate-200 bg-white/80 text-slate-700 hover:bg-white' : 'border-white/10 bg-white/[0.05] text-slate-200 hover:bg-white/[0.1]'}`}
             >
               {followingUids.length} following
             </button>
@@ -580,28 +589,28 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
         </div>
 
         <div className="relative mt-4">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+          <Search className={`pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 ${isLight ? 'text-slate-400' : 'text-slate-500'}`} />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search friends, creators by name, @username or ID"
             aria-label="Search friends"
-            className="h-10 w-full rounded-xl border border-white/[0.08] bg-[#090B12]/80 pl-10 pr-9 text-xs text-white placeholder:text-slate-500 focus:border-fuchsia-400/50 focus:outline-none"
+            className={`h-10 w-full rounded-xl border pl-10 pr-9 text-xs focus:outline-none focus:ring-2 focus:ring-violet-400/20 ${isLight ? 'border-slate-200 bg-white/90 text-slate-800 placeholder:text-slate-400 focus:border-violet-300' : 'border-[var(--ab-border)] bg-[var(--ab-surface-subtle)]/80 text-white placeholder:text-slate-500 focus:border-fuchsia-400/50'}`}
           />
           {search && (
             <button
               type="button"
               onClick={() => setSearch('')}
               aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-slate-400 hover:bg-white/10 hover:text-white"
+              className={`absolute right-2.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full ${isLight ? 'text-slate-400 hover:bg-slate-100 hover:text-slate-700' : 'text-slate-400 hover:bg-white/10 hover:text-white'}`}
             >
               <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
 
-        <div className="relative mt-4 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="relative mt-4 flex items-center gap-1 sm:gap-1.5">
           {tabButton('all', 'All Friends', friends.length)}
           {tabButton('online', 'Online', onlineFriends.length)}
           {tabButton('following', 'Following', followedUsers.length)}
@@ -610,7 +619,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
       </div>
 
       {!currentUser ? (
-        <div className="rounded-2xl border border-white/[0.08] bg-[#111420] p-10 text-center">
+        <div className="rounded-2xl border border-[var(--ab-border)] bg-[var(--ab-surface)] p-10 text-center">
           <p className="font-display text-base font-semibold text-white">
             Sign in to manage your friends
           </p>
@@ -625,7 +634,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
       ) : !usersReady ? (
         <div className="grid gap-3 sm:grid-cols-2">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="animate-pulse rounded-2xl border border-white/[0.06] bg-[#111420] p-4">
+            <div key={i} className="animate-pulse rounded-2xl border border-[var(--ab-border)] bg-[var(--ab-surface)] p-4">
               <div className="flex items-center gap-3">
                 <div className="h-11 w-11 rounded-full bg-white/[0.07]" />
                 <div className="flex-1 space-y-2">
@@ -684,7 +693,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                   </span>
                 </div>
                 {visibleFriends.length === 0 ? (
-                  <div className="rounded-2xl border border-white/[0.08] bg-[#111420] p-8 text-center">
+                  <div className="rounded-2xl border border-[var(--ab-border)] bg-[var(--ab-surface)] p-8 text-center">
                     <p className="text-sm font-semibold text-white">
                       {query ? 'No friends match your search' : 'No friends yet'}
                     </p>
@@ -727,7 +736,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                   Online status comes from live presence heartbeats, not stored profile flags.
                 </p>
                 {visibleOnline.length === 0 ? (
-                  <div className="rounded-2xl border border-white/[0.08] bg-[#111420] p-8 text-center">
+                  <div className="rounded-2xl border border-[var(--ab-border)] bg-[var(--ab-surface)] p-8 text-center">
                     <p className="text-sm font-semibold text-white">
                       {query ? 'No online friends match your search' : 'No friends are online right now'}
                     </p>
@@ -784,7 +793,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
             <section className="space-y-3">
               <h2 className="font-display text-base font-semibold text-white">Following</h2>
               {visibleFollowing.length === 0 ? (
-                <div className="rounded-2xl border border-white/[0.08] bg-[#111420] p-8 text-center">
+                <div className="rounded-2xl border border-[var(--ab-border)] bg-[var(--ab-surface)] p-8 text-center">
                   <p className="text-sm font-semibold text-white">You are not following anyone yet</p>
                   <p className="mt-1 text-xs text-slate-400">
                     Follow creators from the All Friends tab to build your feed.
@@ -795,7 +804,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                   {visibleFollowing.map((user) => (
                     <article
                       key={user.uid}
-                      className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4"
+                      className="rounded-2xl border border-[var(--ab-border)] bg-[var(--ab-surface)] p-4"
                     >
                       <div className="flex items-start gap-3">
                         <button type="button" onClick={() => onOpenUserProfile(user)}>
@@ -860,7 +869,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                   Incoming requests
                 </h2>
                 {visibleIncomingRequests.length === 0 ? (
-                  <div className="rounded-2xl border border-white/[0.08] bg-[#111420] p-6 text-xs text-slate-400">
+                  <div className="rounded-2xl border border-[var(--ab-border)] bg-[var(--ab-surface)] p-6 text-xs text-slate-400">
                     {query && incomingRequests.length > 0
                       ? 'No incoming requests match your search.'
                       : 'No pending friend requests right now.'}
@@ -942,7 +951,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                   Sent requests
                 </h2>
                 {visibleOutgoingRequests.length === 0 ? (
-                  <div className="rounded-2xl border border-white/[0.08] bg-[#111420] p-6 text-xs text-slate-400">
+                  <div className="rounded-2xl border border-[var(--ab-border)] bg-[var(--ab-surface)] p-6 text-xs text-slate-400">
                     {query && outgoingRequests.length > 0
                       ? 'No sent requests match your search.'
                       : 'You have not sent any friend requests.'}
@@ -954,7 +963,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                     return (
                       <div
                         key={req.requestId}
-                        className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[#111420] p-4"
+                        className="flex items-center gap-3 rounded-2xl border border-[var(--ab-border)] bg-[var(--ab-surface)] p-4"
                       >
                         <Avatar
                           name={label}
@@ -1014,7 +1023,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
       {listModal &&
         createPortal(
         <div
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-0 pb-[calc(var(--bottom-nav-height,76px)+var(--safe-bottom))] backdrop-blur-sm sm:items-center sm:p-4"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--bg-surface)]/70 p-0 pb-[calc(var(--bottom-nav-height,76px)+var(--safe-bottom))] backdrop-blur-sm sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={listModal === 'followers' ? 'Followers' : 'Following'}

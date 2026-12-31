@@ -373,7 +373,7 @@ export const AdminLiveRoomsTab: React.FC<AdminSharedProps> = ({
 
       {/* Room Details Modal / Drawer */}
       {selectedRoom && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-surface)]/75 backdrop-blur-xs p-4">
           <div className={`${t.card} w-full max-w-xl max-h-[85vh] overflow-y-auto p-5 space-y-4`}>
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.07]">
               <div>

@@ -1,3 +1,7 @@
+@import url('./styles/gemini-theme.css');
+
+@import url('./styles/light-theme.css');
+
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -36,7 +40,70 @@
   --ab-overlay: rgba(15, 23, 42, 0.45);
 }
 
+/* =========================================================================
+   Food Feast 3D icon palette tokens (--ff-*)
+   Per-food highlight/mid/deep/stroke colors used by the FoodIcon3D
+   component’s radial gradients and rim/shadow filters.  Kept separate from
+   the core --ab-* tokens so they can be toggled independently.
+   ========================================================================= */
+:root {
+  --ff-hi-tomato: #FFB8A8;
+  --ff-mid-tomato: #EF3B47;
+  --ff-deep-tomato: #9E0C1E;
+  --ff-stroke-tomato: #5E0712;
+  --ff-hi-turnip: #FFF9FD;
+  --ff-mid-turnip: #EF93CE;
+  --ff-deep-turnip: #A63183;
+  --ff-stroke-turnip: #6A1C53;
+  --ff-hi-mushroom: #FFF0DF;
+  --ff-mid-mushroom: #CC8452;
+  --ff-deep-mushroom: #743C1C;
+  --ff-stroke-mushroom: #48230F;
+  --ff-hi-maize: #FFFABF;
+  --ff-mid-maize: #F7B80F;
+  --ff-deep-maize: #AF6C00;
+  --ff-stroke-maize: #6E4200;
+  --ff-hi-sausage: #FFE0B8;
+  --ff-mid-sausage: #DE6C26;
+  --ff-deep-sausage: #84320B;
+  --ff-stroke-sausage: #511C05;
+  --ff-hi-drumstick: #FFE5A6;
+  --ff-mid-drumstick: #E27D16;
+  --ff-deep-drumstick: #853D06;
+  --ff-stroke-drumstick: #532303;
+  --ff-hi-shrimp: #FFD6CC;
+  --ff-mid-shrimp: #F4526C;
+  --ff-deep-shrimp: #AA1B36;
+  --ff-stroke-shrimp: #6F0E21;
+  --ff-hi-meat: #FFB6B4;
+  --ff-mid-meat: #DC2739;
+  --ff-deep-meat: #8A0B1A;
+  --ff-stroke-meat: #5A060F;
+}
+
+/* =========================================================================
+   Food Feast 3D icon pre-styled classes
+   Apply these classes to any element with role="img" to instantly use the
+   FoodIcon3D palette & filter effects.  The inline SVG component already
+   uses these same --ff-* vars in its radial gradients.
+   ========================================================================= */
+.ff-food-3d[data-food="tomato"]    { --ff-hi: #FFB8A8; --ff-mid: #EF3B47; --ff-deep: #9E0C1E; --ff-stroke: #5E0712; }
+.ff-food-3d[data-food="turnip"]    { --ff-hi: #FFF9FD; --ff-mid: #EF93CE; --ff-deep: #A63183; --ff-stroke: #6A1C53; }
+.ff-food-3d[data-food="mushroom"]  { --ff-hi: #FFF0DF; --ff-mid: #CC8452; --ff-deep: #743C1C; --ff-stroke: #48230F; }
+.ff-food-3d[data-food="maize"]     { --ff-hi: #FFFABF; --ff-mid: #F7B80F; --ff-deep: #AF6C00; --ff-stroke: #6E4200; }
+.ff-food-3d[data-food="sausage"]   { --ff-hi: #FFE0B8; --ff-mid: #DE6C26; --ff-deep: #84320B; --ff-stroke: #511C05; }
+.ff-food-3d[data-food="drumstick"] { --ff-hi: #FFE5A6; --ff-mid: #E27D16; --ff-deep: #853D06; --ff-stroke: #532303; }
+.ff-food-3d[data-food="shrimp"]    { --ff-hi: #FFD6CC; --ff-mid: #F4526C; --ff-deep: #AA1B36; --ff-stroke: #6F0E21; }
+.ff-food-3d[data-food="meat"]      { --ff-hi: #FFB6B4; --ff-mid: #DC2739; --ff-deep: #8A0B1A; --ff-stroke: #5A060F; }
+
+.ff-food-3d {
+  filter:
+    drop-shadow(0 6px 8px color-mix(in srgb, var(--ff-stroke) 32%, transparent))
+    drop-shadow(0 1px 0 color-mix(in srgb, var(--ff-hi) 75%, transparent));
+}
+
 html.dark {
+  color-scheme: dark;
   color-scheme: dark;
   --ab-bg: #0B0F17;
   --ab-surface: #121826;
@@ -775,11 +842,30 @@ main h1.font-display[class*="text-lg"] {
   --tw-ring-color: rgba(45, 212, 191, 0.16);
 }
 
-/* Jade-tinted page ambience grid. */
+/* Premium futuristic ambience: aurora mesh + subtle grid. */
+.app-ambient::before {
+  content: '';
+  position: absolute;
+  inset: -10% -5% auto;
+  height: 52vh;
+  background:
+    radial-gradient(ellipse 55% 60% at 18% 10%, rgba(124, 58, 237, 0.22), transparent 62%),
+    radial-gradient(ellipse 45% 55% at 78% 8%, rgba(14, 165, 233, 0.18), transparent 60%),
+    radial-gradient(ellipse 40% 50% at 55% 35%, rgba(16, 185, 129, 0.10), transparent 65%);
+  filter: blur(10px);
+  pointer-events: none;
+}
 .app-ambient::after {
   background-image:
-    linear-gradient(rgba(94, 234, 212, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(94, 234, 212, 0.05) 1px, transparent 1px);
+    linear-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+}
+html.light .app-ambient::before {
+  background:
+    radial-gradient(ellipse 55% 60% at 18% 10%, rgba(16, 185, 129, 0.14), transparent 62%),
+    radial-gradient(ellipse 45% 55% at 78% 8%, rgba(56, 189, 248, 0.12), transparent 60%),
+    radial-gradient(ellipse 40% 50% at 55% 35%, rgba(167, 139, 250, 0.10), transparent 65%);
+  filter: blur(18px);
 }
 
 /* Light theme keeps its soft off-white paper look. */
@@ -857,7 +943,7 @@ html.light [class*="bg-white/"]:not(.theme-dark-stage):not(.theme-dark-stage *) 
 
 /* Black scrims become soft light scrims. */
 html.light [class*="bg-black/"]:not(.theme-dark-stage):not(.theme-dark-stage *) {
-  background-color: rgba(255, 255, 255, 0.72) !important;
+  background-color: rgba(15, 23, 42, 0.45) !important;
 }
 
 /* Text: white and dark-slate labels -> ink; muted stays muted. */
@@ -866,6 +952,36 @@ html.light [class*="text-[#F4F6FB]"]:not(.theme-dark-stage *),
 html.light [class*="text-[#E9F5F2]"]:not(.theme-dark-stage *) {
   color: var(--lm-text) !important;
 }
+/* Preserve white text on intentionally colored/gradient/dark surfaces in light mode */
+html.light [class*="bg-gradient-to-"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-gradient-to-"].text-white:not(.theme-dark-stage *),
+html.light [class*="bg-violet-5"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-violet-6"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-fuchsia-5"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-fuchsia-6"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-emerald-5"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-emerald-6"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-rose-5"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-rose-6"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-cyan-5"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-teal-5"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-teal-6"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-sky-5"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-amber-5"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-[#10B981]"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-[#10B981]"].text-white:not(.theme-dark-stage *),
+html.light [class*="bg-black/"] .text-white:not(.theme-dark-stage *),
+html.light [class*="bg-rose-500"] .text-white:not(.theme-dark-stage *),
+html.light .text-white[class*="bg-gradient-"]:not(.theme-dark-stage *),
+html.light .text-white[class*="bg-violet-"]:not(.theme-dark-stage *),
+html.light .text-white[class*="bg-emerald-"]:not(.theme-dark-stage *),
+html.light .text-white[class*="bg-rose-"]:not(.theme-dark-stage *),
+html.light .text-white[class*="bg-fuchsia-"]:not(.theme-dark-stage *),
+html.light .text-white[class*="bg-cyan-"]:not(.theme-dark-stage *),
+html.light .text-white[class*="bg-teal-"]:not(.theme-dark-stage *),
+html.light .text-white[class*="bg-sky-"]:not(.theme-dark-stage *),
+html.light .text-white[class*="bg-amber-"]:not(.theme-dark-stage *),
+html.light .text-white[class*="bg-[#10B981]"]:not(.theme-dark-stage *) { color: #fff !important; }
 html.light .text-slate-100:not(.theme-dark-stage *),
 html.light .text-slate-200:not(.theme-dark-stage *),
 html.light .text-slate-300:not(.theme-dark-stage *) {
@@ -1039,4 +1155,92 @@ aside nav button[aria-current="page"] {
   background-color: var(--ab-overlay);
 }
 
-   
+/* Premium futuristic glass surface (used by shell/pages; never Live Room). */
+.premium-glass {
+  background: linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 100%), var(--ab-surface);
+  border: 1px solid var(--ab-border);
+  box-shadow: inset 0 1px 0 var(--ab-hairline), var(--ab-shadow-sm);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+html.light .premium-glass {
+  background: linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.78) 100%), var(--ab-surface);
+}
+
+/* ===== Premium ambience (single source; non-LiveRoom) ===== */
+html.dark .app-ambient {
+  background:
+    radial-gradient(ellipse 70% 50% at 10% -10%, rgba(124, 58, 237, 0.28), transparent 55%),
+    radial-gradient(ellipse 60% 45% at 90% 0%, rgba(6, 182, 212, 0.18), transparent 55%),
+    radial-gradient(ellipse 50% 40% at 50% 100%, rgba(16, 185, 129, 0.10), transparent 60%),
+    linear-gradient(180deg, #090C16 0%, #070A12 100%) !important;
+}
+html.light .app-ambient {
+  background:
+    radial-gradient(ellipse 70% 50% at 10% -10%, rgba(16, 185, 129, 0.16), transparent 55%),
+    radial-gradient(ellipse 60% 45% at 90% 0%, rgba(56, 189, 248, 0.16), transparent 55%),
+    linear-gradient(180deg, #F7F8FC 0%, #EEF2FF 100%) !important;
+}
+
+/* Legacy hardcoded-surface compat (kept scoped; excludes Live Room). */
+html.dark [class*="bg-[#111420]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.dark [class*="bg-[#0D1120]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.dark [class*="bg-[#141827]"]:not(.theme-dark-stage):not(.theme-dark-stage *) {
+  background-color: rgba(18, 24, 38, 0.82) !important;
+  background-image: linear-gradient(180deg, rgba(255,255,255,0.045) 0%, rgba(255,255,255,0.0) 100%) !important;
+  border-color: rgba(148, 163, 184, 0.14) !important;
+  box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.08), 0 18px 50px -28px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.08) !important;
+  backdrop-filter: blur(10px);
+}
+html.dark [class*="bg-[#08090E]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.dark [class*="bg-[#090B12]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.dark [class*="bg-[#0B0D14]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.dark [class*="bg-[#0B0D16]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.dark [class*="bg-[#0B0E17]"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.dark [class*="bg-[#0F111D]"]:not(.theme-dark-stage):not(.theme-dark-stage *) {
+  background-color: rgba(14, 18, 30, 0.78) !important;
+  border-color: rgba(148, 163, 184, 0.12) !important;
+}
+html.dark .card-hover:hover:not(.theme-dark-stage):not(.theme-dark-stage *) {
+  border-color: rgba(139, 92, 246, 0.35) !important;
+  box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.18), 0 22px 60px -30px rgba(0,0,0,0.8), 0 0 40px -20px rgba(124,58,237,0.35), inset 0 1px 0 rgba(255,255,255,0.1) !important;
+}
+
+/* Premium nav/header glass */
+html.dark aside:not(.theme-dark-stage *),
+html.dark header:not(.theme-dark-stage *) {
+  backdrop-filter: blur(16px) saturate(1.1);
+}
+
+html.dark .space-y-5 > header h1,
+html.dark .space-y-6 > header h1,
+html.dark .space-y-4 > header h1 {
+  letter-spacing: -0.01em;
+  text-shadow: 0 0 40px rgba(139,92,246,0.18);
+}
+
+html.dark input:not(.theme-dark-stage *):not(.theme-dark-stage),
+html.dark select:not(.theme-dark-stage *):not(.theme-dark-stage),
+html.dark textarea:not(.theme-dark-stage *):not(.theme-dark-stage) {
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+html.dark input:focus:not(.theme-dark-stage *),
+html.dark select:focus:not(.theme-dark-stage *),
+html.dark textarea:focus:not(.theme-dark-stage *) {
+  box-shadow: 0 0 0 3px rgba(139,92,246,0.12), 0 0 24px -8px rgba(6,182,212,0.35);
+}
+
+html.light [class*="rounded-2xl"][class*="border"][class*="bg-white"]:not(.theme-dark-stage):not(.theme-dark-stage *),
+html.light [class*="rounded-3xl"][class*="border"][class*="bg-white"]:not(.theme-dark-stage):not(.theme-dark-stage *) {
+  box-shadow: 0 1px 2px rgba(15,23,42,0.04), 0 14px 40px -24px rgba(79,70,229,0.18), inset 0 1px 0 rgba(255,255,255,0.9);
+}
+
+html.dark button[class*="from-violet-6"]:not(.theme-dark-stage *),
+html.dark button[class*="from-fuchsia-6"]:not(.theme-dark-stage *),
+html.dark a[class*="from-violet-6"]:not(.theme-dark-stage *) {
+  box-shadow: 0 10px 30px -12px rgba(139,92,246,0.7), 0 0 0 1px rgba(255,255,255,0.08) inset;
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: linear-gradient(180deg, rgba(139,92,246,0.55), rgba(6,182,212,0.45)); border-radius: 999px; }
+::-webkit-scrollbar-track { background: transparent; }

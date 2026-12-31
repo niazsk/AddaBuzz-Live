@@ -21,12 +21,12 @@ export interface FoodFeastFood {
   accentHex: string;
 }
 
-/** Exactly 89% expected return for every food (weights = RTP / multiplier). */
+/** Base expected return ~89.46% for every food (weights = RTP / multiplier). */
 export const TARGET_RTP = 89;
 
 const RAW_FOODS: Array<Omit<FoodFeastFood, 'weight'>> = [
   // 4.5X (not 5X) keeps every food at the same expected return: with 8 foods
-  // and fair weights, RTP = 1 / SUM(1/multiplier) = 89.5%.
+  // and fair weights, RTP = 1 / SUM(1/multiplier) = 89.46%.
   { id: 'tomato', label: 'Tomato', emoji: '🍅', multiplier: 4.5, accentHex: '#F87171' },
   { id: 'turnip', label: 'Turnip', emoji: '🥬', multiplier: 4.5, accentHex: '#FB923C' },
   { id: 'mushroom', label: 'Mushroom', emoji: '🍄', multiplier: 4.5, accentHex: '#E879F9' },
@@ -45,7 +45,7 @@ function normalizedWeights(): number[] {
 
 const WEIGHTS = normalizedWeights();
 
-/** The eight foods; the four 5X entries share ~72% of the draw. */
+/** The eight foods; the four 4.5X entries share ~79.5% of the draw. */
 export const FOOD_FEAST_FOODS: FoodFeastFood[] = RAW_FOODS.map((f, i) => ({
   ...f,
   weight: WEIGHTS[i],
@@ -55,6 +55,42 @@ export const FOOD_BY_ID = new Map(FOOD_FEAST_FOODS.map((f) => [f.id, f]));
 
 /** Mobile bet chips, cheapest first. */
 export const FOOD_FEAST_CHIPS = [1000, 5000, 10000, 50000] as const;
+const FOOD_FEAST_CHIP_SET = new Set<number>(FOOD_FEAST_CHIPS);
+
+/** Server-authoritative stake allowlist: no arbitrary client amounts. */
+export function isValidFoodFeastStake(stake: unknown): stake is number {
+  return (
+    typeof stake === 'number' &&
+    Number.isSafeInteger(stake) &&
+    FOOD_FEAST_CHIP_SET.has(stake)
+  );
+}
+
+/** Collision-free round IDs across server restarts (epoch + sequence). */
+export function createFoodFeastRoundId(epoch: string | number, seq: number): string {
+  return `FF-${epoch}-${seq}`;
+}
+
+export function nextFoodFeastRoundNumber(roundId: string): number {
+  const tail = roundId.slice(roundId.lastIndexOf('-') + 1);
+  const n = Number(tail);
+  return Number.isSafeInteger(n) && n > 0 ? n + 1 : 1;
+}
+
+/** Isomorphic commit-reveal hash (FNV-1a 32-bit hex, no crypto dependency). */
+export function drawCommitHash(
+  roundId: string,
+  rollUnit: number,
+  salt: string
+): string {
+  const input = `${roundId}:${salt}:${rollUnit.toFixed(9)}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
+}
 
 /** Jackpot jar: fills by 1% of every stake, paid at 45X only to big bets. */
 export const JACKPOT_TARGET = 1000;
@@ -100,9 +136,16 @@ export function guardedFoods(poolCoins: number): FoodFeastFood[] {
   );
 }
 
-/** Max payout a single round may settle for, given the pool. */
-export function roundPayoutCap(poolCoins: number): number {
-  return Math.max(0, Math.floor(poolCoins * POOL_PAYOUT_CAP_RATIO));
+/**
+ * Max payout a single round may settle for, given the pool. The cap never
+ * drops below the player's own stake, so a winning bet can never lose principal.
+ */
+export function roundPayoutCap(poolCoins: number, stake = 0): number {
+  return Math.max(
+    0,
+    Math.floor(stake),
+    Math.floor(poolCoins * POOL_PAYOUT_CAP_RATIO)
+  );
 }
 
 /** Payout for one winning bet (0 when the food did not hit). */
@@ -115,8 +158,9 @@ export function betPayout(
   if (betFoodId !== drawnFoodId) return 0;
   const food = FOOD_BY_ID.get(betFoodId);
   if (!food) return 0;
-  const gross = Math.floor(stake) * food.multiplier;
-  return Math.min(gross, roundPayoutCap(poolCoins));
+  const safeStake = Math.max(0, Math.floor(stake));
+  const gross = safeStake * food.multiplier;
+  return Math.max(safeStake, Math.min(gross, roundPayoutCap(poolCoins, safeStake)));
 }
 
 /** Jackpot eligibility: rare meat hit with a big enough stake. */

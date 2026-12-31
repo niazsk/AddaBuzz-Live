@@ -78,7 +78,7 @@ const CardFace: React.FC<{ card: PlayingCard; dealKey: number; dim?: boolean }> 
       className={`hl-card relative grid h-32 w-[88px] place-items-center rounded-2xl border shadow-xl ${
         dim
           ? 'border-white/10 bg-white/[0.05] opacity-60'
-          : 'border-white/25 bg-gradient-to-br from-white to-slate-200 shadow-slate-900/50'
+          : 'border-white/25 bg-gradient-to-br from-[var(--bg-surface)] to-slate-200 shadow-slate-900/50'
       }`}
     >
       <span

@@ -65,7 +65,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[var(--bg-surface)]/75 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="user-profile-modal-title"
@@ -85,7 +85,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close profile"
-            className="absolute top-3 right-3 p-2 rounded-lg bg-black/50 text-white hover:bg-black/75"
+            className="absolute top-3 right-3 p-2 rounded-lg bg-black/50 text-[var(--text-primary)] hover:bg-[var(--bg-surface)]/75"
           >
             <X className="w-4 h-4" />
           </button>
@@ -136,13 +136,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
           <div className="flex items-center gap-5 mt-4 pt-4 border-t border-white/[0.07] text-xs text-slate-400">
             <span>
-              <strong className="font-mono text-sm text-white tabular-nums">
+              <strong className="font-mono text-sm text-[var(--text-primary)] tabular-nums">
                 {user.followersCount.toLocaleString()}
               </strong>{' '}
               Followers
             </span>
             <span>
-              <strong className="font-mono text-sm text-white tabular-nums">
+              <strong className="font-mono text-sm text-[var(--text-primary)] tabular-nums">
                 {user.followingCount.toLocaleString()}
               </strong>{' '}
               Following
@@ -155,8 +155,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               onClick={() => onToggleFollow(user.uid)}
               className={`h-10 rounded-xl text-xs font-semibold transition-colors ${
                 isFollowing
-                  ? 'bg-white/[0.08] text-white hover:bg-white/[0.14]'
-                  : 'bg-violet-600 text-white hover:bg-violet-500'
+                  ? 'bg-[var(--bg-surface)]/[0.08] text-[var(--text-primary)] hover:bg-[var(--bg-surface)]/[0.14]'
+                  : 'bg-violet-600 text-[var(--text-primary)] hover:bg-violet-500'
               }`}
             >
               {isFollowing ? 'Following' : 'Follow'}
@@ -165,7 +165,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <button
               type="button"
               onClick={() => onStartMessage(user)}
-              className="h-10 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white inline-flex items-center justify-center gap-1.5"
+              className="h-10 rounded-xl bg-[var(--bg-surface)]/[0.08] hover:bg-[var(--bg-surface)]/[0.14] text-xs font-medium text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5"
             >
               <MessageSquare className="w-3.5 h-3.5" />
               <span>Message</span>

@@ -112,15 +112,15 @@ const RoomTile: React.FC<RoomTileProps> = ({ room, host, isLight, onJoin, onOpen
           )}
         </div>
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-black/30" />
-        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-rose-600/95 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-white ring-1 ring-white/20">
+        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-rose-600/95 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-[var(--text-primary)] ring-1 ring-white/20">
           <span className="live-dot h-1 w-1 rounded-full bg-white" />
           Live
         </span>
-        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-500/95 px-1.5 py-0.5 text-[8px] font-bold tabular-nums text-white">
+        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-500/95 px-1.5 py-0.5 text-[8px] font-bold tabular-nums text-[var(--text-primary)]">
           <Eye className="h-2.5 w-2.5" aria-hidden="true" />
           {formatCompactNumber(room.viewerCount)}
         </span>
-        <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-1.5 py-0.5 text-[8px] font-semibold text-white backdrop-blur-sm">
+        <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface)]/55 px-1.5 py-0.5 text-[8px] font-semibold text-[var(--text-primary)] backdrop-blur-sm">
           <Users className="h-2.5 w-2.5" aria-hidden="true" />
           {seats} seats
         </span>
@@ -129,7 +129,7 @@ const RoomTile: React.FC<RoomTileProps> = ({ room, host, isLight, onJoin, onOpen
       <div className="min-w-0 space-y-1.5 p-2.5">
         <h3
           className={`line-clamp-1 text-[12px] font-bold leading-snug ${
-            isLight ? 'text-[var(--ds-text)]' : 'text-white'
+            isLight ? 'text-[var(--ds-text)]' : 'text-[var(--text-primary)]'
           }`}
         >
           {room.title}
@@ -189,7 +189,7 @@ const FeaturedCoverBanner: React.FC<{ room: LiveRoom; host: UserProfile }> = ({ 
         />
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 bg-gradient-to-br from-[#0F766E] via-[#115E59] to-[#0F172A]">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/15 text-xl font-bold text-white ring-2 ring-emerald-300/60 backdrop-blur-sm">
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/15 text-xl font-bold text-[var(--text-primary)] ring-2 ring-emerald-300/60 backdrop-blur-sm">
             {initials}
           </div>
           <div className="flex items-center gap-1.5">
@@ -207,7 +207,7 @@ const FeaturedCoverBanner: React.FC<{ room: LiveRoom; host: UserProfile }> = ({ 
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-900/20 to-black/35" />
 
       <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-600 to-rose-500 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-white ring-1 ring-white/20">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-600 to-rose-500 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-[var(--text-primary)] ring-1 ring-white/20">
           <span className="live-dot h-1.5 w-1.5 rounded-full bg-white" />
           Featured Live
         </span>
@@ -345,7 +345,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           >
             <Bell className="h-4 w-4" />
             {unreadNotificationsCount > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 min-w-[15px] rounded-full bg-rose-500 px-1 text-center text-[9px] font-bold leading-[15px] text-white">
+              <span className="absolute -right-0.5 -top-0.5 min-w-[15px] rounded-full bg-rose-500 px-1 text-center text-[9px] font-bold leading-[15px] text-[var(--text-primary)]">
                 {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
               </span>
             )}
@@ -370,7 +370,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           className={`h-11 w-full rounded-full border pl-11 pr-12 text-sm transition-all focus:outline-none ${
             isLight
               ? 'border-[var(--ds-border)] bg-[var(--ds-surface-3)] text-[var(--ds-text)] placeholder:text-slate-400 focus:border-[#10B981]/60 focus:ring-2 focus:ring-[#10B981]/15'
-              : 'border-white/[0.08] bg-[var(--ds-surface-2)] text-white placeholder:text-slate-500 focus:border-amber-300/50 focus:ring-2 focus:ring-amber-300/15'
+              : 'border-white/[0.08] bg-[var(--ds-surface-2)] text-[var(--text-primary)] placeholder:text-slate-500 focus:border-amber-300/50 focus:ring-2 focus:ring-amber-300/15'
           }`}
         />
         {searchQuery ? (
@@ -379,7 +379,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             onClick={() => onSearchChange('')}
             aria-label="Clear search"
             className={`absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 transition-colors ${
-              isLight ? 'text-slate-400 hover:text-slate-700' : 'text-slate-400 hover:text-white'
+              isLight ? 'text-slate-400 hover:text-slate-700' : 'text-slate-400 hover:text-[var(--text-primary)]'
             }`}
           >
             <X className="h-4 w-4" />
@@ -432,7 +432,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       size="lg"
                     />
                   </span>
-                  <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-rose-500 px-1.5 py-px text-[8px] font-black text-white ring-1 ring-white/70">
+                  <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-rose-500 px-1.5 py-px text-[8px] font-black text-[var(--text-primary)] ring-1 ring-white/70">
                     + Live
                   </span>
                 </span>
@@ -452,31 +452,34 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       {/* ── Empty state ───────────────────────────────────────────────── */}
       {rooms.length === 0 && (
         <section
-          className={`relative overflow-hidden rounded-3xl border p-7 text-center ${
+          className={`relative overflow-hidden rounded-[28px] border p-8 text-center ${
             isLight
-              ? 'border-[var(--ds-border)] bg-[var(--ds-surface-3)]'
-              : 'border-white/[0.08] bg-[var(--ds-surface)]'
+              ? 'border-emerald-200/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.95),rgba(236,253,245,0.8))] shadow-[0_20px_60px_-30px_rgba(16,185,129,0.35)]'
+              : 'border-violet-400/20 bg-[linear-gradient(135deg,rgba(30,27,75,0.45),rgba(15,23,42,0.82)_50%,rgba(8,47,73,0.35))] shadow-[0_0_0_1px_rgba(167,139,250,0.12),0_30px_90px_-45px_rgba(124,58,237,0.6)]'
           }`}
         >
+          <div className={`pointer-events-none absolute -top-20 -right-10 h-56 w-56 rounded-full blur-3xl ${isLight ? 'bg-emerald-300/25' : 'bg-fuchsia-500/20'}`} />
+          <div className={`pointer-events-none absolute -bottom-20 -left-10 h-56 w-56 rounded-full blur-3xl ${isLight ? 'bg-sky-300/20' : 'bg-cyan-500/15'}`} />
+          <p className={`relative text-[10px] font-bold uppercase tracking-[0.24em] ${isLight ? 'text-emerald-700/70' : 'text-cyan-200/70'}`}>AddaBuzz Live</p>
           <span
-            className={`relative mx-auto flex h-14 w-14 items-center justify-center rounded-2xl text-white ring-1 ring-white/20 ${
+            className={`relative mx-auto mt-3 flex h-14 w-14 items-center justify-center rounded-2xl text-[var(--text-primary)] ring-1 ring-white/20 ${
               isLight
                 ? 'bg-gradient-to-br from-[#10B981] to-[#0F766E] shadow-[0_18px_42px_-16px_rgba(16,185,129,0.8)]'
-                : 'bg-gradient-to-br from-amber-300 to-yellow-500 text-[#241804] shadow-[0_18px_42px_-16px_rgba(245,185,63,0.8)]'
+                : 'bg-gradient-to-br from-violet-400 via-fuchsia-500 to-cyan-400 shadow-[0_18px_42px_-16px_rgba(167,139,250,0.9)]'
             }`}
           >
             <Radio className="h-6 w-6" />
           </span>
           <h2
-            className={`relative mt-4 font-display text-xl font-bold ${
-              isLight ? 'text-[var(--ds-text)]' : 'text-white'
+            className={`relative mt-4 font-display text-2xl font-black tracking-tight ${
+              isLight ? 'text-[var(--text-primary)]' : 'text-[var(--text-primary)]'
             }`}
           >
-            No live rooms right now
+            <span className={isLight ? 'text-slate-700' : 'bg-gradient-to-r from-via-violet-100 to-cyan-100 bg-clip-text text-transparent'}>No live rooms right now</span>
           </h2>
           <p
-            className={`relative mx-auto mt-1.5 max-w-md text-xs leading-relaxed ${
-              isLight ? 'text-slate-500' : 'text-slate-400'
+            className={`relative mx-auto mt-1.5 max-w-md text-sm leading-relaxed ${
+              isLight ? 'text-slate-600' : 'text-slate-300/80'
             }`}
           >
             Be the first one to go live and start the conversation.
@@ -485,7 +488,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             <button
               type="button"
               onClick={onOpenGoLive}
-              className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition-transform active:scale-[0.98] ${
+              className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-slate-950 transition-transform active:scale-[0.98] ${
                 isLight
                   ? 'bg-gradient-to-r from-[#10B981] to-[#0F766E] shadow-[0_16px_34px_-20px_rgba(16,185,129,0.95)]'
                   : 'bg-gradient-to-r from-amber-300 to-yellow-500 text-[#241804] shadow-[0_16px_34px_-20px_rgba(245,185,63,0.95)]'
@@ -502,16 +505,17 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       {featuredRoom && featuredHost && !normalizedQuery && selectedCategory === 'All' && (
         <section aria-label="Featured live broadcast">
           <div
-            className={`relative overflow-hidden rounded-[26px] border bg-[#0D1018] ${
+            className={`theme-dark-stage relative overflow-hidden rounded-[28px] border bg-[#0D1018] ${
               isLight
-                ? 'border-[#E6D9B8] shadow-[0_30px_70px_-46px_rgba(16,185,129,0.55)]'
-                : 'border-amber-300/25 shadow-[0_30px_70px_-46px_rgba(245,185,63,0.55)]'
+                ? 'border-emerald-200/80 shadow-[0_30px_80px_-40px_rgba(16,185,129,0.45)]'
+                : 'border-violet-400/25 shadow-[0_0_0_1px_rgba(167,139,250,0.18),0_30px_90px_-40px_rgba(124,58,237,0.65)]'
             }`}
           >
+            <div className={`pointer-events-none absolute inset-0 ${isLight ? 'bg-[radial-gradient(ellipse_60%_70%_at_20%_20%,rgba(16,185,129,0.18),transparent_60%),radial-gradient(ellipse_50%_60%_at_85%_30%,rgba(56,189,248,0.14),transparent_60%)]' : 'bg-[radial-gradient(ellipse_60%_70%_at_15%_20%,rgba(124,58,237,0.35),transparent_55%),radial-gradient(ellipse_50%_60%_at_85%_25%,rgba(6,182,212,0.22),transparent_55%),radial-gradient(ellipse_40%_40%_at_55%_80%,rgba(236,72,153,0.12),transparent_60%)]'}`} />
             <FeaturedCoverBanner key={featuredRoom.roomId} room={featuredRoom} host={featuredHost} />
 
-            <div className="relative -mt-9 space-y-3 p-4">
-              <h2 className="font-display text-[17px] font-black leading-snug text-white sm:text-xl">
+            <div className="relative -mt-2 space-y-3 p-4 pt-3 bg-[linear-gradient(180deg,rgba(13,16,24,0.0)_0%,rgba(13,16,24,0.92)_18%,rgba(13,16,24,1)_100%)]">
+              <h2 className="font-display text-[17px] font-black leading-snug text-[var(--text-primary)] sm:text-xl drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)]">
                 {featuredRoom.title}
               </h2>
 
@@ -529,7 +533,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     isLiveRing
                   />
                   <span className="min-w-0">
-                    <span className="flex items-center gap-1 text-xs font-semibold text-white transition-colors group-hover:text-amber-200">
+                    <span className="flex items-center gap-1 text-xs font-semibold text-[var(--text-primary)] transition-colors group-hover:text-amber-200">
                       <span className="truncate">{featuredHost.displayName}</span>
                       <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-label="Verified host" />
                     </span>
@@ -568,7 +572,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onJoinRoom(featuredRoom)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#10B981] px-4 py-2 text-xs font-bold text-white shadow-[0_14px_28px_-16px_rgba(16,185,129,0.9)] transition-all hover:bg-[#059669] active:scale-[0.98]"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#10B981] px-4 py-2 text-xs font-bold text-[var(--text-primary)] shadow-[0_14px_28px_-16px_rgba(16,185,129,0.9)] transition-all hover:bg-[#059669] active:scale-[0.98]"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                   Watch Live
@@ -584,20 +588,23 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         <>
           <section aria-label="Room filters" className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h2
-                className={`flex items-center gap-2 font-display text-base font-bold ${
-                  isLight ? 'text-[var(--ds-primary)]' : 'text-amber-100'
-                }`}
-              >
-                <span
-                  className={`h-4 w-1 rounded-full ${
-                    isLight
-                      ? 'bg-gradient-to-b from-[#10B981] to-[#0F766E]'
-                      : 'bg-gradient-to-b from-amber-300 to-yellow-600'
+              <div className="min-w-0">
+                <p className={`text-[10px] font-bold uppercase tracking-[0.22em] ${isLight ? 'text-emerald-600/80' : 'text-cyan-300/70'}`}>Discover</p>
+                <h2
+                  className={`mt-1 flex items-center gap-2 font-display text-lg font-black tracking-tight ${
+                    isLight ? 'text-[var(--text-primary)]' : 'text-[var(--text-primary)]'
                   }`}
-                />
-                {sectionTitle}
-              </h2>
+                >
+                  <span
+                    className={`h-5 w-1 rounded-full ${
+                      isLight
+                        ? 'bg-gradient-to-b from-emerald-400 to-teal-600'
+                        : 'bg-gradient-to-b from-violet-400 via-fuchsia-400 to-cyan-400 shadow-[0_0_14px_rgba(167,139,250,0.8)]'
+                    }`}
+                  />
+                  <span className={isLight ? '' : 'bg-gradient-to-r from-via-violet-100 to-cyan-100 bg-clip-text text-transparent'}>{sectionTitle}</span>
+                </h2>
+              </div>
               <button
                 type="button"
                 onClick={resetFilters}
@@ -624,11 +631,11 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[11px] font-semibold transition-colors ${
                       active
                         ? isLight
-                          ? 'border-transparent bg-[var(--ds-primary)] text-white shadow-[0_10px_22px_-14px_rgba(15,118,110,0.9)]'
+                          ? 'border-transparent bg-[var(--ds-primary)] text-[var(--text-primary)] shadow-[0_10px_22px_-14px_rgba(15,118,110,0.9)]'
                           : 'border-transparent bg-gradient-to-r from-amber-300 to-yellow-500 text-[#241804] shadow-[0_0_18px_rgba(245,185,63,0.35)]'
                         : isLight
                           ? 'border-[var(--ds-border)] bg-[var(--ds-surface-3)] text-slate-600 hover:border-[#10B981]/45'
-                          : 'border-white/10 bg-[var(--ds-surface-2)] text-slate-300 hover:border-amber-300/35 hover:text-white'
+                          : 'border-white/10 bg-[var(--ds-surface-2)] text-slate-300 hover:border-amber-300/35 hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {category}
@@ -678,7 +685,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               >
                 <p
                   className={`font-display text-base font-semibold ${
-                    isLight ? 'text-[var(--ds-text)]' : 'text-white'
+                    isLight ? 'text-[var(--ds-text)]' : 'text-[var(--text-primary)]'
                   }`}
                 >
                   No live rooms match your current filter
@@ -693,7 +700,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className={`rounded-xl px-4 py-2 text-xs font-semibold text-white transition-colors ${
+                  className={`rounded-xl px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors ${
                     isLight
                       ? 'bg-[var(--ds-primary)] hover:bg-[#10B981]'
                       : 'bg-gradient-to-r from-amber-300 to-yellow-500 text-[#241804] hover:brightness-110'

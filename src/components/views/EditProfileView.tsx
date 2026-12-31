@@ -216,12 +216,12 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Back to profile"
-          className="w-9 h-9 rounded-xl bg-[#111420] border border-white/[0.08] hover:border-white/20 text-slate-300 hover:text-white flex items-center justify-center shrink-0 transition-colors"
+          className="w-9 h-9 rounded-xl bg-[#111420] border border-white/[0.08] hover:border-white/20 text-slate-300 hover:text-[var(--text-primary)] flex items-center justify-center shrink-0 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
         <div>
-          <h1 className="font-display text-xl font-bold text-white">Edit Profile</h1>
+          <h1 className="font-display text-xl font-bold text-[var(--text-primary)]">Edit Profile</h1>
           <p className="text-[11px] text-slate-400">Photo, identity and preferences</p>
         </div>
       </div>
@@ -241,7 +241,7 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
             type="button"
             onClick={() => coverInputRef.current?.click()}
             disabled={photoBusy !== null}
-            className="absolute top-3 right-3 h-8 px-3 rounded-full bg-black/45 backdrop-blur-md border border-white/15 hover:bg-black/65 disabled:opacity-50 text-[11px] font-semibold text-white inline-flex items-center gap-1.5 transition-colors"
+            className="absolute top-3 right-3 h-8 px-3 rounded-full bg-[var(--bg-surface)]/45 backdrop-blur-md border border-white/15 hover:bg-black/65 disabled:opacity-50 text-[11px] font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5 transition-colors"
           >
             {photoBusy === 'cover' ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -266,7 +266,7 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
               onClick={() => avatarInputRef.current?.click()}
               disabled={photoBusy !== null}
               aria-label="Change profile picture"
-              className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-violet-600 hover:bg-violet-500 disabled:opacity-50 border-2 border-[#111420] flex items-center justify-center text-white transition-colors"
+              className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-violet-600 hover:bg-violet-500 disabled:opacity-50 border-2 border-[#111420] flex items-center justify-center text-[var(--text-primary)] transition-colors"
             >
               {photoBusy === 'avatar' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -302,7 +302,7 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
 
       {/* Identity */}
       <section className="rounded-3xl bg-[#111420] border border-white/[0.08] p-4 sm:p-5 space-y-4">
-        <h2 className="font-display text-sm font-semibold text-white flex items-center gap-2">
+        <h2 className="font-display text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
           <BadgeCheck className="w-4 h-4 text-violet-400" />
           <span>Identity</span>
         </h2>
@@ -314,7 +314,7 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
             value={displayName}
             maxLength={64}
             onChange={(e) => setDisplayName(e.target.value)}
-            className="w-full h-11 px-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white placeholder:text-slate-500 focus:border-violet-500/60 focus:outline-none"
+            className="w-full h-11 px-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-[var(--text-primary)] placeholder:text-slate-500 focus:border-violet-500/60 focus:outline-none"
           />
         </label>
 
@@ -339,14 +339,14 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
                 onBlur={() => {
                   if (usernameChanged) void checkUsername();
                 }}
-                className="w-full h-11 pl-8 pr-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-violet-500/60 focus:outline-none"
+                className="w-full h-11 pl-8 pr-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-[var(--text-primary)] focus:border-violet-500/60 focus:outline-none"
               />
             </div>
             <button
               type="button"
               onClick={() => void checkUsername()}
               disabled={!usernameChanged || usernameStatus === 'checking' || isOffline}
-              className="px-3.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] disabled:opacity-40 text-xs font-semibold text-white shrink-0"
+              className="px-3.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] disabled:opacity-40 text-xs font-semibold text-[var(--text-primary)] shrink-0"
             >
               {usernameStatus === 'checking' ? 'Checking…' : 'Check'}
             </button>
@@ -376,7 +376,7 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
             maxLength={300}
             onChange={(e) => setBio(e.target.value)}
             placeholder="Tell people about yourself"
-            className="w-full p-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white placeholder:text-slate-500 focus:border-violet-500/60 focus:outline-none resize-none"
+            className="w-full p-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-[var(--text-primary)] placeholder:text-slate-500 focus:border-violet-500/60 focus:outline-none resize-none"
           />
           <span className="block text-right text-[10px] text-slate-500 tabular-nums">
             {bio.length}/300
@@ -391,7 +391,7 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
             <select
               value={country}
               onChange={(e) => setCountry(e.target.value)}
-              className="w-full h-11 px-3 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-violet-500/60 focus:outline-none"
+              className="w-full h-11 px-3 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-[var(--text-primary)] focus:border-violet-500/60 focus:outline-none"
             >
               {(COUNTRIES.includes(country) ? COUNTRIES : [country, ...COUNTRIES]).map((c) => (
                 <option key={c} value={c}>
@@ -407,7 +407,7 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
           <select
             value={language}
             onChange={(e) => setLanguage(e.target.value as typeof language)}
-            className="w-full h-11 px-3 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-violet-500/60 focus:outline-none"
+            className="w-full h-11 px-3 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-[var(--text-primary)] focus:border-violet-500/60 focus:outline-none"
           >
             {LANGUAGE_OPTIONS.map((opt) => (
               <option key={opt.code} value={opt.code}>
@@ -451,7 +451,7 @@ export const EditProfileView: React.FC<EditProfileViewProps> = ({
         <button
           type="submit"
           disabled={saving || isOffline || photoBusy !== null}
-          className="flex-[2] h-11 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-sm font-semibold text-white inline-flex items-center justify-center gap-2"
+          className="flex-[2] h-11 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-sm font-semibold text-[var(--text-primary)] inline-flex items-center justify-center gap-2"
         >
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           <span>{saving ? 'Updating…' : 'Update Profile'}</span>

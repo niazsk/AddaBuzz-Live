@@ -64,7 +64,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
       name: 'Plinko Drop',
       stat: 'Up to ×5',
       art: (
-        <CircleArrowDown className="relative h-5 w-5 text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />
+        <CircleArrowDown className="relative h-5 w-5 text-[var(--text-primary)] drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />
       ),
       chip: 'from-cyan-300 via-sky-500 to-indigo-600',
       onOpen: onOpenPlinko,
@@ -73,7 +73,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
       name: 'Hi-Lo Cards',
       stat: '×1.9 per call',
       art: (
-        <Layers className="relative h-5 w-5 text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />
+        <Layers className="relative h-5 w-5 text-[var(--text-primary)] drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />
       ),
       chip: 'from-violet-300 via-purple-500 to-indigo-600',
       onOpen: onOpenHiLo,
@@ -82,7 +82,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
       name: 'Roulette',
       stat: 'Zero pays ×14',
       art: (
-        <CircleDot className="relative h-5 w-5 text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />
+        <CircleDot className="relative h-5 w-5 text-[var(--text-primary)] drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />
       ),
       chip: 'from-rose-300 via-red-500 to-slate-800',
       onOpen: onOpenRoulette,
@@ -96,13 +96,13 @@ export const GamesView: React.FC<GamesViewProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Back to profile"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#111420] text-slate-300 transition-colors hover:border-white/20 hover:text-white"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#111420] text-slate-300 transition-colors hover:border-white/20 hover:text-[var(--text-primary)]"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
-        <h1 className="flex min-w-0 flex-1 items-center gap-2.5 font-display text-xl font-bold text-white">
+        <h1 className="flex min-w-0 flex-1 items-center gap-2.5 font-display text-xl font-bold text-[var(--text-primary)]">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-violet-300 via-purple-500 to-fuchsia-600 ring-1 ring-white/25 shadow-lg shadow-violet-500/40">
-            <Joystick className="w-[18px] h-[18px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
+            <Joystick className="w-[18px] h-[18px] text-[var(--text-primary)] drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
           </span>
           <span className="truncate">Games</span>
         </h1>
@@ -124,7 +124,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
           <span className="flex items-center gap-1 rounded-full border border-emerald-300/25 bg-emerald-400/10 px-1.5 py-0.5 text-[8.5px] font-bold uppercase tracking-wide text-emerald-200">
             <span className="live-dot h-1 w-1 rounded-full bg-emerald-400" /> Live
           </span>
-          <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-white/[0.08] to-transparent" />
+          <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-[var(--bg-surface)]/0.08 to-transparent" />
         </div>
 
         <div className="grid gap-2.5 sm:grid-cols-2">
@@ -136,13 +136,13 @@ export const GamesView: React.FC<GamesViewProps> = ({
             <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border border-emerald-300/30 bg-gradient-to-br from-emerald-400/30 to-teal-600/10">
               <span
                 aria-hidden="true"
-                className="absolute inset-0 rounded-[14px] bg-gradient-to-b from-white/20 to-transparent"
+                className="absolute inset-0 rounded-[14px] bg-gradient-to-b from-[var(--bg-surface)]/20 to-transparent"
               />
               <FruitIcon fruitId="watermelon" className="relative h-7 w-7 drop-shadow-[0_4px_10px_rgba(0,0,0,0.5)]" />
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5">
-                <span className="truncate font-display text-[14px] font-extrabold text-white">
+                <span className="truncate font-display text-[14px] font-extrabold text-[var(--text-primary)]">
                   Fruit Manor
                 </span>
                 <span className="shrink-0 rounded-full border border-amber-300/40 bg-amber-400/15 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-[0.12em] text-amber-200">
@@ -171,13 +171,13 @@ export const GamesView: React.FC<GamesViewProps> = ({
             <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-gradient-to-br from-violet-300 via-purple-500 to-fuchsia-600 ring-1 ring-white/25 shadow-lg">
               <span
                 aria-hidden="true"
-                className="absolute inset-0 rounded-[14px] bg-gradient-to-b from-white/30 to-transparent"
+                className="absolute inset-0 rounded-[14px] bg-gradient-to-b from-[var(--bg-surface)]/30 to-transparent"
               />
               <GoldenFlowerIcon className="relative h-6 w-6 drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]" />
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5">
-                <span className="truncate font-display text-[14px] font-extrabold text-white">
+                <span className="truncate font-display text-[14px] font-extrabold text-[var(--text-primary)]">
                   Golden Flower
                 </span>
                 <span className="flex shrink-0 items-center gap-1 rounded-full border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-rose-200">
@@ -190,7 +190,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                 <span>Win ×2.98</span>
               </span>
             </span>
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-violet-300 via-purple-500 to-fuchsia-600 text-white shadow-lg ring-1 ring-white/20 transition-transform duration-200 group-hover:translate-x-0.5">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-violet-300 via-purple-500 to-fuchsia-600 text-[var(--text-primary)] shadow-lg ring-1 ring-white/20 transition-transform duration-200 group-hover:translate-x-0.5">
               <ArrowRight className="h-4 w-4" />
             </span>
           </button>
@@ -203,13 +203,13 @@ export const GamesView: React.FC<GamesViewProps> = ({
             <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-gradient-to-br from-lime-300 via-emerald-500 to-teal-600 ring-1 ring-white/25 shadow-lg">
               <span
                 aria-hidden="true"
-                className="absolute inset-0 rounded-[14px] bg-gradient-to-b from-white/30 to-transparent"
+                className="absolute inset-0 rounded-[14px] bg-gradient-to-b from-[var(--bg-surface)]/30 to-transparent"
               />
-              <UtensilsCrossed className="relative h-5 w-5 text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />
+              <UtensilsCrossed className="relative h-5 w-5 text-[var(--text-primary)] drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" />
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5">
-                <span className="truncate font-display text-[14px] font-extrabold text-white">
+                <span className="truncate font-display text-[14px] font-extrabold text-[var(--text-primary)]">
                   Food Feast Arena
                 </span>
                 <span className="flex shrink-0 items-center gap-1 rounded-full border border-lime-300/40 bg-lime-400/15 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-lime-200">
@@ -239,7 +239,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
           <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 text-[8.5px] font-semibold uppercase tracking-wide text-slate-400">
             {instantGames.length} solo rounds
           </span>
-          <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-white/[0.08] to-transparent" />
+          <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-[var(--bg-surface)]/0.08 to-transparent" />
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -255,12 +255,12 @@ export const GamesView: React.FC<GamesViewProps> = ({
               >
                 <span
                   aria-hidden="true"
-                  className="absolute inset-0 rounded-[13px] bg-gradient-to-b from-white/30 via-white/0 to-black/15"
+                  className="absolute inset-0 rounded-[13px] bg-gradient-to-b from-[var(--bg-surface)]/30 via-[var(--bg-surface)]/0 to-[var(--bg-surface)]/15"
                 />
                 {g.art}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[11.5px] font-semibold text-slate-100 transition-colors group-hover:text-white">
+                <span className="block truncate text-[11.5px] font-semibold text-slate-100 transition-colors group-hover:text-[var(--text-primary)]">
                   {g.name}
                 </span>
                 <span className="mt-0.5 block truncate text-[9px] font-medium uppercase tracking-[0.1em] text-slate-400">

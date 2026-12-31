@@ -214,7 +214,7 @@ export const RoyalNeonLoungeShell: React.FC<RoyalNeonLoungeShellProps> = ({
           </div>
 
           <div className='flex items-center gap-1.5'>
-            <span className='rounded-full border border-white/15 bg-black/45 px-2.5 py-1 text-[11px] font-semibold text-white/90 backdrop-blur-md'>
+            <span className='rounded-full border border-white/15 bg-[var(--bg-surface)]/45 px-2.5 py-1 text-[11px] font-semibold text-white/90 backdrop-blur-md'>
               👁 {viewers}
             </span>
             <span className='rounded-full border border-teal-300/30 bg-teal-950/60 px-2.5 py-1 text-[11px] font-semibold text-teal-200 backdrop-blur-md'>
@@ -288,7 +288,7 @@ export const RoyalNeonLoungeShell: React.FC<RoyalNeonLoungeShellProps> = ({
                 className='group flex flex-col items-center'
               >
                 <div
-                  className='relative flex items-center justify-center rounded-full border-[1.5px] bg-gradient-to-b from-white/[0.08] via-purple-950/55 to-[#160b2a]/85 shadow-[0_0_18px_rgba(251,191,36,0.25),inset_0_0_16px_rgba(255,255,255,0.08)] backdrop-blur-md transition group-active:scale-95'
+                  className='relative flex items-center justify-center rounded-full border-[1.5px] bg-gradient-to-b from-[var(--bg-surface)]/0.08 via-purple-950/55 to-[#160b2a]/85 shadow-[0_0_18px_rgba(251,191,36,0.25),inset_0_0_16px_rgba(255,255,255,0.08)] backdrop-blur-md transition group-active:scale-95'
                   style={{
                     width: seatSize,
                     height: seatSize,

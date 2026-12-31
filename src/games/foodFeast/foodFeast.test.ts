@@ -3,17 +3,26 @@ import test from 'node:test';
 import {
   FOOD_FEAST_FOODS,
   FOOD_BY_ID,
+  JACKPOT_TARGET,
   PHASE_MS,
   TARGET_RTP,
   betPayout,
+  drawCommitHash,
   guardedFoods,
+  isValidFoodFeastStake,
   pickFood,
   qualifiesForJackpot,
   roundPayoutCap,
   betLockKey,
   payoutKey,
 } from './config';
-import { createInitialState, placeBet, publicState, tickRound } from './engine';
+import {
+  createInitialState,
+  placeBet,
+  prepareRoundCommit,
+  publicState,
+  tickRound,
+} from './engine';
 
 test('weights sum to 100 and every food returns the target RTP', () => {
   const total = FOOD_FEAST_FOODS.reduce((sum, f) => sum + f.weight, 0);
@@ -44,7 +53,8 @@ test('betPayout pays only the drawn food and respects the pool cap', () => {
   const stake = 1000;
   const tomato = FOOD_BY_ID.get('tomato')!;
   assert.equal(betPayout(stake, 'tomato', 'tomato', 10_000_000), stake * tomato.multiplier);
-  assert.equal(betPayout(100000, 'meat', 'meat', 1000), roundPayoutCap(1000));
+  // Pool guard never pays less than the player's own stake on a win.
+  assert.equal(betPayout(100000, 'meat', 'meat', 1000), 100000);
 });
 
 test('jackpot needs the meat hit and a big enough stake', () => {
@@ -126,4 +136,70 @@ test('public state hides other players and exposes my settlement', () => {
   assert.equal(typeof payoutKey('FF-1', 'u1'), 'string');
   assert.match(payoutKey('FF-1', 'u1'), /^gameRound_FF-1_u1_win$/);
   assert.equal(betLockKey('FF-1', 'u1', 'tomato'), 'gameRound_FF-1_u1_tomato');
+});
+
+test('stake allowlist rejects tampered amounts', () => {
+  assert.equal(isValidFoodFeastStake(1000), true);
+  assert.equal(isValidFoodFeastStake(50000), true);
+  assert.equal(isValidFoodFeastStake(999), false);
+  assert.equal(isValidFoodFeastStake(1), false);
+  assert.equal(isValidFoodFeastStake('1000'), false);
+  assert.equal(isValidFoodFeastStake(NaN), false);
+});
+
+test('multi-winner jackpot conserves the jar (single eligible winner)', () => {
+  const t0 = 9_000_000;
+  let state = prepareRoundCommit(createInitialState(t0, 'epoch-j'), 0.999999, 'salt');
+  state = { ...state, jackpotProgress: JACKPOT_TARGET };
+  const b1 = placeBet(state, { uid: 'u1', foodId: 'meat', stake: 5000, betKey: betLockKey(state.roundId, 'u1', 'meat') });
+  assert.ok(b1.ok);
+  state = placeBet(b1.state, { uid: 'u2', foodId: 'meat', stake: 10000, betKey: betLockKey(b1.state.roundId, 'u2', 'meat') }).state;
+  state = tickRound(state, state.endsAt + 1); // DRAWING (roll draws meat)
+  assert.equal(state.drawnFoodId, 'meat');
+  state = tickRound(state, state.endsAt + 1); // RESULT
+  const jackpots = state.settlements.map((s) => s.jackpot);
+  assert.equal(jackpots.filter((j) => j > 0).length, 1);
+  assert.equal(jackpots.reduce((a, b) => a + b, 0), JACKPOT_TARGET);
+  assert.equal(state.jackpotProgress, 0);
+});
+
+test('a winning bet never pays less than its own stake', () => {
+  const stake = 1000;
+  const cap = roundPayoutCap(1000, stake);
+  assert.equal(cap, stake);
+  assert.equal(betPayout(stake, 'tomato', 'tomato', 1000), stake);
+  assert.equal(betPayout(50000, 'meat', 'meat', 50000), 50000);
+});
+
+test('restart round IDs never collide with old payout keys', () => {
+  const a = createInitialState(1000, 'epoch-A');
+  const b = createInitialState(2000, 'epoch-B');
+  assert.notEqual(a.roundId, b.roundId);
+  assert.notEqual(payoutKey(a.roundId, 'u1'), payoutKey(b.roundId, 'u1'));
+  assert.match(a.roundId, /^FF-epoch-A-1$/);
+});
+
+test('commit-reveal stays hidden until draw and verifies on reveal', () => {
+  const t0 = 2_000_000;
+  let state = prepareRoundCommit(createInitialState(t0, 'epoch-c'), 0.42, 'salt-xyz');
+  const hidden = publicState(state, 'u1');
+  assert.equal(hidden.rollUnit, null);
+  assert.equal(hidden.revealSalt, null);
+  assert.equal(hidden.commitHash, drawCommitHash(state.roundId, 0.42, 'salt-xyz'));
+  state = tickRound(state, state.endsAt + 1);
+  const revealed = publicState(state, 'u1');
+  assert.equal(revealed.rollUnit, 0.42);
+  assert.equal(revealed.revealSalt, 'salt-xyz');
+  assert.equal(drawCommitHash(state.roundId, revealed.rollUnit!, revealed.revealSalt!), revealed.commitHash);
+});
+
+test('duplicate betKey is idempotent across retries', () => {
+  const t0 = 3_000_000;
+  let state = createInitialState(t0, 'epoch-i');
+  const bet = { uid: 'u1', foodId: 'tomato', stake: 1000, betKey: betLockKey(state.roundId, 'u1', 'tomato') };
+  state = placeBet(state, bet).state;
+  const again = placeBet(state, bet);
+  assert.equal(again.ok, true);
+  assert.equal(again.state.bets.length, 1);
+  assert.equal(again.state.poolCoins, 1000);
 });

@@ -350,7 +350,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-600 shadow-[0_18px_40px_-18px_rgba(167,139,250,0.9)]">
             <BadgeCheck className="h-8 w-8 text-white" />
           </div>
-          <h1 className="relative mt-4 font-display text-2xl font-bold text-white">
+          <h1 className="relative mt-4 font-display text-2xl font-bold text-[var(--text-primary)]">
             Your AddaBuzz profile
           </h1>
           <p className="relative mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-400">
@@ -506,7 +506,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         >
           <span
             aria-hidden="true"
-            className="absolute inset-0 rounded-2xl bg-gradient-to-b from-white/70 via-white/10 to-transparent opacity-80"
+            className="absolute inset-0 rounded-2xl bg-gradient-to-b from-[var(--bg-surface)]/70 via-[var(--bg-surface)]/10 to-transparent opacity-80"
           />
           <span
             aria-hidden="true"
@@ -530,7 +530,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </h2>
       <span
         aria-hidden="true"
-        className="h-px flex-1 bg-gradient-to-r from-white/[0.08] to-transparent"
+        className="h-px flex-1 bg-gradient-to-r from-[var(--bg-surface)]/0.08 to-transparent"
       />
     </div>
   );
@@ -550,12 +550,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               ? `center / cover no-repeat url(${coverImage})`
               : currentUser.coverUrl
                 ? `center / cover no-repeat url(${currentUser.coverUrl})`
-                : '#0F766E',
+                : 'linear-gradient(135deg, #1e1b4b 0%, #0f766e 45%, #0ea5e9 100%)',
           }}
           data-has-cover={coverImage ? 'true' : 'false'}
         >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/55 via-black/20 to-transparent"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_70%_at_20%_20%,rgba(124,58,237,0.35),transparent_55%),radial-gradient(ellipse_50%_60%_at_85%_30%,rgba(34,211,238,0.22),transparent_60%)]" />
           <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/30 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/45 to-transparent" />
           <button
             type="button"
             onClick={() => coverInputRef.current?.click()}
@@ -614,7 +619,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </h1>
               </ProfileNamePlate>
             ) : (
-              <h1 className="min-w-0 truncate font-display text-[22px] font-bold leading-tight text-white">
+              <h1 className="min-w-0 truncate font-display text-[22px] font-bold leading-tight text-[var(--text-primary)]">
                 {currentUser.displayName}
               </h1>
             )}
@@ -681,7 +686,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
           ) : (
             <>
-              <div className="mt-4 grid grid-cols-4 divide-x divide-[var(--ab-border)] rounded-t-2xl border border-[var(--ab-border)] border-b border-[var(--ab-border)] bg-[var(--ab-surface)] py-1 text-center shadow-[inset_0_1px_0_var(--ab-hairline),var(--ab-shadow-sm)]">
+              <div className="mt-4 grid grid-cols-4 divide-x divide-[var(--ab-border)] rounded-t-2xl border border-[var(--ab-border)] bg-[var(--ab-surface)] py-1 text-center backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.14),var(--ab-shadow-sm)]">
                 <button
                   type="button"
                   onClick={() => setStatsList('followers')}
@@ -732,7 +737,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 divide-x divide-[var(--ab-border)] rounded-b-2xl border-t-0 border border-[var(--ab-border)] bg-[var(--ab-surface)] shadow-[inset_0_1px_0_var(--ab-hairline),var(--ab-shadow-sm)]">
+              <div className="grid grid-cols-2 divide-x divide-[var(--ab-border)] rounded-b-2xl border-t-0 border border-[var(--ab-border)] bg-[var(--ab-surface)] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_12px_28px_-14px_rgba(15,23,42,0.32)]">
                 <button
                   type="button"
                   onClick={() => (onOpenCoinsPage ? onOpenCoinsPage() : onOpenSection('wallet'))}
@@ -820,7 +825,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </span>
               <h2
                 id="signout-title"
-                className="mt-3 text-center font-display text-base font-semibold text-white"
+                className="mt-3 text-center font-display text-base font-semibold text-[var(--text-primary)]"
               >
                 Sign out?
               </h2>
@@ -831,7 +836,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmSignOut(false)}
-                  className="h-9 rounded-xl border border-white/[0.1] bg-white/[0.06] text-[11.5px] font-semibold text-slate-200 transition-colors hover:bg-white/[0.12]"
+                  className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.06] text-[11.5px] font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)]/0.12]"
                 >
                   Cancel
                 </button>
@@ -855,7 +860,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {!isBdAgent && (
         <section className="space-y-2.5">
           {renderSectionHeading('Creator & Social')}
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
             {OPTION_TILES.filter((item) => item.section === 'top').map((item) => (
               <GlassClayOptionCard
                 key={item.key}
@@ -872,7 +877,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {!isBdAgent && (
         <section className="space-y-2.5">
           {renderSectionHeading('Wallet & Store', 'from-amber-300 to-orange-500')}
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
             {OPTION_TILES.filter(
               (item) =>
                 item.section === 'wallet_store' &&
@@ -893,7 +898,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {(isAgentUser || isAdminUser) && (
         <section className="space-y-2.5">
           {renderSectionHeading('Agent Management', 'from-fuchsia-400 to-violet-500')}
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
             {myAgencyOption &&
               (currentUser.accountType === 'SP' ||
                 currentUser.accountType === 'AGENT' ||
@@ -922,7 +927,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <button
           type="button"
           onClick={() => onOpenSection('admin-panel')}
-          className="group flex w-full items-center gap-3 border-t border-violet-500/20 px-1 py-4 text-left transition-colors hover:bg-white/[0.025]"
+          className="group flex w-full items-center gap-3 border-t border-violet-500/20 px-1 py-4 text-left transition-colors hover:bg-[var(--bg-surface)]/0.025]"
         >
           <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-400 via-purple-500 to-fuchsia-600 shadow-lg shadow-violet-500/40 ring-1 ring-white/20">
             <span
@@ -943,7 +948,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenSection('edit-profile')}
-            className="group flex w-full items-center justify-between gap-3 px-1 py-3.5 text-left transition-colors hover:bg-white/[0.025]"
+            className="group flex w-full items-center justify-between gap-3 px-1 py-3.5 text-left transition-colors hover:bg-[var(--bg-surface)]/0.025]"
           >
             <span className="flex min-w-0 items-center gap-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-400/[0.12] ring-1 ring-violet-300/20">
@@ -961,7 +966,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenSection('settings')}
-            className="group flex w-full items-center justify-between gap-3 px-1 py-3.5 text-left transition-colors hover:bg-white/[0.025]"
+            className="group flex w-full items-center justify-between gap-3 px-1 py-3.5 text-left transition-colors hover:bg-[var(--bg-surface)]/0.025]"
           >
             <span className="flex min-w-0 items-center gap-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-400/[0.12] ring-1 ring-sky-300/20">
@@ -995,7 +1000,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onUnblockUser(user.uid)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/[0.15]"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[var(--bg-surface)]/0.08] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[var(--bg-surface)]/0.15]"
                 >
                   <UserX className="w-3 h-3" />
                   <span>Unblock</span>
@@ -1028,7 +1033,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-4">
                 <div className="flex min-w-0 items-center gap-3">
                   <span
-                    className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br ${statsListAccent.tile} text-white shadow-lg ${statsListAccent.glow} ring-1 ring-white/25`}
+                    className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br ${statsListAccent.tile} text-[var(--text-primary)] shadow-lg ${statsListAccent.glow} ring-1 ring-[var(--border-subtle)]/25`}
                   >
                     <statsListAccent.icon className="h-4.5 w-4.5" aria-hidden="true" />
                   </span>
@@ -1038,10 +1043,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     </p>
                     <h2
                       id="stats-list-title"
-                      className="mt-0.5 flex items-center gap-1.5 font-display text-base font-semibold text-white"
+                      className="mt-0.5 flex items-center gap-1.5 font-display text-base font-semibold text-[var(--text-primary)]"
                     >
                       {statsListTitle}
-                      <span className="rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-slate-300 ring-1 ring-white/10">
+                      <span className="rounded-full bg-[var(--bg-surface)]/0.08] px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-slate-300 ring-1 ring-white/10">
                         {statsListUsers.length}
                       </span>
                     </h2>
@@ -1051,7 +1056,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   type="button"
                   onClick={() => setStatsList(null)}
                   aria-label={`Close ${statsListTitle}`}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-300 transition-colors hover:bg-white/[0.10] hover:text-white"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.04] text-slate-300 transition-colors hover:bg-[var(--bg-surface)]/0.10] hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1060,7 +1065,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div className="divide-y divide-white/[0.05] overflow-y-auto pb-[var(--safe-bottom)]">
                 {statsListUsers.length === 0 ? (
                   <div className="space-y-2 px-5 py-12 text-center">
-                    <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.03]">
+                    <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)]/0.03]">
                       <Users className="h-5 w-5 text-slate-500" aria-hidden="true" />
                     </span>
                     <p className="text-sm font-medium text-slate-200">No {statsListTitle.toLowerCase()} yet</p>
@@ -1076,7 +1081,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     return (
                       <div
                         key={user.uid}
-                        className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/[0.03]"
+                        className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--bg-surface)]/0.03]"
                       >
                         <button
                           type="button"
@@ -1101,7 +1106,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             )}
                           </span>
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-white truncate">
+                            <p className="text-sm font-semibold text-[var(--text-primary)] truncate">
                               {user.displayName}
                             </p>
                             <p className="text-xs text-slate-400 truncate">
@@ -1116,7 +1121,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               onClick={() => onToggleFollow(user.uid)}
                               className={`h-7 px-2.5 rounded-lg text-[10px] font-semibold transition-colors ${
                                 isFollowing
-                                  ? 'bg-white/[0.08] text-slate-200 hover:bg-white/[0.14]'
+                                  ? 'bg-[var(--bg-surface)]/0.08] text-slate-200 hover:bg-[var(--bg-surface)]/0.14]'
                                   : 'bg-violet-600 text-white hover:bg-violet-500'
                               }`}
                             >
@@ -1131,7 +1136,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 onStartMessage(user);
                               }}
                               aria-label={`Message ${user.displayName}`}
-                              className="w-7 h-7 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-white flex items-center justify-center"
+                              className="w-7 h-7 rounded-lg bg-[var(--bg-surface)]/0.08] hover:bg-[var(--bg-surface)]/0.15] text-[var(--text-primary)] flex items-center justify-center"
                             >
                               <MessageSquare className="w-3.5 h-3.5" />
                             </button>
@@ -1143,7 +1148,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               onOpenUserProfile?.(user);
                             }}
                             aria-label={`View ${user.displayName}`}
-                            className="w-7 h-7 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-white flex items-center justify-center"
+                            className="w-7 h-7 rounded-lg bg-[var(--bg-surface)]/0.08] hover:bg-[var(--bg-surface)]/0.15] text-[var(--text-primary)] flex items-center justify-center"
                           >
                             <ChevronRight className="w-3.5 h-3.5" />
                           </button>

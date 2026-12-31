@@ -52,12 +52,12 @@ export const RightRail: React.FC<RightRailProps> = ({
   };
 
   return (
-    <aside className="hidden xl:flex xl:flex-col xl:w-[300px] xl:shrink-0 xl:sticky xl:top-0 xl:h-screen border-l border-white/[0.07] bg-gradient-to-b from-[#0B0E17] via-[#090B12] to-[#070810] px-5 py-6 space-y-7 overflow-y-auto">
+    <aside className="hidden xl:flex xl:flex-col xl:w-[300px] xl:shrink-0 xl:sticky xl:top-0 xl:h-screen border-l border-[var(--ab-border)] bg-[linear-gradient(180deg,rgba(255,255,255,0.03),transparent_28%),var(--ab-bg)] backdrop-blur-xl px-5 py-6 space-y-7 overflow-y-auto">
       {/* Wallet Snapshot — Strictly Coins & Diamonds, NO top-up or purchase UI */}
       {!hideWallet && (
       <section aria-label="Wallet balances">
         <div className="flex items-center justify-between mb-3">
-          <h2 className="font-display text-sm font-semibold text-white">Live Balances</h2>
+          <h2 className="font-display text-sm font-semibold text-[var(--ab-text)]">Live Balances</h2>
           <button
             type="button"
             onClick={onOpenWallet}
@@ -72,13 +72,13 @@ export const RightRail: React.FC<RightRailProps> = ({
           <button
             type="button"
             onClick={onOpenCoinsConvert || onOpenWallet}
-            className="card-hover text-left rounded-xl bg-gradient-to-br from-[#131827] to-[#0E111B] border border-white/[0.08] p-3.5"
+            className="card-hover text-left rounded-xl bg-[var(--ab-surface)] border border-[var(--ab-border)] p-3.5"
           >
-            <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-1">
+            <div className="flex items-center gap-1.5 text-xs text-[var(--ab-text-muted)] mb-1">
               <Coins className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
               <span>Coins Balance</span>
             </div>
-            <p className="font-mono text-lg font-semibold text-white tabular-nums">
+            <p className="font-mono text-lg font-semibold text-[var(--ab-text)] tabular-nums">
               {formatCompactNumber(coinBalance)}
             </p>
           </button>
@@ -86,18 +86,18 @@ export const RightRail: React.FC<RightRailProps> = ({
           <button
             type="button"
             onClick={onOpenDiamondsWithdraw || onOpenWallet}
-            className="card-hover text-left rounded-xl bg-gradient-to-br from-[#131827] to-[#0E111B] border border-white/[0.08] p-3.5"
+            className="card-hover text-left rounded-xl bg-[var(--ab-surface)] border border-[var(--ab-border)] p-3.5"
           >
-            <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-1">
+            <div className="flex items-center gap-1.5 text-xs text-[var(--ab-text-muted)] mb-1">
               <Gem className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
               <span>Diamonds Balance</span>
             </div>
-            <p className="font-mono text-lg font-semibold text-white tabular-nums">
+            <p className="font-mono text-lg font-semibold text-[var(--ab-text)] tabular-nums">
               {formatCompactNumber(diamondBalance)}
             </p>
           </button>
         </div>
-        <p className="text-[11px] text-slate-500 mt-2 leading-relaxed">
+        <p className="text-[11px] text-[var(--ab-text-muted)] mt-2 leading-relaxed">
           Earned through community rewards & gifts. No top-up or purchase flow.
         </p>
       </section>
@@ -106,8 +106,8 @@ export const RightRail: React.FC<RightRailProps> = ({
       {/* Online Friends */}
       <section aria-label="Online friends">
         <div className="flex items-center justify-between mb-3">
-          <h2 className="font-display text-sm font-semibold text-white">Online Friends</h2>
-          <span className="text-xs font-mono tabular-nums text-slate-400">
+          <h2 className="font-display text-sm font-semibold text-[var(--ab-text)]">Online Friends</h2>
+          <span className="text-xs font-mono tabular-nums text-[var(--ab-text-muted)]">
             {onlineFriends.length} active
           </span>
         </div>
@@ -140,7 +140,7 @@ export const RightRail: React.FC<RightRailProps> = ({
                 type="button"
                 onClick={() => onStartDirectMessage(user)}
                 aria-label={`Message ${user.displayName}`}
-                className="p-2 rounded-lg text-slate-400 hover:text-sky-400 hover:bg-white/[0.06] transition-colors shrink-0"
+                className="p-2 rounded-lg text-[var(--ab-text-muted)] hover:text-[var(--ab-text)] hover:bg-white/[0.06] transition-colors shrink-0"
               >
                 <MessageSquare className="w-4 h-4" />
               </button>
@@ -156,7 +156,7 @@ export const RightRail: React.FC<RightRailProps> = ({
           <span className="text-xs text-slate-500">Community</span>
         </div>
 
-        <div className="divide-y divide-white/[0.06]">
+        <div className="divide-y divide-[var(--ab-border)]">
           {recentlyActive.map((user) => (
             <button
               key={user.uid}
@@ -171,7 +171,7 @@ export const RightRail: React.FC<RightRailProps> = ({
                   {user.country} · {activityLabel(user)}
                 </p>
               </div>
-              <span className="text-[11px] font-mono text-slate-400 shrink-0">
+              <span className="text-[11px] font-mono text-[var(--ab-text-muted)] shrink-0">
                 {user.accountType === 'SP'
                   ? isBdAgentProfile(user)
                     ? 'BD AGENT'

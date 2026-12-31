@@ -25,11 +25,12 @@ const isApkDownloadPage =
 if (location.hostname !== 'appassets.androidplatform.net') {
   const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   if (isLocal) {
-    // Local dev: drop stale service workers + caches so freshly built frames show.
+    // Local dev: never register SW; clear any stale SW/caches so localhost always shows fresh Vite output.
     void navigator.serviceWorker?.getRegistrations().then((rs) => rs.forEach((r) => r.unregister()));
     void window.caches?.keys().then((keys) => Promise.all(keys.map((k) => window.caches.delete(k))));
+  } else {
+    import('virtual:pwa-register').then(({ registerSW }) => registerSW({ immediate: true }));
   }
-  import('virtual:pwa-register').then(({ registerSW }) => registerSW({ immediate: !isLocal }));
 }
 
 createRoot(document.getElementById('root')!).render(

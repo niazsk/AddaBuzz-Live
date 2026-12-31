@@ -101,8 +101,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             onClick={() => setShowIOSGuide(true)}
             className={
               compact
-                ? 'inline-flex items-center gap-1.5 rounded-xl bg-white/[0.06] border border-white/10 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/[0.12] transition-colors'
-                : 'w-full h-10 px-3 rounded-xl bg-white/[0.05] border border-white/[0.09] hover:bg-white/[0.1] text-slate-200 text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors'
+                ? 'inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-surface)]/0.06] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]/0.12] transition-colors'
+                : 'w-full h-10 px-3 rounded-xl bg-[var(--bg-surface)]/0.05] border border-[var(--border-subtle)/0.09] hover:bg-[var(--bg-surface)]/0.1] text-[var(--text-secondary)] text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors'
             }
           >
             <Smartphone className="w-3.5 h-3.5 shrink-0 text-sky-400" />
@@ -113,7 +113,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
         {showIOSGuide && (
           <div
-            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-[var(--bg-surface)]/75 backdrop-blur-sm flex items-center justify-center p-4"
             role="dialog"
             aria-modal="true"
             aria-labelledby="ios-pwa-title"
@@ -130,7 +130,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
                   aria-label="Close iOS install instructions"
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.08]"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[var(--bg-surface)]/0.08]"
                 >
                   <X className="w-4 h-4" />
                 </button>

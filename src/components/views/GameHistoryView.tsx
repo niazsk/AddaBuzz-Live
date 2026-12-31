@@ -186,7 +186,7 @@ export const GameHistoryView: React.FC<GameHistoryViewProps> = ({ currentUser, o
                 return (
                   <div key={h.historyId} className="flex items-center gap-2 rounded-xl border border-white/[0.05] bg-white/[0.02] px-2 py-1.5">
                     <span
-                      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border bg-black/30"
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border bg-[var(--bg-surface)]/30"
                       style={{ borderColor: `${f?.accentHex ?? '#fff'}55` }}
                     >
                       <FruitIcon fruitId={h.fruitId} className="h-5 w-5" />

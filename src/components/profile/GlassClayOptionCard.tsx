@@ -231,9 +231,9 @@ export const GlassClayOptionCard: React.FC<GlassClayOptionCardProps> = ({
             ? `0 8px 18px -4px ${item.glowColor}, inset 0 1.5px 1px rgba(255,255,255,0.28)`
             : `0 10px 20px -6px ${item.glowColor}, inset 0 2px 1.5px rgba(255,255,255,0.85)`,
         }}
-        className="w-16 h-16 rounded-[20px] flex items-center justify-center relative overflow-hidden bg-white/30 dark:bg-white/[0.06] backdrop-blur-md"
+        className="w-16 h-16 rounded-[20px] flex items-center justify-center relative overflow-hidden bg-[var(--bg-surface)]/30] dark:bg-[var(--bg-surface)]/0.06] backdrop-blur-md"
       >
-        <div className="pointer-events-none absolute inset-x-1 top-0.5 h-5 rounded-t-[16px] bg-gradient-to-b from-white/55 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-1 top-0.5 h-5 rounded-t-[16px] bg-gradient-to-b from-[var(--bg-surface)]/55 to-transparent" />
         {renderGlyph(item.key, item.glossTopGradient, item.glossBottomGradient)}
       </div>
       <span

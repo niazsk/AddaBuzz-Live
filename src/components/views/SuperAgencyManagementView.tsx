@@ -299,7 +299,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
     <div className="space-y-5 pb-12">
       {/* Promote / Demote confirmation */}
       {pendingTransition && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-[var(--bg-surface)]/70 px-4">
           <div className="w-full max-w-sm rounded-2xl border border-violet-500/25 bg-[#141821] p-5 space-y-4">
             <h2 className="text-sm font-bold text-white">
               {pendingTransition.action === 'PROMOTE' ? 'Promote' : 'Demote'}{' '}
@@ -315,7 +315,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                 type="button"
                 onClick={() => setPendingTransition(null)}
                 disabled={isSubmitting}
-                className="flex-1 h-10 rounded-xl border border-white/15 text-xs font-semibold text-slate-300 hover:bg-white/[0.06] disabled:opacity-50"
+                className="flex-1 h-10 rounded-xl border border-[var(--border-subtle)] text-xs font-semibold text-slate-300 hover:bg-[var(--bg-surface)]/0.06] disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -342,7 +342,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
 
       {/* Remove confirmation */}
       {confirmRemove && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-[var(--bg-surface)]/70 px-4">
           <div className="w-full max-w-sm rounded-2xl border border-rose-500/25 bg-[#141821] p-5 space-y-4">
             <h2 className="text-sm font-bold text-white">Remove {confirmRemove.memberDisplayName}?</h2>
             <p className="text-[11px] leading-relaxed text-slate-300">
@@ -353,7 +353,7 @@ export const SuperAgencyManagementView: React.FC<SuperAgencyManagementViewProps>
                 type="button"
                 onClick={() => setConfirmRemove(null)}
                 disabled={isSubmitting}
-                className="flex-1 h-10 rounded-xl border border-white/15 text-xs font-semibold text-slate-300 hover:bg-white/[0.06] disabled:opacity-50"
+                className="flex-1 h-10 rounded-xl border border-[var(--border-subtle)] text-xs font-semibold text-slate-300 hover:bg-[var(--bg-surface)]/0.06] disabled:opacity-50"
               >
                 Cancel
               </button>

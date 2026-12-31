@@ -83,13 +83,13 @@ export const CoinsConvertView: React.FC<CoinsConvertViewProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Back to profile"
-          className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 flex items-center justify-center text-white transition-colors shrink-0"
+          className="w-9 h-9 rounded-full bg-[var(--bg-surface)]/0.08] hover:bg-white/[0.15] border border-white/10 flex items-center justify-center text-[var(--text-primary)] transition-colors shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
         <div className="flex items-center gap-2">
           <Coins className="w-5 h-5 text-amber-400" />
-          <h1 className="font-display text-lg font-bold text-white">Coins Convert to Diamonds</h1>
+          <h1 className="font-display text-lg font-bold text-[var(--text-primary)]">Coins Convert to Diamonds</h1>
         </div>
       </div>
 
@@ -106,7 +106,7 @@ export const CoinsConvertView: React.FC<CoinsConvertViewProps> = ({
               Available
             </span>
           </div>
-          <p className="font-mono text-3xl font-black text-white tabular-nums">
+          <p className="font-mono text-3xl font-black text-[var(--text-primary)] tabular-nums">
             {formatCompactNumber(coinBalance)}
           </p>
           <p className="text-[11px] text-slate-400">
@@ -125,7 +125,7 @@ export const CoinsConvertView: React.FC<CoinsConvertViewProps> = ({
               Withdrawable
             </span>
           </div>
-          <p className="font-mono text-3xl font-black text-white tabular-nums">
+          <p className="font-mono text-3xl font-black text-[var(--text-primary)] tabular-nums">
             {formatCompactNumber(diamondBalance)}
           </p>
           <p className="text-[11px] text-slate-400">
@@ -142,7 +142,7 @@ export const CoinsConvertView: React.FC<CoinsConvertViewProps> = ({
               <ArrowRightLeft className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-white">Convert Coins to Diamonds</h2>
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">Convert Coins to Diamonds</h2>
               <p className="text-xs text-slate-400">Instant direct balance conversion</p>
             </div>
           </div>
@@ -158,7 +158,7 @@ export const CoinsConvertView: React.FC<CoinsConvertViewProps> = ({
             <div className="text-xs space-y-1">
               <p className="font-bold text-emerald-300">Conversion Successful!</p>
               <p className="text-slate-300">
-                Converted <span className="font-mono font-bold text-white">{successMsg.coins.toLocaleString()} Coins</span>{' '}
+                Converted <span className="font-mono font-bold text-[var(--text-primary)]">{successMsg.coins.toLocaleString()} Coins</span>{' '}
                 → received{' '}
                 <span className="font-mono font-bold text-sky-300">{successMsg.diamonds.toLocaleString()} Diamonds</span>{' '}
                 (30% conversion fee).
@@ -181,7 +181,7 @@ export const CoinsConvertView: React.FC<CoinsConvertViewProps> = ({
                 value={convertAmount}
                 onChange={(e) => setConvertAmount(e.target.value)}
                 placeholder="Enter coin amount (e.g. 1000)"
-                className="w-full h-12 pl-4 pr-16 rounded-xl bg-[#0B0D14] border border-white/[0.09] text-sm text-white font-mono focus:border-amber-500/60 focus:outline-none"
+                className="w-full h-12 pl-4 pr-16 rounded-xl bg-[#0B0D14] border border-white/[0.09] text-sm text-[var(--text-primary)] font-mono focus:border-amber-500/60 focus:outline-none"
               />
               <button
                 type="button"
@@ -199,7 +199,7 @@ export const CoinsConvertView: React.FC<CoinsConvertViewProps> = ({
                   key={amt}
                   type="button"
                   onClick={() => setConvertAmount(amt.toString())}
-                  className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-xs font-mono text-slate-300 border border-white/[0.06] transition-colors"
+                  className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-[var(--bg-surface)]/0.08] text-xs font-mono text-slate-300 border border-white/[0.06] transition-colors"
                 >
                   +{amt.toLocaleString()}
                 </button>

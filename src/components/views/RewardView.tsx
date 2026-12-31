@@ -128,7 +128,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
           className={`rounded-xl px-1.5 py-2 text-[10.5px] font-bold transition-colors ${
             rewardTab === tabDef.id
               ? 'bg-violet-500/20 text-violet-200'
-              : 'text-slate-400 hover:text-white'
+              : 'text-slate-400 hover:text-[var(--text-primary)]'
           }`}
         >
           {tabDef.label}
@@ -140,7 +140,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
   if (rewardTab === 'COMMISSION' && canSeeCommission) {
     return (
       <div className="mx-auto max-w-2xl space-y-4 pb-12">
-        <button type="button" onClick={() => setRewardTab('CENTER')} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white">
+        <button type="button" onClick={() => setRewardTab('CENTER')} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-[var(--text-primary)]">
           <ArrowLeft className="h-3.5 w-3.5" /> Reward
         </button>
         {rewardTabs}
@@ -152,7 +152,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
   if (rewardTab === 'MULTIGUEST' && canSeeMultiGuest) {
     return (
       <div className="mx-auto max-w-2xl space-y-4 pb-12">
-        <button type="button" onClick={() => setRewardTab('CENTER')} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white">
+        <button type="button" onClick={() => setRewardTab('CENTER')} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-[var(--text-primary)]">
           <ArrowLeft className="h-3.5 w-3.5" /> Reward
         </button>
         {rewardTabs}
@@ -168,12 +168,12 @@ export const RewardView: React.FC<RewardViewProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Back to profile"
-          className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 flex items-center justify-center text-white transition-colors shrink-0"
+          className="w-9 h-9 rounded-full bg-[var(--bg-surface)]/0.08] hover:bg-[var(--bg-surface)]/0.15] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] transition-colors shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
         <div className="min-w-0 flex-1">
-          <h1 className="font-display text-lg font-bold text-white inline-flex items-center gap-2">
+          <h1 className="font-display text-lg font-bold text-[var(--text-primary)] inline-flex items-center gap-2">
             <Gift className="w-5 h-5 text-violet-400" />
             <span>Reward Center</span>
           </h1>
@@ -192,7 +192,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
       {/* Daily Check-In */}
       <section className="rounded-2xl bg-[#111420] border border-white/[0.08] p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-sm font-semibold text-white flex items-center gap-2">
+          <h2 className="font-display text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
             <CalendarCheck className="w-4 h-4 text-violet-400" />
             <span>Daily Check-In</span>
           </h2>
@@ -215,7 +215,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
                     ? 'bg-emerald-500/10 border-emerald-500/30'
                     : isToday
                     ? 'bg-violet-500/15 border-violet-500/50'
-                    : 'bg-white/[0.03] border-white/[0.06]'
+                    : 'bg-[var(--bg-surface)]/0.03] border-white/[0.06]'
                 }`}
               >
                 <p className="text-[9px] font-semibold text-slate-400">Day {dayNum}</p>
@@ -236,7 +236,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
           type="button"
           onClick={() => handleClaim('checkin')}
           disabled={checkedInToday || busy !== null}
-          className="w-full h-11 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-50 text-sm font-bold text-white inline-flex items-center justify-center gap-2 transition-all"
+          className="w-full h-11 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-50 text-sm font-bold text-[var(--text-primary)] inline-flex items-center justify-center gap-2 transition-all"
         >
           {checkedInToday ? (
             <>
@@ -276,14 +276,14 @@ export const RewardView: React.FC<RewardViewProps> = ({
                 </span>
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-white truncate">{task.title}</p>
+                    <p className="text-xs font-semibold text-[var(--text-primary)] truncate">{task.title}</p>
                     <span className="text-[10px] font-mono font-bold text-amber-300 shrink-0">
                       +{task.reward} coins
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-400">{task.description}</p>
                   <div className="flex items-center gap-2">
-                    <div className="h-1.5 flex-1 rounded-full bg-white/[0.06] overflow-hidden">
+                    <div className="h-1.5 flex-1 rounded-full bg-[var(--bg-surface)]/0.06] overflow-hidden">
                       <div
                         className={`h-full rounded-full ${done ? 'bg-emerald-400' : 'bg-violet-500'}`}
                         style={{ width: `${pct}%` }}
@@ -305,7 +305,7 @@ export const RewardView: React.FC<RewardViewProps> = ({
                       ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
                       : done
                       ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-[#111420]'
-                      : 'bg-white/[0.04] text-slate-500 border border-white/[0.06]'
+                      : 'bg-[var(--bg-surface)]/0.04] text-slate-500 border border-[var(--border-subtle)/0.06]'
                   }`}
                 >
                   {isClaimed ? 'Claimed' : busy === task.id ? '…' : done ? 'Claim' : 'Go'}

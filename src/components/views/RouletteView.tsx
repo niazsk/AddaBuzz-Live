@@ -329,7 +329,7 @@ export const RouletteView: React.FC<Props> = ({
                     className={`flex-1 h-8 rounded-xl border font-mono text-[11px] font-bold tabular-nums transition-all disabled:opacity-50 ${
                       stake === chip
                         ? 'border-emerald-300/60 bg-gradient-to-b from-emerald-400/30 to-teal-600/20 text-emerald-100'
-                        : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                        : 'border-[var(--border-subtle)] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
                     }`}
                   >
                     {fmtCoins(chip)}
@@ -348,7 +348,7 @@ export const RouletteView: React.FC<Props> = ({
                   {busy ? 'Placing…' : `Bet ${fmtCoins(stake)} on ${bet === 'GREEN' ? 'ZERO' : bet}`}
                 </button>
               ) : (
-                <div className="grid h-11 place-items-center rounded-2xl border border-white/10 bg-white/[0.04] text-center text-xs font-semibold text-slate-400">
+                <div className="grid h-11 place-items-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.04 text-center text-xs font-semibold text-[var(--text-secondary)]">
                   {phase === 'OPEN'
                     ? `Bet placed · spin in ${countdown}s`
                     : phase === 'SPINNING'

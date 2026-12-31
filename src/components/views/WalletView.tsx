@@ -111,13 +111,13 @@ export const WalletView: React.FC<WalletViewProps> = ({
               type="button"
               onClick={onBack}
               aria-label="Back"
-              className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 flex items-center justify-center text-white transition-colors shrink-0"
+              className="w-9 h-9 rounded-full bg-[var(--bg-surface)]/0.08 hover:bg-[var(--bg-surface)]/0.15] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] transition-colors shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
           )}
           <div>
-            <h1 className="font-display text-2xl font-bold text-white">
+            <h1 className="font-display text-2xl font-bold text-[var(--text-primary)]">
               {coinsOnly ? 'Coins' : diamondsOnly ? 'Diamonds' : 'Wallet Center'}
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 mt-1">
@@ -150,7 +150,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                 Non-Withdrawable
               </span>
             </div>
-            <p className="font-mono text-3xl font-black text-white tabular-nums">
+            <p className="font-mono text-3xl font-black text-[var(--text-primary)] tabular-nums">
               {formatCompactNumber(coinBalance)}
             </p>
             <p className="text-[11px] text-slate-400 leading-snug">
@@ -183,7 +183,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                 Withdrawable
               </span>
             </div>
-            <p className="font-mono text-3xl font-black text-white tabular-nums">
+            <p className="font-mono text-3xl font-black text-[var(--text-primary)] tabular-nums">
               {formatCompactNumber(diamondBalance)}
             </p>
             <p className="text-[11px] text-slate-400 leading-snug">
@@ -231,7 +231,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-white">Agency Reward (15-Day Deposit)</p>
+              <p className="text-xs font-bold text-[var(--text-primary)]">Agency Reward (15-Day Deposit)</p>
               <p className="text-[11px] text-slate-400">
                 10% of member rewards shared over 15 days.
               </p>
@@ -240,7 +240,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenSection?.('agency-reward')}
-            className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition-colors"
+            className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-[var(--text-primary)] transition-colors"
           >
             Open
           </button>
@@ -255,7 +255,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
               <Layers className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-white">Agency Coins Trading Balance</p>
+              <p className="text-xs font-bold text-[var(--text-primary)]">Agency Coins Trading Balance</p>
               <p className="font-mono text-base font-bold text-violet-400">
                 {formatCompactNumber(tradingCoinBalance)} <span className="text-xs font-sans text-slate-400">Coins</span>
               </p>
@@ -264,7 +264,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenSection?.('coins-trading')}
-            className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition-colors"
+            className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-[var(--text-primary)] transition-colors"
           >
             Open Trading
           </button>
@@ -273,17 +273,17 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
       {/* Modal / Dialog for Convert Coins to Diamonds */}
       {showConvertModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[var(--bg-surface)]/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-3xl bg-[#111420] border border-white/10 p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-base font-bold text-white flex items-center gap-2">
+              <h3 className="font-display text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
                 <ArrowRightLeft className="w-4 h-4 text-amber-400" />
                 <span>Convert to Diamonds</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setShowConvertModal(false)}
-                className="w-7 h-7 rounded-full bg-white/[0.08] text-slate-400 hover:text-white flex items-center justify-center text-xs"
+                className="w-7 h-7 rounded-full bg-[var(--bg-surface)]/0.08 text-slate-400 hover:text-[var(--text-primary)] flex items-center justify-center text-xs"
               >
                 ✕
               </button>
@@ -306,7 +306,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   value={convertAmount}
                   onChange={(e) => setConvertAmount(e.target.value)}
                   placeholder="Enter coin amount"
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#0B0D14] border border-white/[0.09] text-sm text-white font-mono focus:border-amber-500/60 focus:outline-none"
+                  className="w-full h-11 px-3.5 rounded-xl bg-[#0B0D14] border border-white/[0.09] text-sm text-[var(--text-primary)] font-mono focus:border-amber-500/60 focus:outline-none"
                 />
                 <div className="flex gap-1.5 pt-1">
                   {[1000, 5000, 20000].map((amt) => (
@@ -314,7 +314,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                       key={amt}
                       type="button"
                       onClick={() => setConvertAmount(amt.toString())}
-                      className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-[11px] font-mono text-slate-300"
+                      className="px-2.5 py-1 rounded-lg bg-[var(--bg-surface)]/0.04 hover:bg-[var(--bg-surface)]/0.08 text-[11px] font-mono text-[var(--text-secondary)]"
                     >
                       +{amt.toLocaleString()}
                     </button>
@@ -333,7 +333,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowConvertModal(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.12] text-xs font-semibold text-slate-300"
+                  className="flex-1 py-2.5 rounded-xl bg-[var(--bg-surface)]/0.08 hover:bg-[var(--bg-surface)]/0.12] text-xs font-semibold text-[var(--text-secondary)]"
                 >
                   Cancel
                 </button>
@@ -355,7 +355,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-base font-semibold text-white">
+            <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
               Transaction History
             </h2>
             <p className="text-[11px] text-slate-500 mt-0.5">
@@ -371,8 +371,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
                 onClick={() => setFilter(tab)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                   filter === tab
-                    ? 'bg-violet-600 text-white'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-violet-600 text-[var(--text-primary)]'
+                    : 'text-slate-400 hover:text-[var(--text-primary)]'
                 }`}
               >
                 {tab === 'ALL' ? 'All Currency' : tab === 'COIN' ? 'Coins' : 'Diamonds'}
@@ -396,8 +396,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
               onClick={() => setCategory(tab.id)}
               className={`px-3 py-1.5 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors border ${
                 category === tab.id
-                  ? 'bg-violet-600 border-violet-500 text-white'
-                  : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white'
+                  ? 'bg-violet-600 border-violet-500 text-[var(--text-primary)]'
+                  : 'bg-[var(--bg-surface)]/0.03] border-border-white/[0.08] text-slate-400 hover:text-[var(--text-primary)]'
               }`}
             >
               {tab.label}
@@ -433,7 +433,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   </tr>
                 ) : (
                   filteredTx.map((tx) => (
-                    <tr key={tx.transactionId} className="hover:bg-white/[0.02]">
+                    <tr key={tx.transactionId} className="hover:bg-[var(--bg-surface)]/0.02]">
                       <td className="py-3 px-4 text-slate-400 whitespace-nowrap font-mono">
                         {tx.timestampLabel}
                       </td>

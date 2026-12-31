@@ -23,7 +23,7 @@ export const HomeBanner: React.FC<HomeBannerProps> = ({ liveCount = 0 }) => (
       />
 
       {/* Live now badge — top-left, inside the banner */}
-      <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-rose-400/40 bg-black/45 px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.2em] text-rose-200 backdrop-blur sm:left-4 sm:top-4">
+      <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-rose-400/40 bg-[var(--bg-surface)]/45 px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.2em] text-rose-200 backdrop-blur sm:left-4 sm:top-4">
         <span className="live-dot h-1.5 w-1.5 rounded-full bg-rose-400" />
         {liveCount > 0 ? `${liveCount} live now` : 'Live now'}
       </span>
@@ -32,7 +32,7 @@ export const HomeBanner: React.FC<HomeBannerProps> = ({ liveCount = 0 }) => (
     {/* Discover heading — just below the banner */}
     <div className="px-0.5">
       <h1 className="font-display text-[27px] font-black leading-tight sm:text-3xl">
-        <span className="bg-gradient-to-r from-white via-sky-100 to-cyan-200 bg-clip-text text-transparent">
+        <span className="bg-gradient-to-r from-via-sky-100 to-cyan-200 bg-clip-text text-transparent">
           Discover
         </span>
       </h1>

@@ -51,13 +51,13 @@ export const RankView: React.FC<RankViewProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Back to profile"
-          className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 flex items-center justify-center text-white transition-colors shrink-0"
+          className="w-9 h-9 rounded-full bg-[var(--bg-surface)]/0.08] hover:bg-[var(--bg-surface)]/0.15] border border-white/10 flex items-center justify-center text-[var(--text-primary)] transition-colors shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
         <div className="flex items-center gap-2">
           <Trophy className="w-5 h-5 text-amber-400" />
-          <h1 className="font-display text-lg font-bold text-white">Leaderboard & Rank</h1>
+          <h1 className="font-display text-lg font-bold text-[var(--text-primary)]">Leaderboard & Rank</h1>
         </div>
       </div>
 
@@ -81,7 +81,7 @@ export const RankView: React.FC<RankViewProps> = ({
               className={`py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-all ${
                 active
                   ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-[#111420] shadow-md shadow-amber-500/20'
-                  : 'text-slate-400 hover:text-white'
+                  : 'text-slate-400 hover:text-[var(--text-primary)]'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -108,10 +108,10 @@ export const RankView: React.FC<RankViewProps> = ({
                   </span>
                   <Avatar name={top3[1].displayName} src={top3[1].avatarUrl} color={top3[1].avatarColor} size="lg" />
                 </div>
-                <p className="text-xs font-semibold text-white truncate max-w-full group-hover:text-amber-300 transition-colors">
+                <p className="text-xs font-semibold text-[var(--text-primary)] truncate max-w-full group-hover:text-amber-300 transition-colors">
                   {top3[1].displayName}
                 </p>
-                <div className="w-full h-20 rounded-t-2xl bg-white/[0.05] border-t-2 border-slate-300 flex flex-col items-center justify-center">
+                <div className="w-full h-20 rounded-t-2xl bg-[var(--bg-surface)]/0.05] border-t-2 border-slate-300 flex flex-col items-center justify-center">
                   <span className="text-[11px] font-mono text-slate-300 font-semibold">
                     {metricText(top3[1])}
                   </span>
@@ -133,7 +133,7 @@ export const RankView: React.FC<RankViewProps> = ({
                   </span>
                   <Avatar name={top3[0].displayName} src={top3[0].avatarUrl} color={top3[0].avatarColor} size="xl" className="ring-4 ring-amber-400/50" />
                 </div>
-                <p className="text-xs font-bold text-white truncate max-w-full group-hover:text-amber-300 transition-colors">
+                <p className="text-xs font-bold text-[var(--text-primary)] truncate max-w-full group-hover:text-amber-300 transition-colors">
                   {top3[0].displayName}
                 </p>
                 <div className="w-full h-28 rounded-t-2xl bg-gradient-to-t from-amber-500/20 to-amber-500/40 border-t-2 border-amber-400 flex flex-col items-center justify-center">
@@ -158,10 +158,10 @@ export const RankView: React.FC<RankViewProps> = ({
                   </span>
                   <Avatar name={top3[2].displayName} src={top3[2].avatarUrl} color={top3[2].avatarColor} size="lg" />
                 </div>
-                <p className="text-xs font-semibold text-white truncate max-w-full group-hover:text-amber-300 transition-colors">
+                <p className="text-xs font-semibold text-[var(--text-primary)] truncate max-w-full group-hover:text-amber-300 transition-colors">
                   {top3[2].displayName}
                 </p>
-                <div className="w-full h-16 rounded-t-2xl bg-white/[0.04] border-t-2 border-amber-700 flex flex-col items-center justify-center">
+                <div className="w-full h-16 rounded-t-2xl bg-[var(--bg-surface)]/0.04] border-t-2 border-amber-700 flex flex-col items-center justify-center">
                   <span className="text-[11px] font-mono text-amber-200/80 font-semibold">
                     {metricText(top3[2])}
                   </span>
@@ -191,7 +191,7 @@ export const RankView: React.FC<RankViewProps> = ({
                 key={user.uid}
                 type="button"
                 onClick={() => onOpenUserProfile(user)}
-                className={`w-full flex items-center gap-3.5 p-3.5 text-left hover:bg-white/[0.04] transition-colors ${
+                className={`w-full flex items-center gap-3.5 p-3.5 text-left hover:bg-[var(--bg-surface)]/0.04] transition-colors ${
                   isMe ? 'bg-violet-500/10' : ''
                 }`}
               >
@@ -200,7 +200,7 @@ export const RankView: React.FC<RankViewProps> = ({
                 </span>
                 <Avatar name={user.displayName} src={user.avatarUrl} color={user.avatarColor} size="sm" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-white truncate flex items-center gap-1.5">
+                  <p className="text-sm font-semibold text-[var(--text-primary)] truncate flex items-center gap-1.5">
                     <span>{user.displayName}</span>
                     {isMe && (
                       <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 font-mono">

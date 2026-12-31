@@ -176,12 +176,12 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
             type="button"
             onClick={onBack}
             aria-label="Back to profile"
-            className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 text-slate-300 hover:text-white flex items-center justify-center shrink-0 transition-colors"
+            className="w-9 h-9 rounded-full bg-[var(--bg-surface)]/0.08] hover:bg-white/[0.15] border border-white/10 text-slate-300 hover:text-[var(--text-primary)] flex items-center justify-center shrink-0 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="min-w-0">
-            <h1 className="font-display text-lg sm:text-xl font-bold text-white leading-tight">
+            <h1 className="font-display text-lg sm:text-xl font-bold text-[var(--text-primary)] leading-tight">
               Agency Coins Trading
             </h1>
           </div>
@@ -205,7 +205,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
               Agency Dedicated
             </span>
           </div>
-          <p className="font-mono text-3xl font-black text-white tabular-nums">
+          <p className="font-mono text-3xl font-black text-[var(--text-primary)] tabular-nums">
             {formatCompactNumber(tradingCoinBalance)}{' '}
             <span className="text-xs font-sans font-normal text-violet-300">Coins</span>
           </p>
@@ -238,8 +238,8 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
           onClick={() => setActiveTab('TRANSFER')}
           className={`flex-1 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all ${
             activeTab === 'TRANSFER'
-              ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-md shadow-violet-600/20'
-              : 'text-slate-400 hover:text-white'
+              ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-[var(--text-primary)] shadow-md shadow-violet-600/20'
+              : 'text-slate-400 hover:text-[var(--text-primary)]'
           }`}
         >
           <Send className="w-4 h-4" />
@@ -251,7 +251,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
           className={`flex-1 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all ${
             activeTab === 'EXCHANGE'
               ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-[#111420] shadow-md shadow-amber-500/20'
-              : 'text-slate-400 hover:text-white'
+              : 'text-slate-400 hover:text-[var(--text-primary)]'
           }`}
         >
           <ArrowRightLeft className="w-4 h-4" />
@@ -263,7 +263,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
       {activeTab === 'TRANSFER' && (
         <section className="rounded-2xl bg-[#111420] border border-white/[0.08] p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-semibold text-white flex items-center gap-2">
+            <h2 className="font-display text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
               <Send className="w-4 h-4 text-violet-400" />
               <span>Agency Coins Transfer</span>
             </h2>
@@ -284,7 +284,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
                   autoComplete="off"
                   spellCheck={false}
                   placeholder="Enter recipient platform ID or select from list…"
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#0B0D14] border border-white/[0.09] text-xs text-white focus:border-violet-500/60 focus:outline-none"
+                  className="w-full h-11 px-3.5 rounded-xl bg-[#0B0D14] border border-white/[0.09] text-xs text-[var(--text-primary)] focus:border-violet-500/60 focus:outline-none"
                 />
                 <datalist id="coins-transfer-recipients">
                   {eligibleRecipients.map((u) => (
@@ -312,14 +312,14 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
                     setMsg(null);
                   }}
                   placeholder="Enter coin amount to transfer"
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#0B0D14] border border-white/[0.09] text-sm text-white font-mono focus:border-violet-500/60 focus:outline-none"
+                  className="w-full h-11 px-3.5 rounded-xl bg-[#0B0D14] border border-white/[0.09] text-sm text-[var(--text-primary)] font-mono focus:border-violet-500/60 focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={busy || eligibleRecipients.length === 0}
-                className="w-full h-11 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-50 text-sm font-semibold text-white inline-flex items-center justify-center gap-2 transition-all shadow-md shadow-violet-600/20"
+                className="w-full h-11 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-50 text-sm font-semibold text-[var(--text-primary)] inline-flex items-center justify-center gap-2 transition-all shadow-md shadow-violet-600/20"
               >
                 <Send className="w-4 h-4" />
                 <span>{busy ? 'Transferring…' : 'Transfer Coins'}</span>
@@ -343,7 +343,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
       {activeTab === 'EXCHANGE' && (
         <section className="rounded-2xl bg-[#111420] border border-white/[0.08] p-5 space-y-4">
           <div className="space-y-1">
-            <h2 className="font-display text-sm font-semibold text-white flex items-center gap-2">
+            <h2 className="font-display text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
               <ArrowRightLeft className="w-4 h-4 text-amber-400" />
               <span>Exchange Coins to Main Balance</span>
             </h2>
@@ -367,7 +367,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
                 value={exchangeAmount}
                 onChange={(e) => setExchangeAmount(e.target.value)}
                 placeholder="Enter coins to exchange"
-                className="w-full h-11 px-3.5 rounded-xl bg-[#0B0D14] border border-white/[0.09] text-sm text-white font-mono focus:border-amber-500/60 focus:outline-none"
+                className="w-full h-11 px-3.5 rounded-xl bg-[#0B0D14] border border-white/[0.09] text-sm text-[var(--text-primary)] font-mono focus:border-amber-500/60 focus:outline-none"
               />
 
               <div className="flex flex-wrap gap-1.5 pt-1">
@@ -376,7 +376,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
                     key={val}
                     type="button"
                     onClick={() => setExchangeAmount(val.toString())}
-                    className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs font-mono text-slate-300 transition-colors"
+                    className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-[var(--bg-surface)]/0.08] text-xs font-mono text-slate-300 transition-colors"
                   >
                     +{val.toLocaleString()}
                   </button>
@@ -393,7 +393,7 @@ export const CoinsTradingView: React.FC<CoinsTradingViewProps> = ({
 
             {Math.floor(Number(exchangeAmount) || 0) > 0 && (
               <div className="p-3 rounded-xl bg-emerald-500/[0.07] border border-emerald-500/20 text-xs space-y-1">
-                <div className="flex items-center justify-between font-semibold text-white">
+                <div className="flex items-center justify-between font-semibold text-[var(--text-primary)]">
                   <span>You receive in Main Balance</span>
                   <span className="font-mono text-emerald-400">
                     {Math.floor(Number(exchangeAmount)).toLocaleString()} coins

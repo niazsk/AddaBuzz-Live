@@ -313,13 +313,13 @@ export const DepositView: React.FC<DepositViewProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Back to profile"
-          className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 flex items-center justify-center text-white transition-colors shrink-0"
+          className="w-9 h-9 rounded-full bg-[var(--bg-surface)]/0.08 hover:bg-white/[0.15] border border-white/10 flex items-center justify-center text-[var(--text-primary)] transition-colors shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
         <div className="flex items-center gap-2">
           <Coins className="w-5 h-5 text-amber-400" />
-          <h1 className="font-display text-lg font-bold text-white">Coin Deposit</h1>
+          <h1 className="font-display text-lg font-bold text-[var(--text-primary)]">Coin Deposit</h1>
         </div>
       </div>
 
@@ -345,7 +345,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
         <div className="grid grid-cols-2 gap-4 pt-1">
           <div className="space-y-1">
             <p className="text-[11px] text-slate-400">Available Wallet Balance</p>
-            <p className="font-mono text-2xl font-black text-white tabular-nums">
+            <p className="font-mono text-2xl font-black text-[var(--text-primary)] tabular-nums">
               {formatCompactNumber(coinBalance)}{' '}
               <span className="text-xs font-normal text-amber-400 font-sans">Coins</span>
             </p>
@@ -377,7 +377,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
           className={`flex-1 py-2.5 rounded-xl text-[11px] font-bold flex flex-col items-center justify-center gap-1 transition-all ${
             activeTab === 'NEW'
               ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-[#111420] shadow-md shadow-amber-500/20'
-              : 'text-slate-400 hover:text-white'
+              : 'text-slate-400 hover:text-[var(--text-primary)]'
           }`}
         >
           <PlusCircle className="w-4 h-4" />
@@ -389,7 +389,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
           className={`flex-1 py-2.5 rounded-xl text-[11px] font-bold flex flex-col items-center justify-center gap-1 transition-all ${
             activeTab === 'VAULT'
               ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-[#111420] shadow-md shadow-emerald-500/20'
-              : 'text-slate-400 hover:text-white'
+              : 'text-slate-400 hover:text-[var(--text-primary)]'
           }`}
         >
           <Lock className="w-4 h-4" />
@@ -400,8 +400,8 @@ export const DepositView: React.FC<DepositViewProps> = ({
           onClick={() => setActiveTab('RULES')}
           className={`flex-1 py-2.5 rounded-xl text-[11px] font-bold flex flex-col items-center justify-center gap-1 transition-all ${
             activeTab === 'RULES'
-              ? 'bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white shadow-md shadow-violet-500/20'
-              : 'text-slate-400 hover:text-white'
+              ? 'bg-gradient-to-r from-violet-500 to-fuchsia-500 text-[var(--text-primary)] shadow-md shadow-violet-500/20'
+              : 'text-slate-400 hover:text-[var(--text-primary)]'
           }`}
         >
           <Gift className="w-4 h-4" />
@@ -414,7 +414,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
           {/* Deposit Program */}
           <section className="rounded-2xl bg-gradient-to-br from-amber-500/[0.12] via-[#111420] to-sky-500/[0.08] border border-amber-500/30 p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-sm font-bold text-white inline-flex items-center gap-2">
+              <h2 className="font-display text-sm font-bold text-[var(--text-primary)] inline-flex items-center gap-2">
                 <Clock className="w-4 h-4 text-amber-400" />
                 <span>{termDays}-Day Deposit · {DEPOSIT_BONUS_PERCENT}% Reward</span>
               </h2>
@@ -464,7 +464,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                   value={depositAmount}
                   onChange={(e) => setDepositAmount(e.target.value)}
                   placeholder="e.g. 50000"
-                  className="w-full h-12 pl-11 pr-4 rounded-xl bg-[#0B0D14] border border-white/[0.08] focus:border-amber-500/60 focus:outline-none text-base font-mono font-bold text-white placeholder:text-slate-600"
+                  className="w-full h-12 pl-11 pr-4 rounded-xl bg-[#0B0D14] border border-white/[0.08] focus:border-amber-500/60 focus:outline-none text-base font-mono font-bold text-[var(--text-primary)] placeholder:text-slate-600"
                 />
               </div>
 
@@ -474,7 +474,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                     key={amt}
                     type="button"
                     onClick={() => setDepositAmount(amt.toString())}
-                    className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] text-xs font-mono text-slate-300 transition-colors"
+                    className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-[var(--bg-surface)]/0.08 border border-white/[0.06] text-xs font-mono text-slate-300 transition-colors"
                   >
                     +{amt.toLocaleString()}
                   </button>
@@ -496,7 +496,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
             <div className="rounded-xl bg-[#0B0D14] border border-white/[0.06] p-4 space-y-2 text-xs">
               <div className="flex justify-between text-slate-400">
                 <span>Principal Deposit</span>
-                <span className="font-mono text-white font-semibold">
+                <span className="font-mono text-[var(--text-primary)] font-semibold">
                   {parsedAmount.toLocaleString()} Coins
                 </span>
               </div>
@@ -511,7 +511,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                 <span className="font-mono text-slate-300">{formatDate(maturesAtPreview)}</span>
               </div>
               <div className="pt-2 border-t border-white/[0.06] flex justify-between font-bold">
-                <span className="text-white">Total Return</span>
+                <span className="text-[var(--text-primary)]">Total Return</span>
                 <span className="font-mono text-amber-400 text-sm">
                   {parsedAmount.toLocaleString()} Coins + {projectedReward.toLocaleString()} 💎
                 </span>
@@ -540,7 +540,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
           {records.length === 0 && legacyDeposits.length === 0 ? (
             <div className="rounded-2xl bg-[#111420] border border-white/[0.08] p-10 text-center space-y-3">
               <Lock className="w-10 h-10 text-slate-600 mx-auto" />
-              <p className="text-sm font-bold text-white">No Deposits Yet</p>
+              <p className="text-sm font-bold text-[var(--text-primary)]">No Deposits Yet</p>
               <p className="text-xs text-slate-400 max-w-sm mx-auto">
                 Start a {termDays}-day deposit to earn {DEPOSIT_BONUS_PERCENT}% Diamonds automatically on
                 maturity.
@@ -580,7 +580,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                         ) : (
                           <Lock className="w-4 h-4 text-amber-400" />
                         )}
-                        <span className="font-display text-sm font-bold text-white">
+                        <span className="font-display text-sm font-bold text-[var(--text-primary)]">
                           {termDays}-Day Deposit
                         </span>
                       </div>
@@ -604,7 +604,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                     <div className="grid grid-cols-3 gap-2 pt-1 border-t border-white/[0.06] text-xs">
                       <div>
                         <p className="text-[10px] text-slate-400">Principal</p>
-                        <p className="font-mono font-bold text-white">
+                        <p className="font-mono font-bold text-[var(--text-primary)]">
                           {record.amount.toLocaleString()}
                         </p>
                       </div>
@@ -640,7 +640,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                           className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
                             matured
                               ? 'bg-emerald-500 hover:bg-emerald-400 text-[#111420] shadow-md shadow-emerald-500/20'
-                              : 'bg-white/[0.08] hover:bg-white/[0.15] text-white'
+                              : 'bg-[var(--bg-surface)]/0.08 hover:bg-white/[0.15] text-[var(--text-primary)]'
                           }`}
                         >
                           <Coins className="w-3.5 h-3.5" />
@@ -682,7 +682,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                         ) : (
                           <Lock className="w-4 h-4 text-amber-400" />
                         )}
-                        <span className="font-display text-sm font-bold text-white">
+                        <span className="font-display text-sm font-bold text-[var(--text-primary)]">
                           {dep.planName}
                           <span className="ml-2 text-[9px] font-semibold text-slate-500 uppercase">
                             Legacy
@@ -696,7 +696,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                     <div className="grid grid-cols-3 gap-2 pt-1 border-t border-white/[0.06] text-xs">
                       <div>
                         <p className="text-[10px] text-slate-400">Principal</p>
-                        <p className="font-mono font-bold text-white">{dep.amount.toLocaleString()}</p>
+                        <p className="font-mono font-bold text-[var(--text-primary)]">{dep.amount.toLocaleString()}</p>
                       </div>
                       <div>
                         <p className="text-[10px] text-slate-400">Total Return</p>
@@ -717,7 +717,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                         className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
                           isMatured
                             ? 'bg-emerald-500 hover:bg-emerald-400 text-[#111420]'
-                            : 'bg-white/[0.08] hover:bg-white/[0.15] text-white'
+                            : 'bg-[var(--bg-surface)]/0.08 hover:bg-white/[0.15] text-[var(--text-primary)]'
                         }`}
                       >
                         <Coins className="w-3.5 h-3.5" />
@@ -740,19 +740,19 @@ export const DepositView: React.FC<DepositViewProps> = ({
           <section className="rounded-3xl bg-gradient-to-br from-amber-500/15 via-[#111420] to-sky-500/10 border border-amber-500/25 p-5 space-y-3">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-amber-400" />
-              <h2 className="font-display text-base font-bold text-white">Deposit Rules</h2>
+              <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Deposit Rules</h2>
             </div>
             <div className="space-y-2 text-xs text-slate-300 leading-relaxed">
               <p className="flex gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
                 <span>
-                  Deposit period is <span className="font-semibold text-white">{termDays} days</span>.
+                  Deposit period is <span className="font-semibold text-[var(--text-primary)]">{termDays} days</span>.
                 </span>
               </p>
               <p className="flex gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
                 <span>
-                  After {termDays} days, <span className="font-semibold text-white">{DEPOSIT_BONUS_PERCENT}%</span> of the
+                  After {termDays} days, <span className="font-semibold text-[var(--text-primary)]">{DEPOSIT_BONUS_PERCENT}%</span> of the
                   deposited amount is added to your{' '}
                   <span className="font-semibold text-sky-300">Diamond balance</span>{' '}
                   automatically.
@@ -762,7 +762,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                 <Clock className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
                 <span>
                   The reward stays claimable for{' '}
-                  <span className="font-semibold text-white">{termDays} days</span>.
+                  <span className="font-semibold text-[var(--text-primary)]">{termDays} days</span>.
                 </span>
               </p>
               <p className="flex gap-2">
@@ -793,7 +793,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display text-sm font-bold text-white inline-flex items-center gap-2">
+                  <h3 className="font-display text-sm font-bold text-[var(--text-primary)] inline-flex items-center gap-2">
                     <Icon className={`w-4 h-4 ${isPink ? 'text-pink-400' : 'text-sky-400'}`} />
                     <span>{rule.title}</span>
                   </h3>
@@ -834,7 +834,7 @@ export const DepositView: React.FC<DepositViewProps> = ({
                       key={tier.deposit}
                       className="grid grid-cols-3 gap-2 items-center rounded-xl bg-[#0B0D14] border border-white/[0.06] px-3 py-2"
                     >
-                      <span className="font-mono text-[11px] font-bold text-white tabular-nums">
+                      <span className="font-mono text-[11px] font-bold text-[var(--text-primary)] tabular-nums">
                         {tier.deposit.toLocaleString()}{' '}
                         <span className="text-[9px] font-sans font-normal text-slate-400">
                           Coins

@@ -11,7 +11,10 @@ import {
   JACKPOT_TARGET,
   PHASE_MS,
   betPayout,
+  createFoodFeastRoundId,
+  drawCommitHash,
   guardedFoods,
+  nextFoodFeastRoundNumber,
   pickFood,
   qualifiesForJackpot,
 } from './config';
@@ -52,6 +55,12 @@ export interface FoodFeastState {
   jackpotProgress: number;
   drawnFoodId: string | null;
   rollUnit: number | null;
+  /** Published before bets open; proven by revealSalt + rollUnit after draw. */
+  commitHash: string | null;
+  /** Private pre-committed draw values (never sent to clients before reveal). */
+  pendingRollUnit: number | null;
+  pendingSalt: string | null;
+  revealSalt: string | null;
   history: FoodFeastHistoryEntry[];
   topWinners: FoodFeastTopWinner[];
   bets: FoodFeastBet[];
@@ -61,14 +70,9 @@ export interface FoodFeastState {
 const MAX_HISTORY = 12;
 const MAX_TOP_WINNERS = 5;
 
-function nextRoundNumber(roundId: string): number {
-  const n = Number(roundId.replace(/^FF-/, ''));
-  return Number.isFinite(n) ? n + 1 : 1;
-}
-
-export function createInitialState(nowMs: number): FoodFeastState {
+export function createInitialState(nowMs: number, epoch?: string | number): FoodFeastState {
   return {
-    roundId: 'FF-1',
+    roundId: epoch !== undefined ? createFoodFeastRoundId(epoch, 1) : 'FF-1',
     phase: 'BETTING',
     startedAt: nowMs,
     endsAt: nowMs + PHASE_MS.BETTING,
@@ -76,10 +80,28 @@ export function createInitialState(nowMs: number): FoodFeastState {
     jackpotProgress: 0,
     drawnFoodId: null,
     rollUnit: null,
+    commitHash: null,
+    pendingRollUnit: null,
+    pendingSalt: null,
+    revealSalt: null,
     history: [],
     topWinners: [],
     bets: [],
     settlements: [],
+  };
+}
+
+/** Publish a pre-committed draw before betting opens for the round. */
+export function prepareRoundCommit(
+  state: FoodFeastState,
+  rollUnit: number,
+  salt: string
+): FoodFeastState {
+  return {
+    ...state,
+    commitHash: drawCommitHash(state.roundId, rollUnit, salt),
+    pendingRollUnit: rollUnit,
+    pendingSalt: salt,
   };
 }
 
@@ -113,12 +135,25 @@ export function placeBet(state: FoodFeastState, bet: FoodFeastBet): PlaceBetResu
   return { ok: true, state: next, reason: '' };
 }
 
-/** Advances the round clock. `rollUnit` is injected by the server RNG. */
-export function tickRound(state: FoodFeastState, nowMs: number, rollUnit?: number): FoodFeastState {
+/** Advances the round clock. `rollUnit`/`revealSalt` are injected by the server RNG. */
+export function tickRound(
+  state: FoodFeastState,
+  nowMs: number,
+  rollUnit?: number,
+  revealSalt?: string
+): FoodFeastState {
   if (nowMs < state.endsAt) return state;
 
   if (state.phase === 'BETTING') {
-    const roll = typeof rollUnit === 'number' ? rollUnit : 0;
+    // Prefer the pre-committed roll; fall back to the injected value only when
+    // no commit was prepared (legacy/tests).
+    const roll =
+      state.pendingRollUnit !== null
+        ? state.pendingRollUnit
+        : typeof rollUnit === 'number'
+          ? rollUnit
+          : 0;
+    const salt = state.pendingSalt ?? revealSalt ?? '';
     const drawn = pickFood(roll, guardedFoods(state.poolCoins));
     return {
       ...state,
@@ -127,19 +162,30 @@ export function tickRound(state: FoodFeastState, nowMs: number, rollUnit?: numbe
       endsAt: nowMs + PHASE_MS.DRAWING,
       drawnFoodId: drawn.id,
       rollUnit: roll,
+      revealSalt: salt,
+      pendingRollUnit: null,
+      pendingSalt: null,
     };
   }
 
   if (state.phase === 'DRAWING') {
     const settlements: FoodFeastSettlement[] = [];
-    let jackpotPaid = 0;
-    for (const bet of state.bets) {
+    // Jar conservation: at most ONE eligible bet receives the full jar per
+    // round (the first highest-stake eligible bet), so multiple winners can
+    // never each drain the full jackpot.
+    const eligibleJackpotIndexes = state.bets
+      .map((bet, index) => ({ bet, index }))
+      .filter(
+        ({ bet }) =>
+          qualifiesForJackpot(bet.stake, bet.foodId, state.drawnFoodId ?? '') &&
+          state.jackpotProgress >= JACKPOT_TARGET
+      )
+      .sort((a, b) => b.bet.stake - a.bet.stake || a.index - b.index);
+    const jackpotWinnerIndex = eligibleJackpotIndexes[0]?.index ?? -1;
+    const jackpotPaid = jackpotWinnerIndex >= 0 ? state.jackpotProgress : 0;
+    for (const [index, bet] of state.bets.entries()) {
       const payout = betPayout(bet.stake, bet.foodId, state.drawnFoodId ?? '', state.poolCoins);
-      const jackpotEligible =
-        qualifiesForJackpot(bet.stake, bet.foodId, state.drawnFoodId ?? '') &&
-        state.jackpotProgress >= JACKPOT_TARGET;
-      const jackpot = jackpotEligible ? state.jackpotProgress : 0;
-      if (jackpot > 0) jackpotPaid = jackpot;
+      const jackpot = index === jackpotWinnerIndex ? jackpotPaid : 0;
       if (payout > 0 || jackpot > 0) {
         settlements.push({
           uid: bet.uid,
@@ -175,13 +221,18 @@ export function tickRound(state: FoodFeastState, nowMs: number, rollUnit?: numbe
   }
 
   // RESULT -> next round. The jackpot jar grows by 1% of the finished pool.
+  // Round IDs include the server epoch so restarts never collide with old keys.
+  const epochMatch = state.roundId.match(/^FF-([^-]+)-\d+$/);
+  const epoch = epochMatch ? epochMatch[1] : undefined;
   const grownJackpot = Math.min(
     JACKPOT_TARGET,
     state.jackpotProgress + Math.floor(state.poolCoins * 0.01)
   );
   return {
-    ...createInitialState(nowMs),
-    roundId: `FF-${nextRoundNumber(state.roundId)}`,
+    ...createInitialState(nowMs, epoch),
+    roundId: epoch
+      ? createFoodFeastRoundId(epoch, nextFoodFeastRoundNumber(state.roundId))
+      : `FF-${nextFoodFeastRoundNumber(state.roundId)}`,
     jackpotProgress: grownJackpot,
     history: state.history,
     topWinners: state.topWinners,
@@ -200,7 +251,10 @@ export function publicState(state: FoodFeastState, uid?: string) {
     jackpotProgress: state.jackpotProgress,
     jackpotTarget: JACKPOT_TARGET,
     drawnFoodId: state.phase === 'BETTING' ? null : state.drawnFoodId,
+    // Never leak the roll or salt before the draw is revealed.
     rollUnit: state.phase === 'BETTING' ? null : state.rollUnit,
+    revealSalt: state.phase === 'BETTING' ? null : state.revealSalt,
+    commitHash: state.commitHash,
     history: state.history,
     topWinners: state.topWinners,
     players: state.bets.length,

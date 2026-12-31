@@ -52,7 +52,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
             <span>LIVE</span>
           </span>
 
-          <span className="inline-flex items-center gap-1.5 rounded-lg bg-black/65 backdrop-blur-sm px-2.5 py-1 text-xs font-mono tabular-nums text-slate-100">
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--bg-surface)]/65 backdrop-blur-sm px-2.5 py-1 text-xs font-mono tabular-nums text-slate-100">
             <Eye className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
             <span>{room.viewerCount.toLocaleString()}</span>
           </span>

@@ -238,7 +238,7 @@ export const FruitManorLiveBoard: React.FC<FruitManorLiveBoardProps> = ({
                   </span>
                 )}
                 {busy && (
-                  <span className="absolute inset-0 grid place-items-center rounded-md bg-black/45">
+                  <span className="absolute inset-0 grid place-items-center rounded-md bg-[var(--bg-surface)]/45">
                     <Loader2 className="h-2.5 w-2.5 animate-spin text-amber-300" />
                   </span>
                 )}

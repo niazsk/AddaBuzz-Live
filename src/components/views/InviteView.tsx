@@ -48,24 +48,24 @@ export const InviteView: React.FC<InviteViewProps> = ({ currentUser, onBack }) =
           type="button"
           onClick={onBack}
           aria-label="Back to profile"
-          className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 flex items-center justify-center text-white transition-colors shrink-0"
+          className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 flex items-center justify-center text-[var(--text-primary)] transition-colors shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
         <div className="flex items-center gap-2">
           <Users className="w-5 h-5 text-fuchsia-400" />
-          <h1 className="font-display text-lg font-bold text-white">Invite Friends & Earn</h1>
+          <h1 className="font-display text-lg font-bold text-[var(--text-primary)]">Invite Friends & Earn</h1>
         </div>
       </div>
 
       {/* Main Promotion Card */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-fuchsia-600/30 via-[#111420] to-violet-600/20 border border-fuchsia-500/30 p-6 space-y-5 text-center">
         <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-tr from-fuchsia-500 to-violet-500 flex items-center justify-center shadow-lg shadow-fuchsia-500/30">
-          <Gift className="w-8 h-8 text-white" />
+          <Gift className="w-8 h-8 text-[var(--text-primary)]" />
         </div>
 
         <div className="space-y-1">
-          <h2 className="font-display text-xl font-bold text-white">Invite Your Friends</h2>
+          <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Invite Your Friends</h2>
           <p className="text-xs text-slate-300 max-w-sm mx-auto">
             Share your unique invite code so friends can find you on AddaBuzz Live.
           </p>
@@ -84,7 +84,7 @@ export const InviteView: React.FC<InviteViewProps> = ({ currentUser, onBack }) =
           <button
             type="button"
             onClick={handleCopy}
-            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white flex items-center justify-center gap-2 transition-all active:scale-95 shadow-md shadow-violet-600/30"
+            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-[var(--text-primary)] flex items-center justify-center gap-2 transition-all active:scale-95 shadow-md shadow-violet-600/30"
           >
             {copied ? (
               <>
@@ -103,7 +103,7 @@ export const InviteView: React.FC<InviteViewProps> = ({ currentUser, onBack }) =
         <button
           type="button"
           onClick={handleShare}
-          className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-fuchsia-500 to-violet-600 hover:from-fuchsia-400 hover:to-violet-500 text-sm font-bold text-white flex items-center justify-center gap-2 transition-all shadow-lg shadow-fuchsia-600/25 active:scale-[0.99]"
+          className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-fuchsia-500 to-violet-600 hover:from-fuchsia-400 hover:to-violet-500 text-sm font-bold text-[var(--text-primary)] flex items-center justify-center gap-2 transition-all shadow-lg shadow-fuchsia-600/25 active:scale-[0.99]"
         >
           <Share2 className="w-4 h-4" />
           <span>Share Invite Link</span>
@@ -112,7 +112,7 @@ export const InviteView: React.FC<InviteViewProps> = ({ currentUser, onBack }) =
 
       {/* Referral status */}
       <section className="rounded-2xl bg-[#111420] border border-white/[0.08] p-5 space-y-3">
-        <h3 className="font-display text-sm font-semibold text-white flex items-center gap-2">
+        <h3 className="font-display text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-amber-400" />
           <span>Referral Status</span>
         </h3>

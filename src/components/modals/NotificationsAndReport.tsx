@@ -21,7 +21,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex justify-end"
+      className="fixed inset-0 z-50 bg-[var(--bg-surface)]/70 backdrop-blur-sm flex justify-end"
       role="dialog"
       aria-modal="true"
       aria-label="Notifications"
@@ -30,7 +30,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 text-sky-400" />
-            <h2 className="font-display text-base font-semibold text-white">
+            <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
               Notifications
             </h2>
           </div>
@@ -47,7 +47,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close notifications"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-[var(--text-primary)]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -57,7 +57,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06] safe-bottom">
           {notifications.length === 0 && (
             <div className="p-10 text-center">
-              <p className="text-sm font-semibold text-white">You are all caught up</p>
+              <p className="text-sm font-semibold text-[var(--text-primary)]">You are all caught up</p>
               <p className="mt-1 text-xs text-slate-400">
                 Friend requests, new followers, messages and live invites appear here.
               </p>
@@ -70,12 +70,12 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
               onClick={() => {
                 if (!item.isRead) onMarkRead(item.id);
               }}
-              className={`block w-full p-4 text-left space-y-1 transition-colors hover:bg-white/[0.04] ${
-                item.isRead ? 'opacity-70' : 'bg-white/[0.02]'
+              className={`block w-full p-4 text-left space-y-1 transition-colors hover:bg-[var(--bg-surface)]/[0.04] ${
+                item.isRead ? 'opacity-70' : 'bg-[var(--bg-surface)]/[0.02]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-medium text-white">{item.title}</p>
+                <p className="text-sm font-medium text-[var(--text-primary)]">{item.title}</p>
                 <span className="text-[11px] font-mono text-slate-500">
                   {item.timestampLabel}
                 </span>
@@ -125,7 +125,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
     >
       <div className="w-full max-w-md rounded-2xl bg-[#111420] border border-white/12 p-6 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 id="report-modal-title" className="font-display text-base font-bold text-white flex items-center gap-2">
+          <h2 id="report-modal-title" className="font-display text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 text-amber-400" />
             <span>Submit Safety Report</span>
           </h2>
@@ -133,7 +133,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close report modal"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-[var(--text-primary)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -165,14 +165,14 @@ export const ReportModal: React.FC<ReportModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-white/[0.08] text-xs font-medium text-slate-200"
+            className="px-4 py-2 rounded-xl bg-[var(--bg-surface)]/[0.08] text-xs font-medium text-slate-200"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={() => onSubmitReport(reason)}
-            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white"
+            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-[var(--text-primary)]"
           >
             Submit Report
           </button>

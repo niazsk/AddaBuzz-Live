@@ -69,12 +69,12 @@ export const WatchLiveView: React.FC<WatchLiveViewProps> = ({
   const giftCount = giftCredits.length - luckyCount;
   const totalGiftDiamonds = giftCredits.reduce((sum, t) => sum + Number(t.amount ?? 0), 0);
 
-  const card = 'rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5';
+  const card = 'rounded-xl border border-white/[0.08] bg-[var(--bg-surface)]/0.04 px-3 py-2.5';
 
   return (
     <section className="rounded-2xl border border-sky-400/25 bg-sky-400/[0.06] p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="inline-flex items-center gap-2 text-sm font-bold text-white">
+        <h3 className="inline-flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
           <Radio className="h-4 w-4 text-sky-400" />
           Watch Live
         </h3>
@@ -83,7 +83,7 @@ export const WatchLiveView: React.FC<WatchLiveViewProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Watch Live"
-            className="h-7 w-7 rounded-lg border border-white/10 text-slate-300 hover:text-white inline-flex items-center justify-center"
+            className="h-7 w-7 rounded-lg border border-white/10 text-slate-300 hover:text-[var(--text-primary)] inline-flex items-center justify-center"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -98,13 +98,13 @@ export const WatchLiveView: React.FC<WatchLiveViewProps> = ({
       <div className="grid grid-cols-2 gap-2">
         <div className={card}>
           <p className="text-[10px] uppercase tracking-wide text-slate-400">Board time today</p>
-          <p className="inline-flex items-center gap-1 font-mono text-xs font-bold text-white">
+          <p className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[var(--text-primary)]">
             <Clock className="h-3 w-3 text-sky-400" /> {mmss(boardSeconds)}
           </p>
         </div>
         <div className={card}>
           <p className="text-[10px] uppercase tracking-wide text-slate-400">Current session</p>
-          <p className="inline-flex items-center gap-1 font-mono text-xs font-bold text-white">
+          <p className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[var(--text-primary)]">
             <Timer className="h-3 w-3 text-emerald-400" /> {mmss(sessionSeconds)}
           </p>
         </div>
@@ -115,9 +115,9 @@ export const WatchLiveView: React.FC<WatchLiveViewProps> = ({
           <span className="text-slate-300">
             Daily target {MULTI_GUEST_DAILY_BOARD_MINUTES} minutes (3 hours)
           </span>
-          <span className="font-mono text-white">{boardMinutes} / {MULTI_GUEST_DAILY_BOARD_MINUTES} min</span>
+          <span className="font-mono text-[var(--text-primary)]">{boardMinutes} / {MULTI_GUEST_DAILY_BOARD_MINUTES} min</span>
         </div>
-        <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+        <div className="h-2 rounded-full bg-[var(--bg-surface)]/0.06] overflow-hidden">
           <div className="h-full bg-sky-500" style={{ width: `${boardPct}%` }} />
         </div>
       </div>
@@ -142,13 +142,13 @@ export const WatchLiveView: React.FC<WatchLiveViewProps> = ({
       <div className="grid grid-cols-2 gap-2">
         <div className={card}>
           <p className="text-[10px] uppercase tracking-wide text-slate-400">Gift (recent ledger)</p>
-          <p className="inline-flex items-center gap-1 font-mono text-xs font-bold text-white">
+          <p className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[var(--text-primary)]">
             <Gift className="h-3 w-3 text-amber-400" /> {giftCount.toLocaleString()}
           </p>
         </div>
         <div className={card}>
           <p className="text-[10px] uppercase tracking-wide text-slate-400">Lucky (recent ledger)</p>
-          <p className="inline-flex items-center gap-1 font-mono text-xs font-bold text-white">
+          <p className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[var(--text-primary)]">
             <Gift className="h-3 w-3 text-fuchsia-400" /> {luckyCount.toLocaleString()}
           </p>
         </div>
@@ -159,9 +159,9 @@ export const WatchLiveView: React.FC<WatchLiveViewProps> = ({
           <span className="inline-flex items-center gap-1 text-slate-300">
             <Gift className="h-3 w-3 text-amber-400" /> Gift / Lucky today (target {giftTarget.toLocaleString()})
           </span>
-          <span className="font-mono text-white">{giftsToday.toLocaleString()}</span>
+          <span className="font-mono text-[var(--text-primary)]">{giftsToday.toLocaleString()}</span>
         </div>
-        <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+        <div className="h-2 rounded-full bg-[var(--bg-surface)]/0.06] overflow-hidden">
           <div className="h-full bg-amber-400" style={{ width: `${giftPct}%` }} />
         </div>
         <p className="text-[10px] text-slate-500">

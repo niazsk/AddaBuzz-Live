@@ -296,7 +296,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
             type="button"
             onClick={onBack}
             aria-label="Back to profile"
-            className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 flex items-center justify-center text-white transition-colors shrink-0"
+            className="w-9 h-9 rounded-full bg-[var(--bg-surface)]/0.08 hover:bg-white/[0.15] border border-white/10 flex items-center justify-center text-white transition-colors shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -425,7 +425,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                   className={`flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold transition-all ${
                     active
                       ? 'border-transparent text-[#0B0D14]'
-                      : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                      : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-[var(--bg-surface)]/0.08'
                   }`}
                   style={active ? { background: palette.accent } : undefined}
                 >
@@ -594,7 +594,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                   className={`flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold transition-all ${
                     active
                       ? 'border-transparent text-[#0B0D14]'
-                      : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                      : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-[var(--bg-surface)]/0.08'
                   }`}
                   style={active ? { background: design.accent } : undefined}
                 >

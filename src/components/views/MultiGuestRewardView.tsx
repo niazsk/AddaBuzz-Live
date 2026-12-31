@@ -230,17 +230,17 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
         </p>
 
         <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.04 px-3 py-2.5">
             <p className="text-[10px] uppercase tracking-wide text-slate-400">Your deposit</p>
             <p className="font-mono text-xs font-bold text-white">{accumulated.toLocaleString()} 🪙</p>
           </div>
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.04 px-3 py-2.5">
             <p className="text-[10px] uppercase tracking-wide text-slate-400">Your tier</p>
             <p className="text-xs font-bold text-emerald-300">
               {tier ? `${formatLakh(tier.deposit)} · ${tier.claimDiamonds.toLocaleString()} 💎/day` : 'No tier yet'}
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.04 px-3 py-2.5">
             <p className="text-[10px] uppercase tracking-wide text-slate-400">Pack status</p>
             <p className="inline-flex items-center gap-1 text-xs font-bold text-white">
               {locked ? (
@@ -252,7 +252,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
               )}
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.04 px-3 py-2.5">
             <p className="text-[10px] uppercase tracking-wide text-slate-400">Maturity (deposit + {DEPOSIT_REWARD_PERCENT})</p>
             <p className="font-mono text-xs font-bold text-amber-300">
               {maturityDiamonds.toLocaleString()} 💎
@@ -276,14 +276,14 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
           </button>
         )}
         {!locked && active.length === 0 && (
-          <p className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-[11px] text-slate-400">
+          <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.04 px-3 py-2.5 text-[11px] text-slate-400">
             Deposit first from Wallet → Deposit, then start the 15-day pack here.
           </p>
         )}
       </section>
 
       {/* Daily progress */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-3">
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[#111420] p-4 space-y-3">
         <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
           <Timer className="h-4 w-4 text-sky-400" />
           Today's progress
@@ -335,7 +335,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
       </section>
 
       {/* Tier table */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-2">
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[#111420] p-4 space-y-2">
         <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
           <Gift className="h-4 w-4 text-amber-400" />
           Diamond Claim Tiers
@@ -346,7 +346,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
             className={`flex items-center justify-between rounded-xl border px-3 py-2 ${
               tier?.deposit === t.deposit
                 ? 'border-emerald-500/40 bg-emerald-500/[0.08]'
-                : 'border-white/[0.07] bg-white/[0.03]'
+                : 'border-white/[0.07] bg-[var(--bg-surface)]/0.03'
             }`}
           >
             <span className="text-[11px] text-slate-300">
@@ -359,7 +359,7 @@ export const MultiGuestRewardView: React.FC<MultiGuestRewardViewProps> = ({
         ))}
       </section>
 
-      <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-2">
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[#111420] p-4 space-y-2">
         <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
           <Sparkles className="h-4 w-4 text-emerald-400" />
           How it works

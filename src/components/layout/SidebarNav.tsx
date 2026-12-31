@@ -101,7 +101,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   isAdminUser = false,
 }) => {
   return (
-    <aside className="hidden lg:flex lg:flex-col lg:w-[248px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-[var(--ab-border)] bg-[var(--ab-bg)] shadow-[inset_-1px_0_0_var(--ab-hairline)] px-4 py-5 justify-between">
+    <aside className="hidden lg:flex lg:flex-col lg:w-[248px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-[var(--ab-border)] bg-[linear-gradient(180deg,rgba(255,255,255,0.03),transparent_28%),var(--ab-bg)] shadow-[inset_-1px_0_0_var(--ab-hairline)] px-4 py-5 justify-between backdrop-blur-xl">
       <div className="space-y-6">
         <div className="px-2 pt-1 flex items-center justify-between">
           <BrandLogo />
@@ -118,7 +118,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         </button>
 
         <nav className="space-y-1" aria-label="Primary navigation">
-          <p className="section-label px-3 pb-1.5">Menu</p>
+          <p className="section-label px-3 pb-1.5 tracking-[0.18em] text-[10px] text-[var(--ab-text-muted)]">Menu</p>
           {NAV_ITEMS.filter(
             (item) => !(item.id === 'admin-panel' && !isAdminUser)
           ).map((item) => {

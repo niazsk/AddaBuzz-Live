@@ -101,13 +101,13 @@ export const SignInView: React.FC<SignInViewProps> = ({
   const { theme } = useTheme();
   const isLight = theme === 'light';
   const authInput = isLight
-    ? 'w-full h-10 rounded-2xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 placeholder:text-slate-400 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50'
+    ? 'w-full h-10 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder-text-slate-400 shadow-[inset_0_1px_0_var(--ab-hairline)] focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50'
     : 'w-full h-10 px-3.5 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none';
   const authPasswordInput = isLight
-    ? 'w-full h-10 rounded-2xl border border-slate-200 bg-white pl-3.5 pr-10 text-sm text-slate-800 placeholder:text-slate-400 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50'
+    ? 'w-full h-10 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] pl-3.5 pr-10 placeholder-text-slate-400 shadow-[inset_0_1px_0_var(--ab-hairline)] focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50'
     : 'w-full h-10 pl-3.5 pr-10 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none';
   const authSelect = isLight
-    ? 'w-full h-10 truncate rounded-2xl border border-slate-200 bg-white pl-3.5 pr-9 text-sm text-slate-800 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50'
+    ? 'w-full h-10 truncate rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[inset_0_1px_0_var(--ab-hairline)] focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50'
     : 'w-full h-10 px-3 rounded-xl bg-[#090B12] border border-white/[0.09] text-sm text-white focus:border-sky-500/60 focus:outline-none';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -261,13 +261,13 @@ export const SignInView: React.FC<SignInViewProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto py-4 pb-12 space-y-6">
+    <div className="max-w-5xl mx-auto py-4 pb-12 space-y-6">
       {showBackToDiscover && (
         <div className="flex items-center justify-between gap-4">
           <button
             type="button"
             onClick={onBackToDiscover}
-            className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] px-3.5 py-2 rounded-xl transition-colors"
+            className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white bg-[var(--bg-surface)]/0.05 hover:bg-[var(--bg-surface)]/0.1] px-3.5 py-2 rounded-xl transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Home</span>
@@ -275,12 +275,20 @@ export const SignInView: React.FC<SignInViewProps> = ({
         </div>
       )}
 
-      <div className="max-w-5xl mx-auto">
+      <div className="max-w-6xl mx-auto">
+        <div className="mb-4 flex items-center gap-2">
+          <span className="inline-flex items-center gap-2 rounded-full border border-violet-400/25 bg-violet-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-violet-200">
+            <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(103,232,249,0.9)]" />
+            Premium Live Platform
+          </span>
+        </div>
         {/* Auth Card */}
         <section className={isLight
-          ? "relative grid overflow-hidden rounded-[28px] border border-[rgba(255,255,255,0.7)] bg-[rgba(255,255,255,0.85)] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_20px_45px_rgba(15,23,42,0.08)] backdrop-blur-xl lg:grid-cols-[1.05fr_1fr]"
-          : "relative rounded-3xl bg-gradient-to-br from-[#151A2B] via-[#111420] to-[#0B0E16] border border-white/[0.09] overflow-hidden shadow-[0_50px_120px_-60px_rgba(56,189,248,0.45)] grid lg:grid-cols-[1.05fr_1fr]"}>
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/60 to-transparent" />
+          ? "relative grid overflow-hidden rounded-[30px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90] shadow-[0_30px_90px_-40px_rgba(15,23,42,0.28)] backdrop-blur-xl lg:grid-cols-[1.05fr_1fr]"
+          : "relative rounded-[30px] bg-[linear-gradient(135deg,rgba(30,27,75,0.72),rgba(15,23,42,0.82)_45%,rgba(8,15,30,0.95))] border border-violet-400/20 overflow-hidden shadow-[0_0_0_1px_rgba(167,139,250,0.12),0_40px_120px_-50px_rgba(124,58,237,0.75)] grid lg:grid-cols-[1.05fr_1fr]"}>
+          <div className="pointer-events-none absolute -top-24 -right-20 h-72 w-72 rounded-full bg-fuchsia-500/20 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-cyan-500/15 blur-3xl" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-300/70 to-transparent" />
 
           {/* Brand showcase */}
           <aside className="relative hidden lg:flex flex-col justify-between gap-10 p-9 overflow-hidden">
@@ -309,7 +317,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
                   { icon: Gem, label: 'Agency, agent & creator reward tiers' },
                 ].map(({ icon: Icon, label }) => (
                   <li key={label} className="flex items-center gap-3 text-xs text-slate-200">
-                    <span className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-sky-300 shrink-0">
+                    <span className="w-8 h-8 rounded-xl bg-[var(--bg-surface)]/0.06 border border-white/10 flex items-center justify-center text-sky-300 shrink-0">
                       <Icon className="w-4 h-4" />
                     </span>
                     <span>{label}</span>
@@ -356,7 +364,7 @@ export const SignInView: React.FC<SignInViewProps> = ({
 
             {currentUser ? (
               <div className="space-y-4">
-                <div className="rounded-xl bg-white/[0.04] border border-white/[0.08] p-4 space-y-1.5">
+                <div className="rounded-xl bg-[var(--bg-surface)]/0.04] border border-white/[0.08] p-4 space-y-1.5">
                   <p className="text-xs font-mono text-emerald-400">SIGNED IN</p>
                   <h2 className="font-display text-lg font-bold text-white">
                     {currentUser.displayName} (@{currentUser.username})

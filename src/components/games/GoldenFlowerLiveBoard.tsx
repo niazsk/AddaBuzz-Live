@@ -180,7 +180,7 @@ export const GoldenFlowerLiveBoard: React.FC<GoldenFlowerLiveBoardProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Back to chat"
-          className="grid h-5 w-5 shrink-0 place-items-center rounded-md border border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/[0.14]"
+          className="grid h-5 w-5 shrink-0 place-items-center rounded-md border border-white/15 bg-[var(--bg-surface)]/[0.06] text-slate-200 hover:bg-[var(--bg-surface)]/[0.14]"
         >
           <ArrowLeft className="h-3 w-3" />
         </button>
@@ -211,7 +211,7 @@ export const GoldenFlowerLiveBoard: React.FC<GoldenFlowerLiveBoardProps> = ({
           className={`shrink-0 rounded-full px-1 py-px font-mono text-[9px] font-black tabular-nums ${
             phase === 'OPEN' && secsLeft <= 5
               ? 'bg-rose-500/20 text-rose-300'
-              : 'bg-white/[0.06] text-slate-200'
+              : 'bg-[var(--bg-surface)]/[0.06] text-slate-200'
           }`}
         >
           {snap ? `${secsLeft}s` : '–'}
@@ -229,7 +229,7 @@ export const GoldenFlowerLiveBoard: React.FC<GoldenFlowerLiveBoardProps> = ({
           }}
           aria-label={soundOn ? 'Mute game sound' : 'Unmute game sound'}
           aria-pressed={soundOn}
-          className="grid h-5 w-5 shrink-0 place-items-center rounded-md border border-white/[0.08] bg-white/[0.05] text-slate-300 hover:text-white"
+          className="grid h-5 w-5 shrink-0 place-items-center rounded-md border border-white/[0.08] bg-[var(--bg-surface)]/[0.05] text-slate-300 hover:text-[var(--text-primary)]"
         >
           {soundOn ? <Volume2 className="h-2.5 w-2.5" /> : <VolumeX className="h-2.5 w-2.5" />}
         </button>
@@ -237,7 +237,7 @@ export const GoldenFlowerLiveBoard: React.FC<GoldenFlowerLiveBoardProps> = ({
           type="button"
           onClick={() => setShowRules(true)}
           aria-label="Golden Flower rules"
-          className="grid h-5 w-5 shrink-0 place-items-center rounded-md border border-white/[0.08] bg-white/[0.05] text-slate-300 hover:text-white"
+          className="grid h-5 w-5 shrink-0 place-items-center rounded-md border border-white/[0.08] bg-[var(--bg-surface)]/[0.05] text-slate-300 hover:text-[var(--text-primary)]"
         >
           <Info className="h-2.5 w-2.5" />
         </button>
@@ -250,7 +250,7 @@ export const GoldenFlowerLiveBoard: React.FC<GoldenFlowerLiveBoardProps> = ({
       </div>
 
       {/* Round clock progress */}
-      <div className="h-0.5 overflow-hidden rounded-full bg-white/[0.07]">
+      <div className="h-0.5 overflow-hidden rounded-full bg-[var(--bg-surface)]/[0.07]">
         <div
           className={`h-full rounded-full transition-[width] duration-300 ${
             phase === 'OPEN' ? 'bg-emerald-400' : 'bg-amber-400'
@@ -261,7 +261,7 @@ export const GoldenFlowerLiveBoard: React.FC<GoldenFlowerLiveBoardProps> = ({
 
       {/* Always-visible history bar: recent winning seats + table info */}
       <div className="flex shrink-0 items-center gap-1 overflow-x-auto rounded-md border border-white/[0.07] bg-[#0B1220]/80 px-1.5 py-1 text-[8px] font-semibold text-slate-400 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-white/[0.06] px-1 py-px">
+        <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--bg-surface)]/[0.06] px-1 py-px">
           <Users className="h-2.5 w-2.5" /> {snap?.players ?? 0}
         </span>
         <span className="shrink-0 text-[7px] font-bold uppercase tracking-[0.12em] text-slate-500">
@@ -377,7 +377,7 @@ export const GoldenFlowerLiveBoard: React.FC<GoldenFlowerLiveBoardProps> = ({
           onClick={undo}
           disabled={!bettingOpen || myStake === 0}
           aria-label="Undo last bet"
-          className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-white/[0.08] bg-white/[0.05] text-slate-300 hover:text-white disabled:opacity-35"
+          className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-white/[0.08] bg-[var(--bg-surface)]/[0.05] text-slate-300 hover:text-[var(--text-primary)] disabled:opacity-35"
         >
           <RotateCcw className="h-3 w-3" />
         </button>
@@ -440,7 +440,7 @@ export const GoldenFlowerLiveBoard: React.FC<GoldenFlowerLiveBoardProps> = ({
 
       {showRules && (
         <div
-          className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4"
+          className="fixed inset-0 z-[70] grid place-items-center bg-[var(--bg-surface)]/70 p-4"
           onClick={() => setShowRules(false)}
         >
           <div
@@ -448,12 +448,12 @@ export const GoldenFlowerLiveBoard: React.FC<GoldenFlowerLiveBoardProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold text-white">How to play</h2>
+              <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">How to play</h2>
               <button
                 type="button"
                 onClick={() => setShowRules(false)}
                 aria-label="Close rules"
-                className="text-slate-400 hover:text-white"
+                className="text-slate-400 hover:text-[var(--text-primary)]"
               >
                 <X className="h-5 w-5" />
               </button>

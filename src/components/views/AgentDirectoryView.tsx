@@ -92,7 +92,7 @@ export const AgentDirectoryView: React.FC<AgentDirectoryViewProps> = ({
               key={u.uid}
               type="button"
               onClick={() => onOpenUserProfile(u)}
-              className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-white/[0.03] transition-colors"
+              className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-[var(--bg-surface)]/0.03] transition-colors"
             >
               <Avatar name={u.displayName} color={u.avatarColor} src={u.avatarUrl} size="sm" />
               <div className="min-w-0 flex-1">

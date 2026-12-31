@@ -82,13 +82,13 @@ export const RewardTrackingView: React.FC<RewardTrackingViewProps> = ({ currentU
   }
 
   return (
-    <section className="rounded-2xl border border-white/[0.08] bg-[#111420] p-4 space-y-3">
+    <section className="rounded-2xl border border-[var(--border-subtle)] bg-[#111420] p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="inline-flex items-center gap-2 font-display text-sm font-semibold text-white">
           <Trophy className="h-4 w-4 text-amber-400" />
           <span>Reward Tracking</span>
         </h2>
-        <div className="inline-flex rounded-xl border border-white/[0.08] bg-white/[0.04] p-0.5">
+        <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-white/[0.04] p-0.5">
           {(['AGENT', 'HOST'] as const).map((key) => (
             <button
               key={key}

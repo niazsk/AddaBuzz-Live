@@ -5584,39 +5584,64 @@ export async function startCommissionReward(
   user: UserProfile,
   depositRecords: DepositRecord[]
 ): Promise<void> {
-  if (user.accountType !== 'SP' && user.accountType !== 'AGENT') {
-    throw new Error('Commission Reward is only for SP and Agent accounts.');
-  }
-  const role = user.accountType === 'SP' ? 'SP' : 'AGENT';
   const ref = doc(db, 'commissionRewards', user.uid);
-  const accumulatedDeposit = depositRecords.reduce((sum, r) => sum + r.amount, 0);
-  const tierLevel = agencyTierLevel(role, accumulatedDeposit);
 
-  if (tierLevel === 0) {
-    const min = role === 'SP' ? 800000 : 600000;
-    throw new Error(
-      `Deposit ${min.toLocaleString('en-US')} Coins to unlock the Commission Reward.`
+  // Wrap everything in a transaction so concurrent calls cannot overwrite
+  // an active 30-day term and we always work with the latest server state.
+  await runTransaction(db, async (tx) => {
+    // 1. Role check: only SP and Agent accounts may open a Commission Reward.
+    if (user.accountType !== 'SP' && user.accountType !== 'AGENT') {
+      throw new Error('Commission Reward is only for SP and Agent accounts.');
+    }
+    const role = user.accountType === 'SP' ? 'SP' : 'AGENT';
+
+    // 2. Deposit verification: only sum verified, completed deposits that
+    //    (a) belong to this user's UID, (b) have not been withdrawn, (c) have
+    //        not already been reward‑credited, and (d) fall within allowed
+    //        amount bounds.  Unverified/mismatched records are silently skipped.
+    const verifiedDeposits = depositRecords.filter(
+      (r) =>
+        r.uid === user.uid &&
+        !r.principalWithdrawn &&
+        !r.rewardCredited &&
+        r.amount > 0 &&
+        r.amount >= DEPOSIT_MIN_AMOUNT &&
+        r.amount <= DEPOSIT_MAX_AMOUNT
     );
-  }
+    const accumulatedDeposit = verifiedDeposits.reduce(
+      (sum, r) => sum + r.amount,
+      0
+    );
+    const tierLevel = agencyTierLevel(role, accumulatedDeposit);
 
-  const snap = await getDoc(ref);
-  const existing = snap.exists() ? snap.data() : null;
-  const nowMs = Date.now();
-  if (existing) {
-    const endMs = existing.termEndsAt instanceof Timestamp ? existing.termEndsAt.toMillis() : 0;
-    if (endMs > nowMs) throw new Error('Your Commission Reward term is still running.');
-  }
+    if (tierLevel === 0) {
+      const min = role === 'SP' ? 800000 : 600000;
+      throw new Error(
+        `Deposit ${min.toLocaleString('en-US')} Coins to unlock the Commission Reward.`
+      );
+    }
 
-  await setDoc(ref, {
-    ownerUid: user.uid,
-    role,
-    accumulatedDeposit,
-    tierLevel,
-    startedAt: Timestamp.fromMillis(nowMs),
-    termEndsAt: Timestamp.fromMillis(commissionRewardTermEndMs(nowMs)),
-    status: 'ACTIVE',
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    // 3. Active-term guard: read the current document (if any) inside the txn.
+    const snap = await tx.get(ref);
+    const existing = snap.exists() ? snap.data() : null;
+    const nowMs = Date.now();
+    if (existing) {
+      const endMs = existing.termEndsAt instanceof Timestamp ? existing.termEndsAt.toMillis() : 0;
+      if (endMs > nowMs) throw new Error('Your Commission Reward term is still running.');
+    }
+
+    // 4. Write the CommissionRewardDoc – schema is preserved exactly.
+    tx.set(ref, {
+      ownerUid: user.uid,
+      role,
+      accumulatedDeposit,
+      tierLevel,
+      startedAt: Timestamp.fromMillis(nowMs),
+      termEndsAt: Timestamp.fromMillis(commissionRewardTermEndMs(nowMs)),
+      status: 'ACTIVE',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
   });
 }
 

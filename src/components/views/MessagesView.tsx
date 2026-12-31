@@ -46,6 +46,7 @@ import { GiftArtwork } from '../ui/GiftArtwork';
 import { giftTier, GiftTier, GIFT_BY_ID } from '../../data/gifts';
 import { formatRelativeMs, isPresenceOnline } from '../../lib/chatService';
 import { markConversationAsRead } from '../../services/messagesService';
+import { useTheme } from '../../context/ThemeContext';
 
 interface MessagesViewProps {
   conversations: Conversation[];
@@ -99,7 +100,7 @@ const EMOJIS = [
 ];
 
 const PANE =
-  'rounded-2xl bg-[#111420] border border-white/[0.08] overflow-hidden';
+  'rounded-2xl bg-[var(--ab-surface)] border border-[var(--ab-border)] overflow-hidden shadow-[0_0_0_1px_rgba(124,58,237,0.06),0_18px_50px_-28px_rgba(0,0,0,0.45)] backdrop-blur-sm';
 
 interface ConfirmState {
   title: string;
@@ -285,6 +286,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   const selectedGift = gifts.find((g) => g.giftId === selectedGiftId) ?? gifts[0] ?? null;
   const visibleGifts =
     giftTab === 'all' ? gifts : gifts.filter((g) => giftTier(g.price) === giftTab);
+  const { theme } = useTheme();
+  const isLight = theme === 'light';
 
   if (!currentUser) {
     return (
@@ -295,7 +298,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
             Private conversations protected by membership rules.
           </p>
         </div>
-        <div className="rounded-2xl border border-white/[0.08] bg-[#111420] p-10 text-center">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[#111420] p-10 text-center">
           <p className="font-display text-base font-semibold text-white">
             Sign in to send and read private messages
           </p>
@@ -516,7 +519,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
           setMenuOpen(false);
           onClick();
         }}
-        className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-white/[0.07] ${
+        className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-[var(--bg-surface)]/0.07 ${
           tone === 'danger' ? 'text-rose-200' : 'text-slate-200'
         }`}
       >
@@ -617,14 +620,19 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
   return (
     <div className="space-y-4 pb-10">
-      <div className="flex items-start justify-between gap-3">
+      <div className={`relative overflow-hidden rounded-[24px] border p-4 sm:p-5 ${isLight ? 'border-cyan-200/70 bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(236,254,255,0.9)_50%,rgba(245,243,255,0.9))] shadow-[0_18px_50px_-30px_rgba(34,211,238,0.35)]' : 'border-cyan-400/15 bg-[linear-gradient(135deg,rgba(8,47,73,0.45),rgba(15,23,42,0.82)_50%,rgba(30,27,75,0.45))]'}`}>
+        <div className={`pointer-events-none absolute -top-14 -right-10 h-40 w-40 rounded-full blur-3xl ${isLight ? 'bg-cyan-300/25' : 'bg-cyan-400/20'}`} />
+        <div className={`pointer-events-none absolute -bottom-16 left-8 h-40 w-40 rounded-full blur-3xl ${isLight ? 'bg-violet-300/20' : 'bg-violet-500/20'}`} />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-200/60 to-transparent" />
+        <div className="relative flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-emerald-300 via-teal-500 to-cyan-600 shadow-lg shadow-emerald-500/40 ring-1 ring-white/25">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-cyan-300 via-teal-500 to-violet-500 shadow-[0_12px_30px_-10px_rgba(34,211,238,0.8)] ring-1 ring-white/25">
             <MessagesSquare className="h-5 w-5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
           </span>
           <div className="min-w-0">
-            <h1 className="font-display text-2xl font-bold text-white">Messages</h1>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className={`text-[10px] font-bold uppercase tracking-[0.22em] ${isLight ? 'text-cyan-700/70' : 'text-cyan-200/70'}`}>Inbox</p>
+            <h1 className="font-display text-2xl font-black tracking-tight text-[var(--ab-text)]"><span className={isLight ? '' : 'bg-gradient-to-r from-via-violet-100 to-cyan-100 bg-clip-text text-transparent'}>Messages</span></h1>
+            <p className={`mt-0.5 text-xs ${isLight ? 'text-slate-600' : 'text-slate-300/80'}`}>
               {unreadTotal > 0
                 ? `${unreadTotal} unread message${unreadTotal === 1 ? '' : 's'}`
                 : 'Private conversations with block and privacy rules.'}
@@ -646,17 +654,18 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
           <span className="hidden sm:inline">New chat</span>
         </button>
       </div>
+      </div>
 
       <div
         className={`${PANE} grid auto-rows-fr min-h-[420px] max-h-[calc(100dvh-var(--safe-top)-9.5rem)] grid-cols-1 md:min-h-[560px] md:max-h-none md:grid-cols-12`}
       >
         {/* Conversation list */}
         <div
-          className={`flex flex-col md:col-span-4 md:border-r md:border-white/[0.08] ${
+          className={`flex flex-col md:col-span-4 md:border-r md:border-[var(--border-subtle)] ${
             selectedConv ? 'hidden md:flex' : 'flex'
           }`}
         >
-          <div className="space-y-2 border-b border-white/[0.08] p-3">
+          <div className="space-y-2 border-b border-[var(--border-subtle)] p-3">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
               <input
@@ -665,7 +674,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search conversations"
                 aria-label="Search conversations"
-                className="h-9 w-full rounded-lg border border-white/[0.08] bg-[#090B12] pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-sky-500/60 focus:outline-none"
+                className="h-9 w-full rounded-lg border border-[var(--border-subtle)] bg-[#090B12] pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-sky-500/60 focus:outline-none"
               />
             </div>
             <div className="flex gap-1 overflow-x-auto">
@@ -682,8 +691,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   onClick={() => setListTab(key)}
                   className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold transition-colors ${
                     listTab === key
-                      ? 'bg-white/[0.12] text-white'
-                      : 'bg-white/[0.04] text-slate-400 hover:bg-white/[0.08]'
+                      ? 'bg-[var(--bg-surface)]/0.12 text-white'
+                      : 'bg-[var(--bg-surface)]/0.04 text-slate-400 hover:bg-white/[0.08]'
                   }`}
                 >
                   {label}
@@ -693,7 +702,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
           </div>
 
           {showNewChat && (
-            <div className="space-y-2 border-b border-white/[0.08] bg-white/[0.02] p-3">
+            <div className="space-y-2 border-b border-[var(--border-subtle)] bg-white/[0.02] p-3">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                 <input
@@ -703,7 +712,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   placeholder="Search people by name, @username or ID"
                   autoFocus
                   aria-label="Search people for a new chat"
-                  className="h-9 w-full rounded-lg border border-white/[0.08] bg-[#090B12] pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-sky-500/60 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-[var(--border-subtle)] bg-[#090B12] pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-sky-500/60 focus:outline-none"
                 />
               </div>
               <div className="max-h-60 space-y-1 overflow-y-auto">
@@ -848,7 +857,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
         >
           {selectedConv && selectedPartner ? (
             <>
-              <div className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0B0D16]/95 p-3.5 backdrop-blur-xl">
+              <div className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[#0B0D16]/95 p-3.5 backdrop-blur-xl">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <button
                     type="button"
@@ -884,7 +893,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     onClick={() => setMenuOpen((v) => !v)}
                     aria-label="Conversation options"
                     aria-expanded={menuOpen}
-                    className="grid h-9 w-9 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-slate-300 hover:bg-white/[0.1]"
+                    className="grid h-9 w-9 place-items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.04 text-slate-300 hover:bg-[var(--bg-surface)]/0.1]"
                   >
                     <MoreVertical className="h-4 w-4" />
                   </button>
@@ -1048,7 +1057,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
               )}
 
               {isPartnerBlocked ? (
-                <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] bg-rose-950/20 p-4">
+                <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-rose-950/20 p-4">
                   <div className="flex items-center gap-2 text-xs text-rose-300">
                     <ShieldBan className="h-4 w-4 shrink-0" />
                     <span>Messaging disabled while this user is blocked.</span>
@@ -1064,7 +1073,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
               ) : (
                 <>
                   {showGiftTray && (
-                    <div className="dm-gift-tray space-y-2.5 border-t border-white/[0.08] bg-[#0b0e17]/95 p-3">
+                    <div className="dm-gift-tray space-y-2.5 border-t border-[var(--border-subtle)] bg-[#0b0e17]/95 p-3">
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="flex items-center gap-1.5 font-display text-xs font-bold text-white">
                           <Gift className="h-3.5 w-3.5 text-amber-300" />
@@ -1095,7 +1104,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                             className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold transition-all ${
                               giftTab === key
                                 ? 'border border-white/20 bg-white/[0.12] text-white'
-                                : 'border border-white/[0.06] bg-white/[0.04] text-slate-400 hover:bg-white/[0.08]'
+                                : 'border border-white/[0.06] bg-[var(--bg-surface)]/0.04 text-slate-400 hover:bg-white/[0.08]'
                             }`}
                           >
                             {label}
@@ -1117,7 +1126,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                                 className={`group relative flex flex-col items-center rounded-xl border p-1.5 pb-1 transition-all hover:-translate-y-px disabled:opacity-45 ${
                                   selected
                                     ? 'bg-white/[0.08]'
-                                    : 'border-white/[0.06] bg-white/[0.03] hover:bg-white/[0.07]'
+                                    : 'border-white/[0.06] bg-white/[0.03] hover:bg-[var(--bg-surface)]/0.07'
                                 }`}
                                 style={
                                   selected
@@ -1212,7 +1221,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   )}
 
                   {replyTo && (
-                    <div className="flex items-center gap-2 border-t border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px]">
+                    <div className="flex items-center gap-2 border-t border-[var(--border-subtle)] bg-white/[0.03] px-3 py-2 text-[11px]">
                       <CornerUpLeft className="h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold text-slate-200">
@@ -1232,7 +1241,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   )}
 
                   {emojiOpen && (
-                    <div className="grid grid-cols-8 gap-1 border-t border-white/[0.08] bg-[#0b0e17] p-2">
+                    <div className="grid grid-cols-8 gap-1 border-t border-[var(--border-subtle)] bg-[#0b0e17] p-2">
                       {EMOJIS.map((emoji) => (
                         <button
                           key={emoji}
@@ -1283,7 +1292,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg border transition-colors ${
                         emojiOpen
                           ? 'border-fuchsia-400/40 bg-fuchsia-500/15 text-fuchsia-200'
-                          : 'border-white/[0.08] bg-white/[0.04] text-slate-300 hover:bg-white/[0.1]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.04 text-slate-300 hover:bg-[var(--bg-surface)]/0.1]'
                       }`}
                     >
                       <Smile className="h-4 w-4" />
@@ -1293,7 +1302,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       onClick={() => imageInputRef.current?.click()}
                       disabled={isOfflineSimulated || busy}
                       aria-label="Send image"
-                      className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-slate-300 hover:bg-white/[0.1] disabled:opacity-45"
+                      className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.04 text-slate-300 hover:bg-[var(--bg-surface)]/0.1] disabled:opacity-45"
                     >
                       <ImageIcon className="h-4 w-4" />
                     </button>
@@ -1302,7 +1311,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       onClick={() => fileInputRef.current?.click()}
                       disabled={isOfflineSimulated || busy}
                       aria-label="Send file"
-                      className="hidden h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-slate-300 hover:bg-white/[0.1] disabled:opacity-45 sm:grid"
+                      className="hidden h-9 w-9 shrink-0 place-items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.04 text-slate-300 hover:bg-[var(--bg-surface)]/0.1] disabled:opacity-45 sm:grid"
                     >
                       <Paperclip className="h-4 w-4" />
                     </button>
@@ -1330,7 +1339,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg border transition-colors disabled:opacity-45 ${
                         recording
                           ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
-                          : 'border-white/[0.08] bg-white/[0.04] text-slate-300 hover:bg-white/[0.1]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/0.04 text-slate-300 hover:bg-[var(--bg-surface)]/0.1]'
                       }`}
                     >
                       <Mic className="h-4 w-4" />
@@ -1343,7 +1352,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg border transition-colors ${
                         showGiftTray
                           ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
-                          : 'border-white/[0.08] bg-white/[0.05] text-amber-300 hover:bg-white/[0.1]'
+                          : 'border-[var(--border-subtle)] bg-white/[0.05] text-amber-300 hover:bg-[var(--bg-surface)]/0.1]'
                       }`}
                     >
                       <Gift className="h-4 w-4" />
@@ -1413,14 +1422,14 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 });
                 setActionMessage(null);
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-slate-200 hover:bg-white/[0.07]"
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-slate-200 hover:bg-[var(--bg-surface)]/0.07"
             >
               <CornerUpLeft className="h-4 w-4" /> Reply
             </button>
             <button
               type="button"
               onClick={() => void copyMessage(actionMessage)}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-slate-200 hover:bg-white/[0.07]"
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-slate-200 hover:bg-[var(--bg-surface)]/0.07"
             >
               <Copy className="h-4 w-4" /> Copy text
             </button>
@@ -1430,7 +1439,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 setForwardMessage(actionMessage);
                 setActionMessage(null);
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-slate-200 hover:bg-white/[0.07]"
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-slate-200 hover:bg-[var(--bg-surface)]/0.07"
             >
               <Forward className="h-4 w-4" /> Forward
             </button>
@@ -1536,7 +1545,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirm(null)}
-                className="rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-[11px] font-semibold text-slate-200 hover:bg-white/[0.09]"
+                className="rounded-xl border border-white/[0.1] bg-[var(--bg-surface)]/0.04 px-3 py-2 text-[11px] font-semibold text-slate-200 hover:bg-white/[0.09]"
               >
                 Cancel
               </button>
