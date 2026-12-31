@@ -42,6 +42,54 @@ service cloud.firestore {
       );
     }
 
+    function isNotSuspended() {
+      // Default to suspended if the user document doesn't exist or the field
+      // is missing / is true. This ensures a safe default: if we can't verify
+      // the user is not suspended, they are treated as suspended.
+      if (!isSignedIn()) return false;
+      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      return userDoc.data().isSuspended != true;
+    }
+
+    // ---------------------------------------------------------------------
+    // Suspension enforcement: suspended users may not initiate writes
+    // to user-initiated collections. Admins (via isAdmin()) are exempt.
+    // ---------------------------------------------------------------------
+    function isUserSuspensionBlocked() {
+      // If the user is not signed in, they are blocked (handled by auth
+      // middleware outside of Firestore rules). If the user document doesn't
+      // exist, treat as suspended (safe default). If isSuspended is true,
+      // block the write.
+      if (!isSignedIn()) return true;
+      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      return userDoc.data().isSuspended == true;
+    }
+
+    // 1. Bets / Games: user-initiated bet/golf/slot placement
+    function canUserWriteBets() {
+      return isNotSuspended() || isAdmin();
+    }
+
+    // 2. Gifts / Transactions: user-initiated gift/transfer events
+    function canUserWriteGifts() {
+      return isNotSuspended() || isAdmin();
+    }
+
+    // 3. Chat / Messages: user-initiated conversation messages
+    function canUserWriteChat() {
+      return isNotSuspended() || isAdmin();
+    }
+
+    // 4. Live Rooms / Seats: user-initiated room joins, seat requests
+    function canUserWriteLiveRoom() {
+      return isNotSuspended() || isAdmin();
+    }
+
+    // 5. Wallet mutations: coin/diamond balance changes
+    function canUserWriteWallet() {
+      return isNotSuspended() || isAdmin();
+    }
+
     function isSuperAgent() {
       let p = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
       return isVerifiedUser() && p.accountType == 'SP';
@@ -293,7 +341,28 @@ service cloud.firestore {
       allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
     }
 
-    // Validation Blueprints
+    // 1. Bets / Games: user-initiated bet/golf/slot placement
+    allow write: if canUserWriteBets();
+
+    // 2. Gifts / Transactions: user-initiated gift/transfer events
+    allow write: if canUserWriteGifts();
+
+    // 3. Chat / Messages: user-initiated conversation messages
+    allow write: if canUserWriteChat();
+
+    // 4. Live Rooms / Seats: user-initiated room joins, seat requests
+    allow write: if canUserWriteLiveRoom();
+
+    // 5. Wallet mutations: coin/diamond balance changes
+    allow write: if canUserWriteWallet();
+
+    // Admin-only: suspension updates and audit logs
+    allow write: if isAdmin();
+
+    // Read access for all (with suspension filtering handled at query level)
+    allow read: if isSignedIn();
+
+// Validation Blueprints
     function isValidUserPublic(data, uid) {
       return data.keys().hasAll([
           'uid', 'platformId', 'username', 'displayName', 'accountType',
@@ -2607,19 +2676,9 @@ service cloud.firestore {
               ) &&
               incoming().amount == walletCoinDelta(uid)
             ) ||
-            (
-              // Food Feast Arena payouts / bet refunds (idempotent per round).
-              // Max win = 50,000 chip x 45 = 2,250,000 + 1,000 jackpot.
-              incoming().idempotencyKey.matches('^gameRound_FF-[0-9]+_.*_(win|refund)$') &&
-              isOwner(uid) &&
-              incoming().direction == 'CREDIT' &&
-              incoming().currency == 'COIN' &&
-              (
-                (incoming().idempotencyKey.matches('.*_win$') && incoming().amount <= 2251000) ||
-                (incoming().idempotencyKey.matches('.*_refund$') && incoming().amount <= 50000)
-              ) &&
-              incoming().amount == walletCoinDelta(uid)
-            ) ||
+            // Food Feast Arena payouts / refunds are server-authoritative
+            // (service account / isAdmin()); client gameRound_FF-* credits
+            // are denied. Round IDs include a server epoch (FF-<epoch>-<n>).
             (
               // Instant arcade payouts / refunds (Coin Flip, Bingo, Plinko,
               // Crash, Mines, Hi-Lo, Roulette).

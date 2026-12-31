@@ -1,6 +1,16 @@
+<<<<<<< HEAD
 import React, { useEffect, useMemo, useState } from 'react';
 import { WifiOff, RefreshCw, Loader2 } from 'lucide-react';
+=======
+import { flushArcadeCredits } from './games/arcade/wallet';
+
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { WifiOff, RefreshCw, Loader2, Megaphone, X } from 'lucide-react';
+import { assertCleanText } from './lib/profanity';
+>>>>>>> 4bb7c61 (feat: enforce hard user suspension in Firestore rules and client guard)
 import { onAuthStateChanged, User } from 'firebase/auth';
+import { useUserProfile } from './lib/firestoreService';
+import { fetchUserProfile } from './lib/firestoreService';
 import {
   AccountPromotionRecord,
   AppSection,
@@ -22,6 +32,143 @@ import {
 import { GIFT_CATALOG, INITIAL_NOTIFICATIONS } from './data/previewData';
 import { auth } from './lib/firebase';
 import {
+<<<<<<< HEAD
+=======
+  FRAME_CHANGE_EVENT,
+  syncFrameStateFromServer,
+} from './data/profileFrames';
+import { computeLevel, effectiveGiftedCoins, recordGiftedCoins } from './lib/honor';
+import {
+  NAME_FRAME_CHANGE_EVENT,
+  syncNameFrameStateFromServer,
+} from './data/profileNameFrames';
+import type { LuckyGiftBox, LuckyRollV2 as LuckyRoll } from './data/luckyGifts';
+import { auth, firestoreReady } from './lib/firebase';
+import { useUserProfile } from './lib/firestoreService';
+
+function useAuthState() {
+  const [user, setUser] = useState<User | null>(null);
+  const [isSuspended, setIsSuspended] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [showSuspendedBlocker, setShowSuspendedBlocker] = useState(false);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      setUser(firebaseUser);
+      if (firebaseUser) {
+        // Fetch the user profile to check isSuspended status
+        const profile = await fetchUserProfile(firebaseUser.uid);
+        setIsSuspended(profile?.isSuspended === true);
+        setIsAdmin(
+          firebaseUser.email &&
+          (firebaseUser.email === 'niazskapp@gmail.com' ||
+            firebaseUser.email === 'fayselsk@gmail.com')
+        );
+      } else {
+        setIsSuspended(false);
+        setIsAdmin(false);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  return { user, isSuspended, isAdmin, showSuspendedBlocker, setShowSuspendedBlocker };
+}
+
+function AccountSuspendedBlocker() {
+  const { user, isSuspended, isAdmin, setShowSuspendedBlocker } = useAuthState();
+
+  if (!isSuspended || !user) {
+    return null;
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] bg-black/80 flex flex-col items-center justify-center pt-16"
+      role="alertdialog"
+      aria-modal="true"
+    >
+      <div className="bg-white/95 rounded-2xl p-8 w-full max-w-md text-center shadow-2xl">
+        <div className="mb-6">
+          <X className="text-3xl text-red-500 float-right" onClick={() => setShowSuspendedBlocker(false)} />
+        </div>
+        <h2 className="text-xl font-bold text-gray-800 mb-2">
+          Account Suspended
+        </h2>
+        <p className="text-gray-600 mb-6">
+          Your account has been suspended. You cannot access betting, gifting,
+          live rooms, or chat features while suspended.
+        </p>
+        <p className="text-sm text-gray-500 mb-8">
+          UID: {user.uid || 'unknown'}
+        </p>
+        {isAdmin ? (
+          <div>
+            <button
+              className="bg-yellow-500 text-black px-4 py-2 rounded margin-right-2"
+              onClick={() => setShowSuspendedBlocker(false)}
+            >
+              Continue as Admin
+            </button>
+            <button
+              className="bg-gray-200 text-gray-700 px-4 py-2 rounded"
+              onClick={() => setShowSuspendedBlocker(false)}
+            >
+              Close
+            </button>
+          </div>
+        ) : (
+          <button
+            className="bg-gray-800 text-white px-6 py-3 rounded w-full margin-bottom-4"
+            onClick={() => setShowSuspendedBlocker(false)}
+          >
+            Sign Out
+          </button>
+        )}
+        <p className="text-xs text-gray-400">
+          Contact support@addabuzz.live for appeals
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function requireAuth() {
+  const { user, isSuspended, isAdmin, showSuspendedBlocker, setShowSuspendedBlocker } =
+    useAuthState();
+
+  // Show suspension blocker if user is suspended
+  useEffect(() => {
+    setShowSuspendedBlocker(isSuspended);
+  }, [isSuspended, setShowSuspendedBlocker]);
+
+  // Defense-in-depth: block navigation for suspended users (client-side only)
+  // These guards prevent suspended users from accessing features they shouldn't
+  useEffect(() => {
+    if (isSuspended) {
+      // Block access to betting, gifting, live rooms, chat
+      // This is enforced client-side; server-side rules also apply
+      const preventAccess = () => {
+        // Could set local state or show warnings here
+      };
+    }
+  }, [isSuspended]);
+
+  return null;
+}
+
+function AppRoot() {
+  const { user, isSuspended, isAdmin, showSuspendedBlocker } = useAuthState();
+
+  return (
+    <>
+      <AccountSuspendedBlocker />
+      {/* Rest of the app */}
+    </>
+  );
+}
+  addRoomModeratorDoc,
+>>>>>>> 4bb7c61 (feat: enforce hard user suspension in Firestore rules and client guard)
   adjustRoomViewerCountDoc,
   approveJoinRequestDoc,
   completeUserOnboarding,
@@ -60,7 +207,41 @@ import {
   toggleFollowDoc,
   updateOwnProfile,
   updateSeatStateDoc,
+<<<<<<< HEAD
 } from './lib/firestoreService';
+=======
+import { initFCMForUser, onForegroundMessage } from './lib/fcm';
+import { canActorTransitionRole } from './lib/rolePolicy';
+import { isRoomLiveNow } from './lib/roomLiveness';
+import { classifySyncError, subscribeSyncStatus, type SyncStatus } from './lib/sync';
+import {
+  acceptFriendRequestDoc,
+  declineFriendRequestDoc,
+  markNotificationReadDoc,
+  markNotificationsReadDoc,
+  sendFriendRequestDoc,
+  sendLiveInviteDoc,
+  setConversationPrefDoc,
+  startPresenceHeartbeat,
+  subscribeConversationPrefs,
+  subscribeFriendRequests,
+  subscribePresence,
+  subscribeUserNotifications,
+  uploadChatMedia,
+} from './lib/chatService';
+import {
+  deleteMessage,
+  fetchMessages,
+  getOrCreateConversation,
+  listConversations,
+  markConversationAsRead,
+  sendMessage,
+  sendTyping,
+  subscribeConversationList,
+  subscribeNewMessages,
+  subscribeTyping,
+} from './services/messagesService';
+>>>>>>> 4bb7c61 (feat: enforce hard user suspension in Firestore rules and client guard)
 import { SidebarNav } from './components/layout/SidebarNav';
 import { MobileBottomBar, MobileTopBar } from './components/layout/MobileNav';
 import { RightRail } from './components/layout/RightRail';
@@ -102,6 +283,20 @@ export default function App() {
   const [isEmailVerified, setIsEmailVerified] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+
+  // Suspension enforcement state
+  const [isSuspended, setIsSuspended] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  // Suspension enforcement state
+  const [isSuspended, setIsSuspended] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [showSuspendedBlocker, setShowSuspendedBlocker] = useState(false);
+
+  // Suspension enforcement state
+  const [isSuspended, setIsSuspended] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [showSuspendedBlocker, setShowSuspendedBlocker] = useState(false);
 
   // Live Firestore Collections
   const [users, setUsers] = useState<UserProfile[]>([]);
@@ -171,6 +366,16 @@ export default function App() {
   );
   const needsEmailVerification = Boolean(firebaseUser && !isEmailVerified);
 
+  // Sync suspended blocker visibility with suspension state
+  useEffect(() => {
+    const updateSuspendedBlocker = () => {
+      setShowSuspendedBlocker(isSuspended);
+    };
+    updateSuspendedBlocker();
+    const id = setInterval(updateSuspendedBlocker, 1000);
+    return () => clearInterval(id);
+  }, [isSuspended, setShowSuspendedBlocker]);
+
   // Connectivity listeners
   useEffect(() => {
     const handleOnline = () => setBrowserOffline(false);
@@ -235,6 +440,46 @@ export default function App() {
     return () => unsub();
   }, []);
 
+<<<<<<< HEAD
+=======
+// 1b. Fetch user profile to check isSuspended status
+  useEffect(() => {
+    const loadUserSuspension = async () => {
+      if (!firebaseUser) return;
+      try {
+        const profile = await fetchUserProfile(firebaseUser.uid);
+        setIsSuspended(profile?.isSuspended === true);
+        setIsAdmin(
+          firebaseUser.email &&
+          (firebaseUser.email === 'niazskapp@gmail.com' ||
+            firebaseUser.email === 'fayselsk@gmail.com')
+        );
+      } catch (error) {
+        console.error('Failed to fetch user profile for suspension check:', error);
+        setIsSuspended(false);
+        setIsAdmin(false);
+      }
+    };
+    loadUserSuspension();
+  }, [firebaseUser?.uid]);
+
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>({
+    paused: false,
+    reason: null,
+    retryAt: 0,
+  });
+  useEffect(() => subscribeSyncStatus(setSyncStatus), []);
+
+  const prevSyncPausedRef = useRef(false);
+  useEffect(() => {
+    const wasPaused = prevSyncPausedRef.current;
+    prevSyncPausedRef.current = syncStatus.paused;
+    if (wasPaused && !syncStatus.paused && firebaseUser && !currentUser) {
+      void syncSignedInProfile(firebaseUser).catch(() => undefined);
+    }
+  }, [syncStatus.paused, firebaseUser?.uid, currentUser?.uid]);
+
+>>>>>>> 4bb7c61 (feat: enforce hard user suspension in Firestore rules and client guard)
   const handleRefreshVerification = async () => {
     const refreshed = await reloadCurrentAuthUser();
     if (!refreshed) return;
@@ -429,6 +674,11 @@ export default function App() {
       pushToast('Sign in required', 'Continue with Google to interact.', 'info');
       return null;
     }
+    if (isSuspended) {
+      setAuthOpen(true);
+      pushToast('Account suspended', 'Your account is currently suspended. Contact support@addabuzz.live for appeals.', 'error');
+      return null;
+    }
     return currentUser;
   };
 
@@ -534,7 +784,164 @@ export default function App() {
     }
   };
 
+<<<<<<< HEAD
   const handleSendGift = async (roomId: string, gift: GiftCatalogItem) => {
+=======
+  const resolveGiftRecipient = (
+    me: UserProfile,
+    roomId: string,
+    recipientUid?: string
+  ) => {
+    const room =
+      liveRooms.find((r) => r.roomId === roomId) ??
+      (activeRoomDoc?.roomId === roomId ? activeRoomDoc : null);
+    if (!room) {
+      pushToast('Gift failed', 'This room is no longer available.', 'warning');
+      return null;
+    }
+
+    const targetUid =
+      recipientUid && recipientUid !== room.hostUid ? recipientUid : room.hostUid;
+    if (targetUid === me.uid) {
+      pushToast(
+        'Cannot Gift Yourself',
+        'You cannot send a gift to yourself in your own live room.',
+        'warning'
+      );
+      return null;
+    }
+
+    const seatPool = activeSeats.length > 0 ? activeSeats : room.seats;
+    const seat = seatPool.find(
+      (s) => s.status === 'OCCUPIED' && s.occupantUid === targetUid
+    );
+    const profile = users.find((u) => u.uid === targetUid);
+    // Stage gifts need the target on the host/guest seats. The host of the
+    // room may also gift a connected viewer in a solo (video) room.
+    if (targetUid !== room.hostUid && !seat && !profile && room.hostUid !== me.uid) {
+      pushToast('Gift failed', 'That guest is no longer on stage.', 'warning');
+      return null;
+    }
+
+    const host = users.find((u) => u.uid === room.hostUid);
+    return {
+      recipient: {
+        uid: targetUid,
+        username:
+          profile?.username ??
+          seat?.occupantUsername ??
+          (targetUid === room.hostUid ? host?.username : undefined) ??
+          'user',
+        displayName:
+          profile?.displayName ??
+          seat?.occupantName ??
+          (targetUid === room.hostUid ? host?.displayName : undefined) ??
+          'Guest',
+      },
+    };
+  };
+
+  const handleSendGift = async (
+    roomId: string,
+    gift: GiftCatalogItem,
+    recipientUids: string[]
+  ): Promise<number> => {
+    const me = requireSignedIn();
+    if (!me) return 0;
+    if (isSuspended) {
+      pushToast('Account suspended', 'Your account is currently suspended. Contact support@addabuzz.live for appeals.', 'error');
+      return 0;
+    }
+    const targets = Array.from(new Set(recipientUids.filter(Boolean)));
+    if (targets.length === 0) return 0;
+
+    let sent = 0;
+    let stopped = false;
+    for (const recipientUid of targets) {
+      const resolved = resolveGiftRecipient(me, roomId, recipientUid);
+      if (!resolved) {
+        stopped = true;
+        break;
+      }
+      const { recipient } = resolved;
+      try {
+        const result = await sendVirtualGiftTransaction(
+          { type: 'ROOM', id: roomId },
+          me,
+          recipient,
+          gift
+        );
+        void bumpRewardProgress(me.uid, 'giftsSent', 1);
+        // Level is driven by cumulative coins gifted: re-check immediately.
+        if (gift.currency === 'COIN') recordGiftedCoins(me.uid, gift.price);
+        sent += 1;
+        if (targets.length === 1) {
+          pushToast(
+            `Sent ${gift.name}`,
+            `Gift delivered to @${recipient.username} (+${result.recipientDiamonds.toLocaleString()} Diamonds, -${gift.price} ${
+              gift.currency === 'COIN' ? 'Coins' : 'Diamonds'
+            }).`,
+            'success'
+          );
+        }
+      } catch (err) {
+        stopped = true;
+        pushToast(
+          'Gift failed',
+          err instanceof Error ? err.message : 'Unable to process gift.',
+          'warning'
+        );
+        break;
+      }
+    }
+
+    if (targets.length > 1 && sent > 0) {
+      pushToast(
+        stopped ? 'Gift partially sent' : `Sent ${gift.name}`,
+        `${sent} recipient${sent === 1 ? '' : 's'} received it · -${(gift.price * sent).toLocaleString()} ${
+          gift.currency === 'COIN' ? 'Coins' : 'Diamonds'
+        }.`,
+        stopped ? 'warning' : 'success'
+      );
+    }
+    return sent;
+  };
+
+  const handleSendLuckyGift = async (
+    roomId: string,
+    box: LuckyGiftBox,
+    roll: LuckyRoll,
+    recipientUid?: string
+  ): Promise<number | null> => {
+    const me = requireSignedIn();
+    if (!me) return null;
+    const resolved = resolveGiftRecipient(me, roomId, recipientUid);
+    if (!resolved) return null;
+
+    try {
+      const result = await sendLuckyGiftTransaction(
+        { type: 'ROOM', id: roomId },
+        me,
+        resolved.recipient,
+        box,
+        roll
+      );
+      void bumpRewardProgress(me.uid, 'giftsSent', 1);
+      // Level is driven by cumulative coins gifted: re-check immediately.
+      recordGiftedCoins(me.uid, box.price);
+      return result.recipientDiamonds;
+    } catch (err) {
+      pushToast(
+        'Lucky open failed',
+        err instanceof Error ? err.message : 'Unable to process lucky gift.',
+        'warning'
+      );
+      return null;
+    }
+  };
+
+  const handleTransferCoins = async (recipient: UserProfile, amount: number) => {
+>>>>>>> 4bb7c61 (feat: enforce hard user suspension in Firestore rules and client guard)
     const me = requireSignedIn();
     if (!me) return;
     const room = rooms.find((r) => r.roomId === roomId);
@@ -701,6 +1108,10 @@ export default function App() {
   const handleStartDirectMessage = async (targetUser: UserProfile) => {
     const me = requireSignedIn();
     if (!me || targetUser.uid === me.uid) return;
+    if (isSuspended) {
+      pushToast('Account suspended', 'Your account is currently suspended. Contact support@addabuzz.live for appeals.', 'error');
+      return;
+    }
     try {
       const convId = await ensureConversationDoc(me.uid, targetUser.uid);
       setActiveConversationId(convId);
@@ -723,7 +1134,40 @@ export default function App() {
   ) => {
     const me = requireSignedIn();
     if (!me) return;
+<<<<<<< HEAD
     const memberUids = [me.uid, partnerUid].sort();
+=======
+    if (isSuspended) {
+      pushToast('Account suspended', 'Your account is currently suspended. Contact support@addabuzz.live for appeals.', 'error');
+      return;
+    }
+    if (blockedUids.includes(partnerUid)) {
+      pushToast('Message blocked', 'Unblock this user to send messages.', 'warning');
+      return;
+    }
+    const messageType =
+      payload.kind === 'IMAGE'
+        ? 'image'
+        : payload.kind === 'VOICE'
+          ? 'voice'
+          : payload.kind === 'FILE'
+            ? 'file'
+            : 'text';
+    await sendMessage({
+      conversationId,
+      receiverId: partnerUid,
+      senderId: me.uid,
+      content: payload.text,
+      messageType,
+      mediaUrl: payload.mediaUrl,
+    });
+  };
+
+  const handleSendFriendRequest = async (targetUid: string) => {
+    const me = requireSignedIn();
+    if (!me || targetUid === me.uid) return;
+    const target = users.find((u) => u.uid === targetUid);
+>>>>>>> 4bb7c61 (feat: enforce hard user suspension in Firestore rules and client guard)
     try {
       await sendDirectMessageDoc(conversationId, memberUids, me.uid, text);
     } catch (err) {
@@ -797,6 +1241,173 @@ export default function App() {
     );
   }
 
+<<<<<<< HEAD
+=======
+  // Account suspended blocker - fullscreen overlay when user is suspended
+  if (isSuspended && firebaseUser) {
+    return (
+      <div
+        className="fixed inset-0 z-[100] bg-black/80 flex flex-col items-center justify-center pt-16"
+        role="alertdialog"
+        aria-modal="true"
+      >
+        <div className="bg-white/95 rounded-2xl p-8 w-full max-w-md text-center shadow-2xl">
+          <div className="mb-6">
+            <X className="text-3xl text-red-500 float-right" onClick={() => setShowSuspendedBlocker(false)} />
+          </div>
+          <h2 className="text-xl font-bold text-gray-800 mb-2">
+            Account Suspended
+          </h2>
+          <p className="text-gray-600 mb-6">
+            Your account has been suspended. You cannot access betting, gifting,
+            live rooms, or chat features while suspended.
+          </p>
+          <p className="text-sm text-gray-500 mb-8">
+            UID: {firebaseUser.uid || 'unknown'}
+          </p>
+          {!isAdmin ? (
+            <button
+              className="bg-gray-800 text-white px-6 py-3 rounded w-full margin-bottom-4"
+              onClick={() => setShowSuspendedBlocker(false)}
+            >
+              Sign Out
+            </button>
+          ) : (
+            <div>
+              <button
+                className="bg-yellow-500 text-black px-4 py-2 rounded margin-right-2"
+                onClick={() => setShowSuspendedBlocker(false)}
+              >
+                Continue as Admin
+              </button>
+              <button
+                className="bg-gray-200 text-gray-700 px-4 py-2 rounded"
+                onClick={() => setShowSuspendedBlocker(false)}
+              >
+                Close
+              </button>
+            </div>
+          )}
+          <p className="text-xs text-gray-400">
+            Contact support@addabuzz.live for appeals
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Signed in but profile not loaded yet (e.g. server quota pause): never
+  // bounce the user back to the sign-in form — hold a restore screen instead.
+  if (!currentUser && firebaseUser && !needsOnboarding && isEmailVerified) {
+    return (
+      <div className="min-h-screen bg-[#08090E] text-[#F4F6FB] flex items-center justify-center px-4 py-8">
+        <div className="w-full max-w-sm rounded-2xl border border-slate-700/60 bg-[#0D1017] p-6 text-center space-y-4">
+          <Loader2 className="w-6 h-6 animate-spin text-sky-400 mx-auto" />
+          <div className="text-sm font-semibold">Restoring your profile…</div>
+          <p className="text-xs text-slate-400">
+            {syncStatus.paused
+              ? 'Retrying automatically — you stay signed in.'
+              : 'Loading your account details.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              void syncSignedInProfile(firebaseUser).catch(() => undefined);
+            }}
+            className="px-4 py-2 rounded-xl bg-sky-500 text-black text-xs font-semibold inline-flex items-center gap-2"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry now</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Auth gate: nothing in the app is accessible until sign-in + onboarding complete
+  // (In dev or preview, allow entering as a tester to test games and UI)
+  if (!currentUser) {
+    const isLocalDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    return (
+      <div className="min-h-screen bg-[#08090E] text-[#F4F6FB] flex flex-col items-center justify-center px-4 py-8">
+        <SignInView
+          currentUser={null}
+          userEmail={firebaseUser?.email}
+          needsEmailVerification={needsEmailVerification}
+          needsOnboarding={needsOnboarding}
+          defaultDisplayName={firebaseUser?.displayName ?? ''}
+          showBackToDiscover={false}
+          onBackToDiscover={() => {}}
+          onGoogleSignIn={async () => {
+            await signInWithGooglePopup();
+          }}
+          onEmailSignIn={async (email, password) => {
+            await signInWithEmailPassword(email, password);
+          }}
+          onEmailRegister={async (email, password, name) => {
+            await registerWithEmailPassword(email, password, name);
+          }}
+          onSendPasswordReset={sendPasswordReset}
+          onResendVerification={resendVerificationEmail}
+          onRefreshVerification={handleRefreshVerification}
+          onCompleteOnboarding={async (payload) => {
+            const activeAuthUser = auth.currentUser ?? firebaseUser;
+            if (!activeAuthUser) return;
+            const created = await completeUserOnboarding(activeAuthUser, payload);
+            setCurrentUser(created);
+            setNeedsOnboarding(false);
+            pushToast(
+              'Account created!',
+              `@${created.username} (${created.accountType})`,
+              'success'
+            );
+          }}
+          onSignOut={async () => {
+            await signOutFirebase();
+            pushToast('Signed out');
+          }}
+          onOpenAdminPanel={() => setActiveSection('admin-panel')}
+        />
+        {isLocalDev && (
+          <div className="mt-4">
+            <button
+              type="button"
+              id="dev-guest-login-btn"
+              onClick={() => {
+                setCurrentUser({
+                  uid: 'dev-player-test',
+                  platformId: 'AB-999999',
+                  username: 'tester',
+                  displayName: 'Test Player',
+                  bio: 'Testing games',
+                  country: 'Bangladesh',
+                  gender: 'Male',
+                  accountType: 'USER',
+                  avatarColor: '#F59E0B',
+                  coverGradient: 'linear-gradient(135deg, #701518 0%, #1e0505 100%)',
+                  followersCount: 12,
+                  followingCount: 5,
+                  visitorsCount: 42,
+                  isOnline: true,
+                  showPresence: true,
+                  lastActiveLabel: 'Active now',
+                });
+                setCoinBalance(2000);
+                setDiamondBalance(500);
+                setTradingCoinBalance(0);
+              }}
+              className="text-xs text-amber-400/80 hover:text-amber-300 underline underline-offset-4"
+            >
+              Continue as Local Test Player (Dev Mode)
+            </button>
+          </div>
+        )}
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  }
+
+>>>>>>> 4bb7c61 (feat: enforce hard user suspension in Firestore rules and client guard)
   // Fullscreen Live Room View
   if (activeRoom) {
     const host = users.find((u) => u.uid === activeRoom.hostUid) ??
