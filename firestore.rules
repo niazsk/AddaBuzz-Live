@@ -46,7 +46,9 @@ service cloud.firestore {
   // Default to suspended if the user document doesn't exist or the field
   // is missing / is true. This ensures a safe default: if we can't verify
   // the user is not suspended, they are treated as suspended.
-  return isSignedIn() ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data().isSuspended != true : false;
+  if (!isSignedIn()) return false;
+  let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
+  return userDoc.data.isSuspended != true;
 }
 
     // ---------------------------------------------------------------------
@@ -58,7 +60,9 @@ service cloud.firestore {
       // middleware outside of Firestore rules). If the user document doesn't
       // exist, treat as suspended (safe default). If isSuspended is true,
       // block the write.
-      return !isSignedIn() ? true : get(/databases/$(database)/documents/users/$(request.auth.uid)).data().isSuspended == true;
+      if (!isSignedIn()) return true;
+      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      return userDoc.data.isSuspended == true;
     }
 
     // 1. Bets / Games: user-initiated bet/golf/slot placement
